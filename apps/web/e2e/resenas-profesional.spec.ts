@@ -154,6 +154,8 @@ async function installApi(page: Page, initial: StoredReview[] = []) {
         businessContactPhone: null,
         rescheduleRemaining: 2,
         selfCancellationAvailable: true,
+        businessSlug: null,
+        professionalPhotoUrl: null,
         vocabulary: INITIAL_VOCABULARY,
         canReview: myReview === null,
         review: myReview

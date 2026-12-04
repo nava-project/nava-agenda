@@ -49,6 +49,8 @@ function view(over: Record<string, unknown> = {}) {
     review: null,
     rescheduleRemaining: 2,
     selfCancellationAvailable: true,
+    businessSlug: null,
+    professionalPhotoUrl: null,
     ...over,
   }
 }

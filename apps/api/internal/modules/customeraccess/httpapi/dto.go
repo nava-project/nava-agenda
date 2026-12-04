@@ -28,6 +28,10 @@ type CustomerAppointmentResponse struct {
 	BrandAccent string `json:"brandAccent"`
 	// LogoURL es la ruta pública del logo del negocio (DEC-195); null si no tiene.
 	LogoURL *string `json:"logoUrl"`
+	// BusinessSlug lleva a «Reservar otro turno» (`/reservar/<slug>`); null sin enlace público.
+	BusinessSlug *string `json:"businessSlug"`
+	// ProfessionalPhotoURL es la ruta pública de la foto de quien atiende; null si no tiene.
+	ProfessionalPhotoURL *string `json:"professionalPhotoUrl"`
 
 	// VersionToken es el If-Match de la cancelación (HU-099); BusinessContact*
 	// es el contacto público opcional al que acudir si la política la rechaza.

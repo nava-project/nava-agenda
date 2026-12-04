@@ -41,6 +41,8 @@ content:
             professionalTermGender: masculine
           brandAccent: brass
           logoUrl: null
+          businessSlug: negocio-ejemplo
+          professionalPhotoUrl: null
           canReview: false
           review: null
           rescheduleRemaining: 2
@@ -71,6 +73,8 @@ content:
             professionalTermGender: masculine
           brandAccent: brass
           logoUrl: null
+          businessSlug: negocio-ejemplo
+          professionalPhotoUrl: null
           canReview: true
           review: null
           rescheduleRemaining: 2

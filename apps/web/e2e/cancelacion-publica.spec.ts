@@ -55,6 +55,8 @@ const APPOINTMENT_VIEW = {
   businessContactPhone: '+573001234567',
   rescheduleRemaining: 2,
   selfCancellationAvailable: true,
+  businessSlug: null,
+  professionalPhotoUrl: null,
   vocabulary: INITIAL_VOCABULARY,
 }
 

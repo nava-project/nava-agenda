@@ -6,6 +6,7 @@ import {
   openingStatus,
   segmentsByDay,
   type OpeningToday,
+  openIntervalsOnDate,
 } from '../openingHours'
 
 const TZ = 'America/Bogota'
@@ -66,5 +67,28 @@ describe('openingHours', () => {
 
   it('no afirma nada si el perfil es de otro día', () => {
     expect(openingStatus(TODAY, TZ, new Date(Date.UTC(2026, 10, 18, 15)))).toBeNull()
+  })
+})
+
+describe('openIntervalsOnDate (#885)', () => {
+  const segments = [
+    { dayOfWeek: 'MONDAY', opens: '05:00', closes: '22:00' },
+    { dayOfWeek: 'SATURDAY', opens: '09:00', closes: '12:00' },
+    { dayOfWeek: 'SATURDAY', opens: '14:00', closes: '24:00' },
+  ] as const
+
+  it('da los tramos del día de la fecha civil, en minutos', () => {
+    // 2026-12-07 es lunes; 2026-12-05, sábado.
+    expect(openIntervalsOnDate(segments, '2026-12-07')).toEqual([{ start: 300, end: 1320 }])
+    expect(openIntervalsOnDate(segments, '2026-12-05')).toEqual([
+      { start: 540, end: 720 },
+      { start: 840, end: 1440 },
+    ])
+  })
+
+  it('un día cerrado, sin horario o con una fecha inválida no inventa tramos', () => {
+    expect(openIntervalsOnDate(segments, '2026-12-08')).toBeNull()
+    expect(openIntervalsOnDate([], '2026-12-07')).toBeNull()
+    expect(openIntervalsOnDate(segments, 'mañana')).toBeNull()
   })
 })

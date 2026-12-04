@@ -17,6 +17,8 @@ const getMock = vi.hoisted(() => vi.fn())
 const postMock = vi.hoisted(() => vi.fn())
 vi.mock('@/shared/api/httpClient', () => ({ httpClient: { GET: getMock, POST: postMock } }))
 
+const scrollToMock = vi.fn()
+window.scrollTo = scrollToMock as unknown as typeof window.scrollTo
 const { default: CustomerReschedulePage } = await import('../CustomerReschedulePage.vue')
 
 // «Ahora» fijo: lunes 15 de marzo de 2027, 08:00 en Bogotá. El turno es a las 10:00.
@@ -60,6 +62,8 @@ function appointmentData(over: Record<string, unknown> = {}) {
     review: null,
     rescheduleRemaining: 2,
     selfCancellationAvailable: true,
+    businessSlug: null,
+    professionalPhotoUrl: null,
     ...over,
   }
 }
@@ -234,7 +238,11 @@ describe('CustomerReschedulePage', () => {
     expect(init.params.header['Idempotency-Key']).toMatch(/.+/)
     expect(init.body).toEqual({ startsAt: '2027-03-16T14:00:00Z' })
 
-    expect(w.text()).toContain('Listo. Tu turno quedó para el')
+    // Misma ceremonia que «Todo listo»: el momento, su bajada y la página otra vez arriba (#885).
+    expect(w.get('.mt-done__moment').text()).toBe('Hora cambiada')
+    expect(w.get('.mt-done__headline').text()).toContain('Tu turno quedó para el')
+    expect(scrollToMock).toHaveBeenCalledWith({ top: 0, behavior: 'auto' })
+    expect(w.get('.reschedule__cta').text()).toBe('Ver mi turno')
     expect(w.text()).toContain('puedes cambiarla una vez más')
     expect(document.activeElement).toBe(w.find('h1').element)
     expect(w.find('a.reschedule__cta').attributes('href')).toBe('/mi-turno/tok-1')
@@ -312,7 +320,7 @@ describe('CustomerReschedulePage', () => {
     const firstKey = postMock.mock.calls[0]![1].params.header['Idempotency-Key']
     const secondKey = postMock.mock.calls[1]![1].params.header['Idempotency-Key']
     expect(secondKey).toBe(firstKey)
-    expect(w.text()).toContain('Listo.')
+    expect(w.text()).toContain('Tu turno quedó para el')
   })
 
   it('otra hora tras un fallo de red usa una clave nueva', async () => {

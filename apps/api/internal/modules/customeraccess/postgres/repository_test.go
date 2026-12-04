@@ -27,6 +27,7 @@ import (
 
 	"nava-agenda/internal/modules/booking"
 	bookingpostgres "nava-agenda/internal/modules/booking/postgres"
+	"nava-agenda/internal/modules/customeraccess"
 	customeraccesspostgres "nava-agenda/internal/modules/customeraccess/postgres"
 	"nava-agenda/internal/platform/config"
 	"nava-agenda/internal/platform/database"
@@ -636,5 +637,70 @@ func TestResolveAppointmentByTokenHash_LogoPath_NeedsLogoAndSlugAndIsPerTenant(t
 	}
 	if other := resolve(shopDos); other != nil {
 		t.Fatalf("shopDos no tiene logo y no hereda el de shopUno: %v", *other)
+	}
+}
+
+// El enlace público y la foto de quien atiende (#885) llegan solo con enlace público; la foto es de
+// quien atiende ese turno y no se mezcla con la de otro negocio.
+func TestResolveAppointmentByTokenHash_BusinessSlugAndProfessionalPhotoPath(t *testing.T) {
+	db := setupTestDB(t)
+	repo := customeraccesspostgres.New(db)
+	ctx := context.Background()
+
+	resolve := func(shop string) customeraccess.AppointmentView {
+		t.Helper()
+		professional, service := professionalUno, serviceUno
+		if shop == shopDos {
+			professional, service = professionalDos, serviceDos
+		}
+		appointment := createTestAppointment(t, db, shop, professional, service, booking.StatusConfirmed)
+		plain := insertAccessToken(t, db, shop, appointment.ID, tokenState{expiresIn: 24 * time.Hour})
+		sum := sha256.Sum256([]byte(plain))
+		view, found, err := repo.ResolveAppointmentByTokenHash(ctx, hex.EncodeToString(sum[:]))
+		if err != nil || !found {
+			t.Fatalf("resolve %s: found=%v err=%v", shop, found, err)
+		}
+		return view
+	}
+	exec := func(shop, sql string, args ...any) {
+		t.Helper()
+		if err := db.InTenantTx(ctx, database.BusinessID(shop), func(ctx context.Context, q database.Queries) error {
+			_, err := q.Exec(ctx, sql, args...)
+			return err
+		}); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	var oldSlug *string
+	if err := db.InTenantTx(ctx, database.BusinessID(shopUno), func(ctx context.Context, q database.Queries) error {
+		return q.QueryRow(ctx, `SELECT public_slug FROM business WHERE id = $1`, shopUno).Scan(&oldSlug)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		exec(shopUno, `DELETE FROM professional_photo WHERE business_id = $1 AND professional_id = $2`, shopUno, professionalUno)
+		exec(shopUno, `UPDATE business SET public_slug = $2 WHERE id = $1`, shopUno, oldSlug)
+	})
+
+	exec(shopUno, `UPDATE business SET public_slug = NULL WHERE id = $1`, shopUno)
+	exec(shopUno, `INSERT INTO professional_photo (business_id, professional_id, content_type, image)
+	               VALUES ($1, $2, 'image/png', '\x89') ON CONFLICT (business_id, professional_id) DO NOTHING`,
+		shopUno, professionalUno)
+	view := resolve(shopUno)
+	if view.BusinessSlug != nil || view.ProfessionalPhotoPath != nil {
+		t.Fatalf("sin enlace público no hay slug ni foto servible: %v %v", view.BusinessSlug, view.ProfessionalPhotoPath)
+	}
+
+	exec(shopUno, `UPDATE business SET public_slug = 'foto-prueba-uno' WHERE id = $1`, shopUno)
+	view = resolve(shopUno)
+	if view.BusinessSlug == nil || *view.BusinessSlug != "foto-prueba-uno" {
+		t.Fatalf("BusinessSlug = %v", view.BusinessSlug)
+	}
+	prefix := "/api/v1/public/businesses/foto-prueba-uno/professionals/" + professionalUno + "/photo?v="
+	if view.ProfessionalPhotoPath == nil || !strings.HasPrefix(*view.ProfessionalPhotoPath, prefix) {
+		t.Fatalf("ProfessionalPhotoPath = %v", view.ProfessionalPhotoPath)
+	}
+	if other := resolve(shopDos); other.ProfessionalPhotoPath != nil {
+		t.Fatalf("shopDos no tiene foto y no hereda la de shopUno: %v", *other.ProfessionalPhotoPath)
 	}
 }

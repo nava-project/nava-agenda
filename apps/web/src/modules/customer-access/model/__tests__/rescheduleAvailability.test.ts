@@ -12,6 +12,8 @@ function appt(over: Partial<Parameters<typeof rescheduleAvailability>[0]> = {}) 
     cancellationDeadlineMinutes: 20,
     rescheduleRemaining: 2,
     selfCancellationAvailable: true,
+    businessSlug: null,
+    professionalPhotoUrl: null,
     ...over,
   }
 }

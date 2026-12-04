@@ -39,6 +39,8 @@ function appointment(over: Partial<CustomerAppointment> = {}): CustomerAppointme
     review: null,
     rescheduleRemaining: 2,
     selfCancellationAvailable: true,
+    businessSlug: null,
+    professionalPhotoUrl: null,
     ...over,
   }
 }

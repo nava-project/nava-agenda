@@ -53,6 +53,8 @@ function successData() {
     review: null,
     rescheduleRemaining: 2,
     selfCancellationAvailable: true,
+    businessSlug: null,
+    professionalPhotoUrl: null,
   }
 }
 
@@ -80,6 +82,8 @@ describe('CustomerAppointmentPage', () => {
     const wrapper = mountPage({ token: 'token-en-claro' })
 
     expect(wrapper.text()).toContain('Buscando tu turno')
+    // Nunca una pantalla en blanco: la silueta de la tarjeta ocupa su sitio (#885).
+    expect(wrapper.find('.appointment-ticket--filling').exists()).toBe(true)
 
     resolveRequest({ data: undefined, error: undefined, response: errorResponse(500) })
     await flushPromises()
@@ -145,6 +149,57 @@ describe('CustomerAppointmentPage', () => {
     expect(wrapper.text()).not.toContain('Si cancelas')
     expect(wrapper.find('form').exists()).toBe(false)
     expect(wrapper.findAll('button')).toHaveLength(0)
+  })
+
+  it('un turno cancelado ofrece «Reservar otro turno» hacia la reserva del negocio, si tiene enlace (#885)', async () => {
+    getMock.mockResolvedValue({ data: undefined, error: undefined, response: errorResponse(500) })
+    getMock.mockResolvedValueOnce({
+      data: { ...successData(), status: 'cancelled_by_customer', businessSlug: 'mi-barberia' },
+      error: undefined,
+      response: okResponse(),
+    })
+    const wrapper = mountPage({ token: 'token-en-claro' })
+    await flushPromises()
+
+    const rebook = wrapper.get('a.customer-appointment__rebook')
+    expect(rebook.text()).toBe('Reservar otro turno')
+    expect(rebook.attributes('href')).toBe('/reservar/mi-barberia')
+  })
+
+  it('sin enlace público no hay «Reservar otro turno» y con turno vigente tampoco (#885)', async () => {
+    getMock.mockResolvedValueOnce({
+      data: { ...successData(), status: 'cancelled_by_customer', businessSlug: null },
+      error: undefined,
+      response: okResponse(),
+    })
+    const cancelled = mountPage({ token: 'token-en-claro' })
+    await flushPromises()
+    expect(cancelled.find('.customer-appointment__rebook').exists()).toBe(false)
+
+    getMock.mockResolvedValue({ data: undefined, error: undefined, response: errorResponse(500) })
+    getMock.mockResolvedValueOnce({
+      data: { ...successData(), businessSlug: 'mi-barberia' },
+      error: undefined,
+      response: okResponse(),
+    })
+    const live = mountPage({ token: 'otro-token' })
+    await flushPromises()
+    expect(live.find('.customer-appointment__rebook').exists()).toBe(false)
+  })
+
+  it('el barbero sale con su foto circular cuando la tiene, no con iniciales (#885)', async () => {
+    getMock.mockResolvedValueOnce({
+      data: {
+        ...successData(),
+        professionalPhotoUrl: '/api/v1/public/businesses/mi-barberia/professionals/p1/photo?v=1',
+      },
+      error: undefined,
+      response: okResponse(),
+    })
+    const wrapper = mountPage({ token: 'token-en-claro' })
+    await flushPromises()
+
+    expect(wrapper.find('img[src$="/professionals/p1/photo?v=1"]').exists()).toBe(true)
   })
 
   it('renders business, attendee, service, professional and time range on success', async () => {

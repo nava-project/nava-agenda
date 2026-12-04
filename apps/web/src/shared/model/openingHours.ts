@@ -96,6 +96,28 @@ export function segmentsByDay(
   return days
 }
 
+/**
+ * Tramos abiertos, en minutos desde la medianoche, del día de la fecha civil `YYYY-MM-DD`
+ * (la zona ya la resolvió quien llama). `null` si el horario no abre ese día o no hay
+ * horario: la regla del día entonces no inventa uno.
+ */
+export function openIntervalsOnDate(
+  segments: readonly OpeningSegment[],
+  civilDate: string,
+): { start: number; end: number }[] | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(civilDate)
+  if (!match) return null
+  const [y, m, d] = [Number(match[1]), Number(match[2]), Number(match[3])]
+  // DAYS_OF_WEEK arranca en lunes; getUTCDay() en domingo.
+  const weekday = (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7
+  const hours = segmentsByDay(segments)[DAYS_OF_WEEK[weekday]!]
+  if (hours.length === 0) return null
+  return hours.map((h) => ({
+    start: clockToMinutes(h.opens) ?? 0,
+    end: clockToMinutes(h.closes) ?? 0,
+  }))
+}
+
 /** Fecha civil (`YYYY-MM-DD`) y minuto del día de `at` en la zona `timezone`. */
 export function civilNow(
   timezone: string,
