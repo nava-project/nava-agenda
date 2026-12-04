@@ -1904,8 +1904,23 @@
   margin-bottom: var(--space-4);
 }
 
-.bk-hero__logo :deep(img),
-.bk-hero__logo img {
-  height: 96px;
-  max-width: min(360px, 80vw);
+.bk-hero__logo {
+  --business-brand-logo-height: 112px;
+}
+
+/* Sin datos del local que mostrar, la tarjeta no se dibuja vacía. */
+aside.bk-local:not(:has(*)) {
+  display: none;
+}
+
+/* La foto del profesional va en círculo (DEC-195): recortada y centrada; el rombo
+   queda sobre el borde. */
+.bk .professional-avatar--portrait {
+  --monogram-radius: 50%;
+
+  border-radius: 50%;
+}
+
+.bk .professional-avatar--portrait .professional-avatar__photo {
+  border-radius: 50%;
 }

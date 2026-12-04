@@ -70,7 +70,7 @@ const nameVisible = computed(() => props.showName || !showImage.value)
   height: 44px;
 }
 .business-brand--lg .business-brand__logo {
-  height: 72px;
+  height: var(--business-brand-logo-height, 72px);
   max-width: min(320px, 70vw);
 }
 .business-brand__name {

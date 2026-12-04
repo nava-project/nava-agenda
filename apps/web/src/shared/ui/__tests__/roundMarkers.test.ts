@@ -30,6 +30,9 @@ const ROUND_ALLOWED: Record<string, string> = {
   '.bk-days__nav': 'flechas del carrusel de días (control)',
   '.bk-chip__any': 'hueco de avatar de «Cualquiera», junto a las fotos redondas',
   '.bk-chip .professional-avatar': 'foto del profesional',
+  '.bk .professional-avatar--portrait': 'foto del profesional en la reserva, en círculo (DEC-195)',
+  '.bk .professional-avatar--portrait .professional-avatar__photo':
+    'la foto recorta al círculo del retrato (DEC-195)',
   '.daily-agenda-page__timeline-slip-initial': 'avatar de inicial',
   '.shell-ambient__glow': 'luz ambiental del fondo',
   '.professional-reviews__badge': 'píldora de texto',

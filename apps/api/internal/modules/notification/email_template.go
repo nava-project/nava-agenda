@@ -216,7 +216,7 @@ func (c emailContent) HTML() (string, error) {
 	}
 	if c.Ticket != nil {
 		v.TicketRows = ticketRows(c.Ticket.Rows)
-		v.SealColor, v.SealClass = emailBrassText, "brass"
+		v.SealColor, v.SealClass = v.BrassText, "brass"
 		if c.Ticket.Danger {
 			v.SealColor, v.SealClass = emailDangerText, "danger"
 		}

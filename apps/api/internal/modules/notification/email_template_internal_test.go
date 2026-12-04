@@ -282,6 +282,9 @@ func TestEmailTemplate_WritePreviews(t *testing.T) {
 			Paragraphs: []string{"Escríbelo en la pantalla para recuperar el acceso a tu cuenta. Vence en pocos minutos."},
 			Code:       "482913", Footnotes: []string{"Si no lo solicitaste, ignora este mensaje: tu cuenta sigue segura."},
 		},
+		// EMAIL_PREVIEW_LOGO: URL de un logo para ver cómo encabeza el correo (DEC-195).
+		"confirmado-con-logo": confirmationEmail("Barbería Centro", "emerald", os.Getenv("EMAIL_PREVIEW_LOGO"), "Corte clásico", "Laura Gómez", "Ana",
+			previewStart(t, 7, 16, 30), 45, "Calle 10 # 4-21, Centro", false, "https://agenda.nava.test/mi-turno/ejemplo"),
 		"confirmado": confirmationEmail("Barbería Centro", "", "", "Corte clásico", "Laura Gómez", "Ana",
 			previewStart(t, 7, 16, 30), 45, "Calle 10 # 4-21, Centro", false, "https://agenda.nava.test/mi-turno/ejemplo"),
 		"cancelado":    mustNotice(t, changeNoticeCancelled, previewStart(t, 7, 16, 30), ""),

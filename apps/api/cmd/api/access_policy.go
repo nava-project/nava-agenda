@@ -32,6 +32,10 @@ var privateAccessPolicy = []access.Entry{
 	{Method: "DELETE", Pattern: "/settings/booking-policy/professionals/{professionalId}", Rule: access.OwnProfessional},
 	{Method: "GET", Pattern: "/settings/brand", Rule: access.Open},
 	{Method: "PATCH", Pattern: "/settings/brand", Rule: access.DenyRestricted},
+	// El logo (DEC-195): todos los roles lo ven en la cabecera; solo quien administra lo cambia.
+	{Method: "GET", Pattern: "/settings/brand/logo", Rule: access.Open},
+	{Method: "PUT", Pattern: "/settings/brand/logo", Rule: access.DenyRestricted},
+	{Method: "DELETE", Pattern: "/settings/brand/logo", Rule: access.DenyRestricted},
 	{Method: "GET", Pattern: "/settings/login-otp", Rule: access.DenyRestricted},
 	{Method: "PATCH", Pattern: "/settings/login-otp", Rule: access.DenyRestricted},
 	{Method: "GET", Pattern: "/settings/reminders", Rule: access.DenyRestricted},
