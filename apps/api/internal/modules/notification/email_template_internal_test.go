@@ -303,3 +303,18 @@ func TestEmailTemplate_WritePreviews(t *testing.T) {
 		}
 	}
 }
+
+// DEC-195: un cliente de correo no resuelve rutas relativas; sin origen o sin logo no hay imagen.
+func TestAbsoluteLogoURL(t *testing.T) {
+	const path = "/api/v1/public/businesses/b/logo?v=1"
+	for _, tc := range []struct{ name, base, path, want string }{
+		{"con origen", "https://agenda.test/", path, "https://agenda.test" + path},
+		{"sin origen", "", path, ""},
+		{"sin logo", "https://agenda.test", "", ""},
+		{"ruta ajena", "https://agenda.test", "https://otro.test/x.png", ""},
+	} {
+		if got := absoluteLogoURL(tc.base, tc.path); got != tc.want {
+			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}

@@ -1897,3 +1897,15 @@
 .bk-cta[aria-busy='true'] {
   cursor: progress;
 }
+
+/* Logo del negocio en la portada (DEC-195): grande, sobre el título y sin recortar. */
+.bk-hero__logo {
+  display: flex;
+  margin-bottom: var(--space-4);
+}
+
+.bk-hero__logo :deep(img),
+.bk-hero__logo img {
+  height: 96px;
+  max-width: min(360px, 80vw);
+}
