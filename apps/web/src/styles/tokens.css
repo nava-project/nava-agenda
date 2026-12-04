@@ -28,14 +28,14 @@
   --color-brand-alba-mark: #ff8daa;
   --color-brand-tile: #101b2b;
   --color-brand-tile-mark: #f4f6fa;
-  --color-sun: var(--business-contrast-day, #f4b740);
-  --color-on-sun: var(--business-on-contrast-day, #101b2b);
+  --color-sun: var(--business-accent-day, #f4b740);
+  --color-on-sun: var(--business-on-action-day, #101b2b);
 
   /* Cielos: el tinte de cada parte del día (Mañana, Tarde, Noche). Con texto
      del modo encima pasan AA con holgura; nunca llevan texto de color. */
-  --color-sky-morning: #fff0d2;
-  --color-sky-afternoon: #ffe0d6;
-  --color-sky-night: #e2e3fa;
+  --color-sky-morning: var(--business-wash-day, #fff0d2);
+  --color-sky-afternoon: var(--business-wash-day, #ffe0d6);
+  --color-sky-night: var(--business-wash-day, #e2e3fa);
 
   /* Superficies y texto. Día es el marfil de la familia NAVA (#726): el mismo
      lienzo que Pedidos y la landing, con el papel apenas más claro encima. */
@@ -295,9 +295,9 @@
 :root[data-app-theme='ink'] {
   color-scheme: dark;
   --color-brand-alba: #ff8daa;
-  --color-sky-morning: #3a2d12;
-  --color-sky-afternoon: #3c1f27;
-  --color-sky-night: #22264d;
+  --color-sky-morning: var(--business-wash-night, #3a2d12);
+  --color-sky-afternoon: var(--business-wash-night, #3c1f27);
+  --color-sky-night: var(--business-wash-night, #22264d);
   --color-canvas: #0b1022;
   --color-surface: #151b35;
   --color-surface-muted: #1c2342;
@@ -313,8 +313,8 @@
   --color-action-soft-border: var(--business-accent-night, #ff8daa);
   --color-action-soft-active: var(--business-soft-active-night, #3a2343);
   --color-focus: var(--business-contrast-night, #eef1f8);
-  --color-sun: var(--business-contrast-night, #f4b740);
-  --color-on-sun: var(--business-on-contrast-night, #101b2b);
+  --color-sun: var(--business-accent-night, #f4b740);
+  --color-on-sun: var(--business-on-action-night, #101b2b);
   --color-brand-accent-surface: var(--business-accent-night, #ff8daa);
   --color-brand-accent-text: var(--business-on-action-night, #0b1022);
   --color-brand-sage: #a9b1c6;
@@ -365,9 +365,9 @@
   :root:not([data-app-theme]) {
     color-scheme: dark;
     --color-brand-alba: #ff8daa;
-    --color-sky-morning: #3a2d12;
-    --color-sky-afternoon: #3c1f27;
-    --color-sky-night: #22264d;
+    --color-sky-morning: var(--business-wash-night, #3a2d12);
+    --color-sky-afternoon: var(--business-wash-night, #3c1f27);
+    --color-sky-night: var(--business-wash-night, #22264d);
     --color-canvas: #0b1022;
     --color-surface: #151b35;
     --color-surface-muted: #1c2342;
@@ -383,8 +383,8 @@
     --color-action-soft-border: var(--business-accent-night, #ff8daa);
     --color-action-soft-active: var(--business-soft-active-night, #3a2343);
     --color-focus: var(--business-contrast-night, #eef1f8);
-    --color-sun: var(--business-contrast-night, #f4b740);
-    --color-on-sun: var(--business-on-contrast-night, #101b2b);
+    --color-sun: var(--business-accent-night, #f4b740);
+    --color-on-sun: var(--business-on-action-night, #101b2b);
     --color-brand-accent-surface: var(--business-accent-night, #ff8daa);
     --color-brand-accent-text: var(--business-on-action-night, #0b1022);
     --color-brand-sage: #a9b1c6;

@@ -17,10 +17,16 @@ export interface DerivedMode {
   /** Fondos suaves (acción secundaria, fichas) y su estado pulsado. */
   soft: string
   softActive: string
-  /** Color de contraste: otro tono de la paleta para foco y acentos secundarios. */
+  /**
+   * Color de contraste: el mismo tono del negocio en su extremo (muy oscuro en Día,
+   * muy claro en Noche), para el anillo de foco. Combina siempre con el acento y se
+   * distingue de él y de la superficie (≥ 7:1 contra el lienzo y el papel).
+   */
   contrast: string
-  /** Texto que se lee sobre un relleno del color de contraste. */
-  onContrast: string
+  /** Cielo de la franja del día (de la noche al alba y al mediodía) en el tono del negocio. */
+  sky: Record<'night' | 'dawn' | 'morning' | 'noon' | 'afternoon' | 'dusk', string>
+  /** Lavado suave para los bloques de horas (mañana, tarde y noche). */
+  wash: string
 }
 
 export interface DerivedFamily {
@@ -82,28 +88,36 @@ function fromHsl(h: number, s: number, l: number): string {
   return toHex([f(0) * 255, f(8) * 255, f(4) * 255])
 }
 
-/** Texto (tinta del modo o blanco) con más contraste sobre `fill`. */
-function readableOn(fill: string, dark: string): string {
-  return contrastRatio(fill, WHITE) >= contrastRatio(fill, dark) ? WHITE : dark
-}
-
 /**
- * Contraste de color: el tono opuesto de la rueda (+150°, un complemento dividido
- * que combina sin chocar), con la luminosidad movida hacia fuera de la superficie
- * hasta superar AA como texto sobre el lienzo y el papel del modo.
+ * Contraste de color: el mismo tono y la luminosidad movida hacia el extremo hasta
+ * superar 7:1 sobre el lienzo y el papel del modo. Un solo tono, sin otro color.
  */
 function contrastTone(accent: string, canvas: string, paper: string, lighten: boolean): string {
   const [h, s] = toHsl(accent)
-  const sat = Math.min(0.75, Math.max(0.45, s))
+  const sat = Math.min(0.6, Math.max(0.3, s))
   const step = lighten ? 0.02 : -0.02
-  let l = lighten ? 0.62 : 0.38
-  let out = fromHsl(h + 150, sat, l)
+  let l = lighten ? 0.8 : 0.24
+  let out = fromHsl(h, sat, l)
   for (let i = 0; i < 40; i += 1) {
-    if (contrastRatio(out, canvas) >= AA_TEXT && contrastRatio(out, paper) >= AA_TEXT) break
+    if (contrastRatio(out, canvas) >= 7 && contrastRatio(out, paper) >= 7) break
     l = Math.min(0.97, Math.max(0.03, l + step))
-    out = fromHsl(h + 150, sat, l)
+    out = fromHsl(h, sat, l)
   }
   return out
+}
+
+/** El cielo del día en el tono del negocio: hondo de noche, claro al mediodía. */
+function skyTones(accent: string): DerivedMode['sky'] {
+  const [h, s] = toHsl(accent)
+  const sat = Math.min(0.6, Math.max(0.4, s))
+  return {
+    night: fromHsl(h, sat, 0.24),
+    dawn: fromHsl(h - 10, sat, 0.56),
+    morning: fromHsl(h - 4, sat, 0.7),
+    noon: fromHsl(h, sat * 0.8, 0.9),
+    afternoon: fromHsl(h + 4, sat, 0.7),
+    dusk: fromHsl(h + 12, sat, 0.46),
+  }
 }
 
 function deriveMode(accent: string, night: boolean): DerivedMode {
@@ -123,7 +137,8 @@ function deriveMode(accent: string, night: boolean): DerivedMode {
     soft: mixColors(paper, accent, night ? 0.16 : 0.1),
     softActive: mixColors(paper, accent, night ? 0.28 : 0.2),
     contrast,
-    onContrast: readableOn(contrast, canvas === NIGHT_CANVAS ? NIGHT_CANVAS : '#101b2b'),
+    sky: skyTones(accent),
+    wash: mixColors(paper, accent, night ? 0.1 : 0.07),
   }
 }
 
@@ -146,7 +161,10 @@ export function derivedCssVariables(accent: BrandAccent): Record<string, string>
     vars[`--business-soft-${suffix}`] = mode.soft
     vars[`--business-soft-active-${suffix}`] = mode.softActive
     vars[`--business-contrast-${suffix}`] = mode.contrast
-    vars[`--business-on-contrast-${suffix}`] = mode.onContrast
+    vars[`--business-wash-${suffix}`] = mode.wash
+    for (const [name, value] of Object.entries(mode.sky)) {
+      vars[`--business-sky-${name}-${suffix}`] = value
+    }
   }
   return vars
 }
@@ -159,7 +177,13 @@ const NAMES = [
   'soft',
   'soft-active',
   'contrast',
-  'on-contrast',
+  'wash',
+  'sky-night',
+  'sky-dawn',
+  'sky-morning',
+  'sky-noon',
+  'sky-afternoon',
+  'sky-dusk',
 ] as const
 
 /** Todas las variables `--business-*` que se pintan y se retiran juntas. */

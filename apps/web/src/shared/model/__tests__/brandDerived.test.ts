@@ -24,11 +24,19 @@ describe.each(BRAND_ACCENTS.map((a) => [a.key, a] as const))(
         }
       })
 
-      it(`${label}: el color de contraste se lee sobre lienzo y papel y difiere del acento`, () => {
-        expect(contrastRatio(mode.contrast, canvas)).toBeGreaterThanOrEqual(AA_TEXT)
-        expect(contrastRatio(mode.contrast, paper)).toBeGreaterThanOrEqual(AA_TEXT)
-        expect(contrastRatio(mode.onContrast, mode.contrast)).toBeGreaterThanOrEqual(AA_TEXT)
+      it(`${label}: el foco es del mismo tono, se lee sobre lienzo y papel y difiere del acento`, () => {
+        expect(contrastRatio(mode.contrast, canvas)).toBeGreaterThanOrEqual(7)
+        expect(contrastRatio(mode.contrast, paper)).toBeGreaterThanOrEqual(7)
         expect(mode.contrast).not.toBe(mode.accent)
+      })
+
+      it(`${label}: el cielo y el lavado salen solo del tono del negocio`, () => {
+        expect(Object.keys(mode.sky)).toHaveLength(6)
+        for (const color of [...Object.values(mode.sky), mode.wash]) {
+          expect(color).toMatch(/^#[0-9a-f]{6}$/)
+        }
+        // El lavado de los bloques de horas deja leer el texto de la página encima.
+        expect(contrastRatio(mode.wash, paper)).toBeLessThan(1.5)
       })
 
       it(`${label}: el borde suave se distingue de su fondo`, () => {
