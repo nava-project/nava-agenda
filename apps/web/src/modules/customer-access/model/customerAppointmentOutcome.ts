@@ -82,6 +82,10 @@ export interface CustomerAppointment {
   brandAccent: BrandAccentKey
   /** Ruta pública del logo del negocio (DEC-195); `null` si no tiene. */
   logoUrl: string | null
+  /** Enlace público del negocio (`/reservar/<slug>`); `null` si no tiene (#885). */
+  businessSlug: string | null
+  /** Ruta pública de la foto de quien atiende; `null` si no tiene: entonces van las iniciales. */
+  professionalPhotoUrl: string | null
   /** «Calificar» solo se ofrece con el turno completado y sin reseña (HU-100, CA-100-01). */
   canReview: boolean
   /** La reseña que el cliente ya dejó sobre este turno, o `null`. */

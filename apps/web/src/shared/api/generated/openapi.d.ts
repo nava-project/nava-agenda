@@ -2767,6 +2767,10 @@ export interface components {
             brandAccent: components["schemas"]["BrandAccent"];
             /** @description Ruta pública (`GET /public/businesses/{slug}/logo?v=…`) del logo del negocio (`DEC-195`), ya versionada; `null` si el negocio no tiene logo o no tiene enlace público. «Mi turno» lo pinta como protagonista de su cabecera. */
             logoUrl: string | null;
+            /** @description Enlace público del negocio (`/reservar/{slug}`). «Mi turno» lo usa para ofrecer «Reservar otro turno» tras cancelar y para leer el horario del día del perfil público. `null` si el negocio no tiene enlace público. */
+            businessSlug: string | null;
+            /** @description Ruta pública (`GET /public/businesses/{slug}/professionals/{professionalId}/photo?v=…`) de la foto de quien atiende, ya versionada (`DEC-127`); `null` si no tiene foto o el negocio no tiene enlace público. Es la misma foto circular de la reserva. */
+            professionalPhotoUrl: string | null;
             /**
              * @description `true` solo con el turno `completed` y sin reseña todavía (`HU-100`, `CA-100-01`): es la señal para ofrecer «Calificar».
              * @example true

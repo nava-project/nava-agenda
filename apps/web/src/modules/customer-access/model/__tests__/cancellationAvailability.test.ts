@@ -14,6 +14,8 @@ function policy(over: Partial<Parameters<typeof cancellationAvailability>[0]> = 
     lateCancellationClientAllowed: true,
     lateCancellationReasonRequired: true,
     selfCancellationAvailable: true,
+    businessSlug: null,
+    professionalPhotoUrl: null,
     ...over,
   }
 }

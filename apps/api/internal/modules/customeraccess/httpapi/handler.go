@@ -92,6 +92,8 @@ func newCustomerAppointmentResponse(v customeraccess.AppointmentView) CustomerAp
 		LateCancellationReasonRequired: v.LateCancellationReasonRequired,
 		BrandAccent:                    v.BrandAccent,
 		LogoURL:                        v.LogoPath,
+		BusinessSlug:                   v.BusinessSlug,
+		ProfessionalPhotoURL:           v.ProfessionalPhotoPath,
 		Vocabulary: PublicVocabularyResponse{
 			BusinessTerm:           v.Vocabulary.BusinessTerm,
 			BusinessTermGender:     v.Vocabulary.BusinessTermGender,

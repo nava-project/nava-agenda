@@ -150,6 +150,8 @@ for (const viewport of viewports) {
           businessContactPhone: null,
           rescheduleRemaining: 2,
           selfCancellationAvailable: true,
+          businessSlug: null,
+          professionalPhotoUrl: null,
           vocabulary: nails,
         }),
       ),

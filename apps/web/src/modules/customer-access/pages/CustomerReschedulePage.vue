@@ -26,6 +26,7 @@ import {
   type DaylightDay,
   type DaylightSlot,
 } from '@/modules/public-booking'
+import { useBusinessDayHours } from '../composables/useBusinessDayHours'
 import { getCustomerAppointment } from '../api/getCustomerAppointmentApi'
 import { listRescheduleSlots } from '../api/listRescheduleSlotsApi'
 import { rescheduleCustomerAppointment } from '../api/rescheduleCustomerAppointmentApi'
@@ -147,6 +148,9 @@ const days = computed(() => (screenState.value.status === 'ready' ? screenState.
 const grid = computed(() => (screenState.value.status === 'ready' ? screenState.value.grid : 15))
 const timezone = computed(() => appointment.value?.timezone ?? 'UTC')
 
+// El horario del día para la regla de las tarjetas (#885): del perfil público, por el enlace del negocio.
+const dayHours = useBusinessDayHours(() => appointment.value?.businessSlug ?? null)
+
 const availability = computed(() => {
   const a = appointment.value
   if (!a) return null
@@ -192,9 +196,11 @@ const proposed = computed(() => {
 const swapTicket = computed(() => {
   const a = appointment.value
   if (!a) return null
-  const now = ticketMoment(a.startsAt, a.endsAt, a.timezone)
+  const now = ticketMoment(a.startsAt, a.endsAt, a.timezone, dayHours(a.startsAt, a.timezone))
   const start = selectedStart.value
-  const next = start ? ticketMoment(start, endFor(start), a.timezone) : null
+  const next = start
+    ? ticketMoment(start, endFor(start), a.timezone, dayHours(start, a.timezone))
+    : null
   const shown = next ?? now
   const from = Math.min(now.from, next?.from ?? now.from)
   const to = Math.max(now.to, next?.to ?? now.to)
@@ -210,6 +216,7 @@ const swapTicket = computed(() => {
     time: shown.time,
     timeNote: `hasta ${shown.endTime} · ${timezoneLabel(a.timezone)}`,
     professionalName: a.professionalName,
+    professionalPhotoUrl: a.professionalPhotoUrl,
     stateLabel: next ? 'Por confirmar' : 'Cambiando la hora',
     marks,
     ruler: {
@@ -347,7 +354,10 @@ async function confirmChange() {
         },
       }
       await nextTick()
-      doneHeading.value?.focus()
+      // La página conserva el scroll de la lista de horas: la ceremonia empieza arriba, donde
+      // está el emblema y el título (#885). Sin animación si la persona pidió menos movimiento.
+      window.scrollTo({ top: 0, behavior: 'auto' })
+      doneHeading.value?.focus({ preventScroll: true })
       return
     case 'slot-taken': {
       lastAttempt = null
@@ -406,7 +416,7 @@ const doneSummary = computed(() => {
 
 // La tarjeta de turno (DEC-189) con la hora nueva, quieta: la misma de mi turno.
 function doneTicket(a: CustomerAppointment) {
-  const m = ticketMoment(a.startsAt, a.endsAt, a.timezone)
+  const m = ticketMoment(a.startsAt, a.endsAt, a.timezone, dayHours(a.startsAt, a.timezone))
   return {
     businessName: a.businessName,
     serviceName: a.serviceName,
@@ -417,6 +427,7 @@ function doneTicket(a: CustomerAppointment) {
     time: m.time,
     timeNote: `hasta ${m.endTime} · ${timezoneLabel(a.timezone)}`,
     professionalName: a.professionalName,
+    professionalPhotoUrl: a.professionalPhotoUrl,
     ruler: {
       from: m.from,
       to: m.to,
@@ -468,14 +479,14 @@ const requestId = computed(() =>
       <!-- La misma ceremonia que «Todo listo» de la reserva (DEC-194): rombo emblema,
            titular que sube y tarjeta que se escribe una sola vez. -->
       <span class="mt-done__emblem" aria-hidden="true"></span>
-      <p class="bk-kicker">Hora cambiada</p>
-      <h1 ref="doneHeading" class="bk-title mt__title" tabindex="-1">Tu turno cambió de hora</h1>
-
-      <p class="mt-access__lead" role="status">
+      <h1 ref="doneHeading" class="bk-title mt-done__title" tabindex="-1">
+        <span class="mt-done__moment">Hora cambiada</span>
         <!-- Sin punto final: la hora ya termina en «a. m.» o «p. m.». -->
-        Listo. Tu turno quedó para el {{ doneSummary.date }}, de {{ doneSummary.start }} a
-        {{ doneSummary.end }}
-      </p>
+        <span class="mt-done__headline"
+          >Tu turno quedó para el {{ doneSummary.date }}, de {{ doneSummary.start }} a
+          {{ doneSummary.end }}</span
+        >
+      </h1>
 
       <AppointmentTicket
         class="mt__ticket mt-done__ticket"

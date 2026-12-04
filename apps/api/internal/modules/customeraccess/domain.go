@@ -34,6 +34,11 @@ type AppointmentView struct {
 	// LogoPath es la ruta pública del logo del negocio (DEC-195), versionada con `v`; nil si el
 	// negocio no tiene logo o no tiene enlace público (el logo se sirve por su slug).
 	LogoPath *string
+	// BusinessSlug es el enlace público del negocio (`/reservar/<slug>`); nil si no tiene.
+	BusinessSlug *string
+	// ProfessionalPhotoPath es la ruta pública de la foto de quien atiende, versionada con `v`;
+	// nil si no tiene foto o el negocio no tiene enlace público.
+	ProfessionalPhotoPath *string
 
 	// BusinessContactEmail/Phone son el contacto público opcional del
 	// negocio (HU-020, el mismo que ya muestra la reserva pública): es el

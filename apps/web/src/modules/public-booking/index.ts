@@ -14,6 +14,7 @@ export { default as PublicFrame } from './components/PublicFrame.vue'
 export { default as BookingStateScreen } from './components/BookingStateScreen.vue'
 export { default as DayTimePicker } from './components/DayTimePicker.vue'
 export { default as DaylightStrip } from './components/DaylightStrip.vue'
+export { loadPublicProfile, publicProfileFor } from './model/publicProfile'
 export { buildCalendarFile, downloadCalendarFile } from './model/calendarFile'
 export {
   buildDaylightDays,

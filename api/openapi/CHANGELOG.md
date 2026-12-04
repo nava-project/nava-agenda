@@ -5,6 +5,15 @@ Ver [`nava-docs/agenda/06-api/estandar-openapi.md`](https://github.com/nava-proj
 sección 18 para qué cuenta como cambio compatible o incompatible.
 
 
+## 5.1.0 · 2026-12-04
+
+### Agregado (compatible)
+
+- `CustomerAppointmentResponse` agrega `businessSlug` (enlace público, nullable) y
+  `professionalPhotoUrl` (ruta pública de la foto de quien atiende, nullable), issue #885:
+  «Mi turno» muestra la misma foto circular de la reserva, ofrece «Reservar otro turno» tras
+  cancelar y lee del perfil público el horario del día para la regla.
+
 ## 5.0.0 · 2026-12-04
 
 ### Cambiado (incompatible)

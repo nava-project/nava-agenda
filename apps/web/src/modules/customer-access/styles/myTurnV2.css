@@ -742,7 +742,7 @@
   display: block;
   width: 34px;
   height: 34px;
-  margin: var(--space-3) 0 var(--space-6) 8px;
+  margin: var(--space-3) auto var(--space-6);
   border: 1.5px solid var(--color-brass-line);
   box-shadow: 0 0 0 7px color-mix(in srgb, var(--color-brass-line) 16%, transparent);
   transform: rotate(45deg);
@@ -755,6 +755,47 @@
   background-color: var(--color-brass-line);
 }
 
+/* El mismo titular que «Todo listo»: el momento en serif grande y su bajada, centrados. */
+.mt-done {
+  text-align: center;
+}
+
+.mt-done__title {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-6);
+}
+
+/* Recibe el foco al cambiar la hora para el lector de pantalla; no es un control. */
+.mt-done__title:focus {
+  outline: none;
+}
+
+.mt-done__moment {
+  font-family: var(--font-display);
+  font-size: clamp(48px, 7vw, 64px);
+  font-weight: 400;
+  line-height: 1;
+}
+
+.mt-done__headline {
+  font-family: var(--font-sans);
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 24px;
+  color: var(--color-text-secondary);
+  letter-spacing: 0;
+}
+
+.mt-done__ticket {
+  text-align: left;
+}
+
+.mt-done .mt-swap__cta {
+  max-width: 360px;
+  margin-inline: auto;
+}
+
 /* Una sola vez y en ≤ 1,5 s, como la reserva: emblema, titular y bajada, la tarjeta
    (con su propio guion) y por último el aviso y la acción. */
 @media (prefers-reduced-motion: no-preference) {
@@ -762,12 +803,11 @@
     animation: mt-emblem 300ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
   }
 
-  :root:not([data-motion='reduced']) .mt-done .bk-kicker,
-  :root:not([data-motion='reduced']) .mt-done .mt__title {
+  :root:not([data-motion='reduced']) .mt-done__moment {
     animation: mt-done-rise 400ms 120ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
   }
 
-  :root:not([data-motion='reduced']) .mt-done .mt-access__lead {
+  :root:not([data-motion='reduced']) .mt-done__headline {
     animation: mt-done-rise 400ms 220ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
   }
 
@@ -793,4 +833,9 @@
     opacity: 0;
     transform: rotate(45deg) scale(0.4);
   }
+}
+
+/* Esperando el turno todavía no hay color de la barbería: texto neutro, sin acento. */
+.mt__meta--wait {
+  color: var(--color-text-secondary);
 }

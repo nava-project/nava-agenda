@@ -19,6 +19,7 @@ import {
   buildCalendarFile,
   downloadCalendarFile,
 } from '@/modules/public-booking'
+import { useBusinessDayHours } from '../composables/useBusinessDayHours'
 import { getCustomerAppointment } from '../api/getCustomerAppointmentApi'
 import { createReview } from '../api/createReviewApi'
 import AppointmentCancellation from '../components/AppointmentCancellation.vue'
@@ -58,6 +59,10 @@ type ScreenState =
   | { status: 'unexpected-error'; requestId?: string }
 
 const screenState = ref<ScreenState>({ status: 'loading' })
+// El horario del día para la regla de la tarjeta (#885): del perfil público, por el enlace del negocio.
+const dayHours = useBusinessDayHours(() =>
+  screenState.value.status === 'success' ? screenState.value.appointment.businessSlug : null,
+)
 // Reloj del dispositivo al cargar: solo alimenta la pista local de la política de
 // cancelación; la decisión real es del servidor (HU-099).
 const nowMs = ref(Date.now())
@@ -260,9 +265,9 @@ const TICKET_STATE: Record<string, AppointmentTicketState> = {
 const ticket = computed(() => {
   if (screenState.value.status !== 'success' || !moment.value) return null
   const { appointment: a } = screenState.value
-  const m = ticketMoment(a.startsAt, a.endsAt, a.timezone)
-  // Sin horario del local en esta respuesta, la regla muestra el día con su
-  // contexto (ticketMoment); en curso, el Sol marca «ahora».
+  const m = ticketMoment(a.startsAt, a.endsAt, a.timezone, dayHours(a.startsAt, a.timezone))
+  // La regla va del horario del local ese día; sin él (o sin enlace público) muestra el día con
+  // su contexto (ticketMoment); en curso, el Sol marca «ahora».
   const now =
     isConfirmed.value && moment.value.phase === 'in-progress'
       ? minutesSinceCivilMidnight(
@@ -344,8 +349,31 @@ function addToCalendar() {
     :logo-url="screenState.status === 'success' ? screenState.appointment.logoUrl : null"
     caption="Tu turno"
   >
+    <!-- Mientras llega el turno, la silueta de su tarjeta: nunca una pantalla en blanco. -->
+    <main v-if="screenState.status === 'loading'" class="bk-page mt" aria-busy="true">
+      <p class="mt__meta mt__meta--wait" role="status">Buscando tu turno…</p>
+      <h1 class="bk-title mt__title">Tu turno</h1>
+      <div aria-hidden="true">
+        <AppointmentTicket
+          class="mt__ticket"
+          state="draft"
+          state-label="Un momento"
+          filling
+          skeleton
+          label="Cargando tu turno"
+          business-name=""
+          service-name=""
+          weekday=""
+          month=""
+          day=""
+          time=""
+          professional-label=""
+        />
+      </div>
+    </main>
+
     <BookingStateScreen
-      v-if="screenState.status !== 'success'"
+      v-else-if="screenState.status !== 'success'"
       :status="screenState.status"
       title="Tu turno"
       loading-headline="Buscando tu turno…"
@@ -370,6 +398,7 @@ function addToCalendar() {
         :service-name="screenState.appointment.serviceName"
         :professional-name="screenState.appointment.professionalName"
         :professional-label="v.Professional"
+        :professional-photo-url="screenState.appointment.professionalPhotoUrl"
         label="Detalle del turno"
       >
         <p class="mt__attendee">
@@ -394,6 +423,15 @@ function addToCalendar() {
         <BaseAlert v-else-if="isCancelled" variant="neutral" role="status">
           Este turno está cancelado. El horario quedó libre.
         </BaseAlert>
+      </div>
+
+      <!-- Un turno cancelado no termina en callejón: se puede reservar otro (#885). -->
+      <div v-if="isCancelled && screenState.appointment.businessSlug" class="mt-actions">
+        <a
+          class="bk-cta mt-actions__main customer-appointment__rebook"
+          :href="`/reservar/${encodeURIComponent(screenState.appointment.businessSlug)}`"
+          >Reservar otro turno</a
+        >
       </div>
 
       <!-- Lo que se puede hacer con un turno que aún viene: la acción principal es

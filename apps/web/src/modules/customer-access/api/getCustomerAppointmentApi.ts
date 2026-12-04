@@ -52,6 +52,8 @@ export async function getCustomerAppointment(
         },
         brandAccent: data.brandAccent,
         logoUrl: data.logoUrl ?? null,
+        businessSlug: data.businessSlug ?? null,
+        professionalPhotoUrl: data.professionalPhotoUrl ?? null,
         canReview: data.canReview,
         review: data.review
           ? {

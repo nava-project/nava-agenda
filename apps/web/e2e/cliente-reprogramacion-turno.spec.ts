@@ -47,6 +47,8 @@ const APPOINTMENT_VIEW = {
   review: null,
   rescheduleRemaining: 2,
   selfCancellationAvailable: true,
+  businessSlug: null,
+  professionalPhotoUrl: null,
 }
 
 // Cinco días hábiles con horas cada media hora en la mañana y la tarde.

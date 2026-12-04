@@ -58,6 +58,8 @@ const APPOINTMENT_VIEW = {
   review: null,
   rescheduleRemaining: 2,
   selfCancellationAvailable: true,
+  businessSlug: null,
+  professionalPhotoUrl: null,
 }
 
 async function mockTargetAppointment(page: Page) {

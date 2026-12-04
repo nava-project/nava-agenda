@@ -61,19 +61,23 @@ func (r *Repository) ResolveAppointmentByTokenHash(ctx context.Context, tokenHas
 		reviewCreatedAt *time.Time
 		slug            *string
 		logoVersion     *time.Time
+		professionalID  string
+		photoVersion    *time.Time
 	)
 	viewFound := false
 	err = r.db.InTenantTx(ctx, businessID, func(ctx context.Context, q database.Queries) error {
 		err := q.QueryRow(ctx,
 			`SELECT bs.name, bs.timezone,
 			        ap.attendee_name, ap.service_name_snapshot, ap.duration_minutes_snapshot,
-			        br.full_name, ap.starts_at, ap.ends_at, ap.status,
+			        br.full_name, br.id, ap.starts_at, ap.ends_at, ap.status,
 			        bs.cancellation_deadline_minutes, bs.late_cancellation_client_allowed,
 			        bs.late_cancellation_reason_required,
 			        bs.business_term, bs.business_term_gender,
 			        bs.professional_term, bs.professional_term_plural, bs.professional_term_gender,
 			        bs.brand_accent, bs.public_slug,
 			        (SELECT l.updated_at FROM business_logo l WHERE l.business_id = bs.id),
+			        (SELECT ph.updated_at FROM professional_photo ph
+			          WHERE ph.business_id = br.business_id AND ph.professional_id = br.id),
 			        rv.rating, rv.comment, rv.created_at,
 			        bs.contact_email, bs.contact_phone, ap.id, ap.updated_at,
 			        (SELECT count(*)
@@ -101,13 +105,13 @@ func (r *Repository) ResolveAppointmentByTokenHash(ctx context.Context, tokenHas
 		).Scan(
 			&view.BusinessName, &view.Timezone,
 			&view.AttendeeName, &view.ServiceName, &view.DurationMinutes,
-			&view.ProfessionalName, &view.StartsAt, &view.EndsAt, &view.Status,
+			&view.ProfessionalName, &professionalID, &view.StartsAt, &view.EndsAt, &view.Status,
 			&view.CancellationDeadlineMinutes, &view.LateCancellationClientAllowed,
 			&view.LateCancellationReasonRequired,
 			&view.Vocabulary.BusinessTerm, &view.Vocabulary.BusinessTermGender,
 			&view.Vocabulary.ProfessionalTerm, &view.Vocabulary.ProfessionalTermPlural,
 			&view.Vocabulary.ProfessionalTermGender,
-			&view.BrandAccent, &slug, &logoVersion,
+			&view.BrandAccent, &slug, &logoVersion, &photoVersion,
 			&reviewRating, &reviewComment, &reviewCreatedAt,
 			&view.BusinessContactEmail, &view.BusinessContactPhone, &view.AppointmentID, &view.UpdatedAt,
 			&view.CustomerReschedules,
@@ -120,6 +124,12 @@ func (r *Repository) ResolveAppointmentByTokenHash(ctx context.Context, tokenHas
 			if slug != nil && logoVersion != nil {
 				path := publicLogoPath(*slug, *logoVersion)
 				view.LogoPath = &path
+			}
+			// Sin enlace público no hay a dónde reservar de nuevo ni cómo servir la foto (se sirve por slug).
+			view.BusinessSlug = slug
+			if slug != nil && photoVersion != nil {
+				path := publicProfessionalPhotoPath(*slug, professionalID, *photoVersion)
+				view.ProfessionalPhotoPath = &path
 			}
 			if reviewRating != nil && reviewCreatedAt != nil {
 				view.Review = &customeraccess.ReviewView{Rating: *reviewRating, Comment: reviewComment, CreatedAt: *reviewCreatedAt}
@@ -193,6 +203,11 @@ func (r *Repository) ResolveCancellationTarget(ctx context.Context, tokenHash st
 // publicLogoPath arma la ruta pública del logo (DEC-195), con la versión como parámetro `v`
 // para que la caché del navegador nunca sirva uno anterior. El slug es [a-z0-9-] por
 // business_public_slug_ck, así que no necesita escape.
+func publicProfessionalPhotoPath(slug, professionalID string, version time.Time) string {
+	return "/api/v1/public/businesses/" + slug + "/professionals/" + url.PathEscape(professionalID) +
+		"/photo?v=" + url.QueryEscape(version.UTC().Format(time.RFC3339Nano))
+}
+
 func publicLogoPath(slug string, version time.Time) string {
 	return "/api/v1/public/businesses/" + slug + "/logo?v=" + url.QueryEscape(version.UTC().Format(time.RFC3339Nano))
 }
