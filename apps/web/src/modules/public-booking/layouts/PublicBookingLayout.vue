@@ -15,7 +15,7 @@ import { RouterLink, RouterView, useRoute, type RouteLocationRaw } from 'vue-rou
 import { buildVocabularyFromTerms } from '@/shared/model'
 import { NAVA_PRIVACY_URL, NAVA_TERMS_URL } from '@/shared/model/navaSite'
 import { arrivalKey, useArrival } from '@/shared/composables/useArrival'
-import { DiamondLoader, NavaWordmark } from '@/shared/ui'
+import { BusinessBrand, DiamondLoader, PoweredByNava } from '@/shared/ui'
 import { bookingChromeKey } from '../model/bookingChrome'
 import { paintPublicAccent } from '../model/publicAccent'
 import {
@@ -24,6 +24,7 @@ import {
   publicProfileFor,
   publicTermsFor,
 } from '../model/publicProfile'
+import { usePublicBusinessLogoUrl } from '../model/publicBusinessName'
 import { publicVocabularyKey } from '../model/publicVocabulary'
 import '../styles/publicBooking.css'
 import '../styles/bookingV2.css'
@@ -93,6 +94,8 @@ const step = computed<number | null>(() => {
 })
 
 const businessName = computed(() => publicProfileFor(currentSlug.value)?.name ?? '')
+// DEC-195: el logo del negocio es el protagonista de la cabecera; sin él, su nombre.
+const logoUrl = usePublicBusinessLogoUrl(() => currentSlug.value)
 
 // Un paso atrás deshace exactamente el anterior. «Día y hora» vuelve a la
 // entrada (que es el catálogo); «Tus datos» vuelve a la hora, con el
@@ -229,16 +232,21 @@ const arriving = arrival.arriving
             <span>{{ back.label }}</span>
           </RouterLink>
           <!-- En los pasos interiores, el negocio sigue a la vista. -->
-          <RouterLink v-if="businessName" :to="entry" class="bk-top__name">{{
-            businessName
-          }}</RouterLink>
+          <RouterLink
+            v-if="businessName"
+            :to="entry"
+            class="bk-top__name"
+            :class="{ 'bk-top__name--logo': logoUrl }"
+          >
+            <BusinessBrand :name="businessName" :logo-url="logoUrl" />
+          </RouterLink>
         </div>
         <RouterLink
           v-else-if="route.name !== 'reserva-publica-entrada'"
           :to="entry"
           class="bk-top__business"
         >
-          {{ businessName }}
+          <BusinessBrand :name="businessName" :logo-url="logoUrl" />
         </RouterLink>
         <span v-else class="bk-top__spacer" aria-hidden="true"></span>
 
@@ -290,8 +298,7 @@ const arriving = arrival.arriving
         href="https://nava.wtf/#agenda"
         aria-label="Reservas con Nava Agenda, en nava.wtf"
       >
-        <span>Reservas con</span>
-        <NavaWordmark size="sm" />
+        <PoweredByNava />
       </a>
       <nav class="bk-foot__legal" aria-label="Documentos legales">
         <a :href="NAVA_PRIVACY_URL">Privacidad</a>

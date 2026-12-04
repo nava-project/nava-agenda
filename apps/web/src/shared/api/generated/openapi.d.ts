@@ -104,6 +104,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/public/businesses/{slug}/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Leer el logo público de un negocio
+         * @description Sirve los bytes del logo del negocio (DEC-195), sin sesión. Se usa como `src` de una imagen en la reserva pública, «Mi turno» y los correos. Lleva `ETag` (derivado de `logoUpdatedAt`) y responde `304` a una solicitud condicional; el cliente añade `logoUpdatedAt` como parámetro `v` solo para invalidar su caché, el servidor lo ignora. Un `slug` inválido, desconocido, de un negocio no publicable o sin logo responde exactamente el mismo `404`, sin distinguir la causa (CA-090-02, RN-TEN-01).
+         */
+        get: operations["getPublicBusinessLogo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/public/businesses/{slug}/services/{serviceId}/professionals": {
         parameters: {
             query?: never;
@@ -705,6 +725,34 @@ export interface paths {
          * @description Actualización autenticada (issue #292, DEC-110) de los seis campos de marca y vocabulario, que viajan siempre presentes; cualquier otro campo -en particular un identificador de negocio o `panelProfile`, que desde `DEC-134` lo deciden los roles del usuario- se rechaza como forma inválida. `accent` pertenece a una lista cerrada (nunca un color libre) y cada término se recorta, se colapsa y se pasa a minúsculas antes de validarlo y guardarlo. `hasPhysicalLocation` y `address` son opcionales (`DEC-130`, `HU-102`): ausentes no tocan la ubicación; una dirección nueva se geocodifica en el servidor antes de guardar y, si no se puede ubicar con precisión de calle, responde `422` sin escribir nada (ni la marca); apagar el interruptor conserva la dirección y sus coordenadas. Con `latitude`/`longitude` (`DEC-170`), el punto que el dueño ajustó a mano en el mapa, el servidor guarda ese punto junto a la dirección sin geocodificarla. Un valor inválido responde `422` sin escribir nada. Son preferencias de presentación: no hay precondición de versión y la última escritura gana. Escribir toca `updated_at` de la fila, así que invalida el token `If-Match` de una política de reserva leída antes (`HU-093`), igual que una escritura de `HU-020`. La respuesta devuelve la representación canónica ya guardada, la misma forma que `GET`.
          */
         patch: operations["updateBrand"];
+        trace?: never;
+    };
+    "/private/settings/brand/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Leer el logo del negocio
+         * @description Sirve los bytes del logo del negocio de la sesión (DEC-195). Lleva `ETag` y responde `304` a una solicitud condicional. Un negocio sin logo responde `404`; `GET /private/settings/brand` dice si tiene con `logoUpdatedAt`.
+         */
+        get: operations["getBusinessLogo"];
+        /**
+         * Subir o reemplazar el logo del negocio
+         * @description Guarda el logo del negocio (DEC-195, #878), el protagonista de la cabecera de la reserva pública, «Mi turno», los correos y el panel. El cuerpo es la imagen binaria (`image/jpeg` o `image/png`), no JSON ni base64: el cliente la reduce a un máximo de 512 px por lado antes de enviarla y el servidor la valida (formato real por sus bytes, no por el `Content-Type`; máximo 512 KiB; entre 32 y 1024 px por lado; SVG y WebP no se admiten). Es un `PUT`: repetir la misma imagen deja el mismo estado, por eso no lleva `Idempotency-Key`.
+         */
+        put: operations["putBusinessLogo"];
+        post?: never;
+        /**
+         * Quitar el logo del negocio
+         * @description Borra el logo (DEC-195): la imagen se elimina, no se oculta, y la cabecera vuelve a mostrar el nombre del negocio. Es idempotente: quitar un logo que no existe también responde `204`.
+         */
+        delete: operations["deleteBusinessLogo"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/private/settings/public-link": {
@@ -1805,6 +1853,11 @@ export interface components {
                 id: string;
                 /** @description Nombre del negocio activo. */
                 name: string;
+                /**
+                 * Format: date-time
+                 * @description Versión del logo del negocio (`DEC-195`); `null` si no tiene. Con ella el panel pide `GET /private/settings/brand/logo?v=…` para pintar su cabecera.
+                 */
+                logoUpdatedAt: string | null;
             };
             /**
              * Format: date-time
@@ -1913,6 +1966,11 @@ export interface components {
             longitude: number | null;
             /** @description Interruptor general del servicio a domicilio (`DEC-131`). Con `true`, la reserva pública ofrece «a domicilio» para cualquier servicio. */
             offersHomeService: boolean;
+            /**
+             * Format: date-time
+             * @description Versión del logo del negocio (`DEC-195`); `null` si no tiene. Con ella el cliente arma la URL de `GET /private/settings/brand/logo`.
+             */
+            logoUpdatedAt: string | null;
         };
         /** @description Marca y vocabulario a guardar. Los seis campos de la marca viajan siempre presentes. No incluye `panelProfile`: el panel lo deciden los roles del usuario (`DEC-134`). La ubicación (`hasPhysicalLocation`, `address` y el punto opcional `latitude`/`longitude`) es opcional: ausente no la toca (`DEC-130`, `DEC-170`). */
         UpdateBrandRequest: {
@@ -2346,6 +2404,11 @@ export interface components {
             offersHomeService: boolean;
             /** @description Color de acento que el negocio eligió en Configuración (`DEC-110`). La reserva pública de este negocio pinta con él sus acentos (`DEC-171`). Siempre presente; `brass` es el valor inicial. */
             brandAccent: components["schemas"]["BrandAccent"];
+            /**
+             * Format: date-time
+             * @description Versión del logo del negocio (`DEC-195`); `null` si no tiene. Con ella el cliente pide `GET /public/businesses/{slug}/logo?v=…`.
+             */
+            logoUpdatedAt: string | null;
             /** @description Horario semanal del local (`DEC-182`), ordenado por día (lunes primero) y apertura, en la hora civil de `timezone`. Un día sin tramos está cerrado. Vacío significa que el negocio no lo ha configurado: no se sabe, no que cierre toda la semana. Es informativo; la disponibilidad real sale de los horarios de los profesionales. */
             openingHours: components["schemas"]["OpeningHoursSegment"][];
             /** @description El local cierra los festivos colombianos (`DEC-182`). */
@@ -2726,6 +2789,8 @@ export interface components {
             vocabulary: components["schemas"]["PublicVocabulary"];
             /** @description Color de acento que el negocio eligió en Configuración (`DEC-110`). «Mi turno», cancelar y cambiar la hora lo pintan igual que la reserva pública (`DEC-194`). Siempre presente; `brass` es el valor inicial. */
             brandAccent: components["schemas"]["BrandAccent"];
+            /** @description Ruta pública (`GET /public/businesses/{slug}/logo?v=…`) del logo del negocio (`DEC-195`), ya versionada; `null` si el negocio no tiene logo o no tiene enlace público. «Mi turno» lo pinta como protagonista de su cabecera. */
+            logoUrl: string | null;
             /**
              * @description `true` solo con el turno `completed` y sin reseña todavía (`HU-100`, `CA-100-01`): es la señal para ofrecer «Calificar».
              * @example true
@@ -4809,6 +4874,32 @@ export interface components {
                 "image/png": string;
             };
         };
+        /** @description Logo del negocio (JPEG o PNG). */
+        PublicBusinessLogoSuccess: {
+            headers: {
+                "X-Request-Id": components["headers"]["XRequestId"];
+                /** @description Validador de la versión de la imagen, derivado de `logoUpdatedAt`. El navegador lo devuelve en `If-None-Match` y recibe `304` mientras no cambie. */
+                ETag?: string;
+                /** @description `public, max-age=3600`: es la marca pública del negocio, no un dato personal. El cliente versiona la URL con `logoUpdatedAt`, así que un logo nuevo no se sirve de una copia vieja. */
+                "Cache-Control"?: string;
+                [name: string]: unknown;
+            };
+            content: {
+                "image/jpeg": string;
+                "image/png": string;
+            };
+        };
+        /** @description El logo no cambió desde la versión que el cliente ya tiene. */
+        BusinessLogoNotModified: {
+            headers: {
+                /** @description Validador vigente de la imagen. */
+                ETag?: string;
+                /** @description Misma política que la respuesta 200. */
+                "Cache-Control"?: string;
+                [name: string]: unknown;
+            };
+            content?: never;
+        };
         /** @description Profesionales con asignación vigente al servicio activo resuelto. */
         PublicProfessionalListSuccess: {
             headers: {
@@ -5152,6 +5243,55 @@ export interface components {
         };
         /** @description El profesional ya no tiene ventana propia y hereda la del negocio, incluidos sus cambios futuros. Idempotente: también responde 204 si no tenía una. */
         ProfessionalBookingPolicyDeleted: {
+            headers: {
+                "X-Request-Id": components["headers"]["XRequestId"];
+                [name: string]: unknown;
+            };
+            content?: never;
+        };
+        /** @description Logo del negocio (JPEG o PNG). */
+        BusinessLogoSuccess: {
+            headers: {
+                "X-Request-Id": components["headers"]["XRequestId"];
+                /** @description Validador de la versión de la imagen, derivado de `logoUpdatedAt`. */
+                ETag?: string;
+                /** @description `private, max-age=3600`. */
+                "Cache-Control"?: string;
+                [name: string]: unknown;
+            };
+            content: {
+                "image/jpeg": string;
+                "image/png": string;
+            };
+        };
+        /** @description Logo ya guardado; `logoUpdatedAt` es su versión. */
+        BusinessLogoUpdated: {
+            headers: {
+                "X-Request-Id": components["headers"]["XRequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    /**
+                     * Format: date-time
+                     * @description Versión del logo; el cliente la usa como parámetro `v` de la URL.
+                     */
+                    logoUpdatedAt: string;
+                };
+            };
+        };
+        /** @description El cuerpo no es un logo admisible: vacío, mayor de 512 KiB, no es una imagen JPEG o PNG real (SVG y WebP no se admiten), su formato no coincide con el `Content-Type` o mide menos de 32 o más de 1024 píxeles por lado. No se persistió ningún cambio. */
+        BusinessLogoValidationProblem: {
+            headers: {
+                "X-Request-Id": components["headers"]["XRequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description El negocio ya no tiene logo y vuelve a mostrar su nombre. Quitar un logo que no existe también responde `204`: la operación es idempotente. */
+        BusinessLogoDeleted: {
             headers: {
                 "X-Request-Id": components["headers"]["XRequestId"];
                 [name: string]: unknown;
@@ -5959,6 +6099,27 @@ export interface operations {
         responses: {
             200: components["responses"]["PublicProfessionalPhotoSuccess"];
             304: components["responses"]["ProfessionalPhotoNotModified"];
+            404: components["responses"]["NotFoundProblem"];
+            500: components["responses"]["InternalErrorProblem"];
+        };
+    };
+    getPublicBusinessLogo: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Validador `ETag` de la copia que el cliente ya tiene. */
+                "If-None-Match"?: string;
+            };
+            path: {
+                /** @description Identificador del enlace público de reservas, tal como aparece en la URL (DEC-082). */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["PublicBusinessLogoSuccess"];
+            304: components["responses"]["BusinessLogoNotModified"];
             404: components["responses"]["NotFoundProblem"];
             500: components["responses"]["InternalErrorProblem"];
         };
@@ -6783,6 +6944,63 @@ export interface operations {
             403: components["responses"]["ForbiddenProblem"];
             404: components["responses"]["NotFoundProblem"];
             422: components["responses"]["BrandValidationProblem"];
+            500: components["responses"]["InternalErrorProblem"];
+        };
+    };
+    getBusinessLogo: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Validador `ETag` de la copia que el cliente ya tiene. */
+                "If-None-Match"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["BusinessLogoSuccess"];
+            304: components["responses"]["BusinessLogoNotModified"];
+            401: components["responses"]["UnauthorizedProblem"];
+            403: components["responses"]["ForbiddenProblem"];
+            404: components["responses"]["NotFoundProblem"];
+            500: components["responses"]["InternalErrorProblem"];
+        };
+    };
+    putBusinessLogo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "image/jpeg": string;
+                "image/png": string;
+            };
+        };
+        responses: {
+            200: components["responses"]["BusinessLogoUpdated"];
+            400: components["responses"]["PayloadTooLargeProblem"];
+            401: components["responses"]["UnauthorizedProblem"];
+            403: components["responses"]["ForbiddenProblem"];
+            422: components["responses"]["BusinessLogoValidationProblem"];
+            500: components["responses"]["InternalErrorProblem"];
+        };
+    };
+    deleteBusinessLogo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: components["responses"]["BusinessLogoDeleted"];
+            401: components["responses"]["UnauthorizedProblem"];
+            403: components["responses"]["ForbiddenProblem"];
             500: components["responses"]["InternalErrorProblem"];
         };
     };

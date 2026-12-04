@@ -36,6 +36,7 @@ const PROFILE = {
   location: null,
   offersHomeService: false,
   brandAccent: 'brass',
+  logoUrl: null,
 }
 
 const problem = (status: number, code: string) => ({

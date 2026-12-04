@@ -15,6 +15,7 @@ export async function fetchSessionContext(): Promise<SessionContextOutcome> {
         kind: 'authenticated',
         businessId: data.business.id,
         businessName: data.business.name,
+        businessLogoUpdatedAt: data.business.logoUpdatedAt ?? null,
         expiresAt: data.expiresAt,
       }
     }

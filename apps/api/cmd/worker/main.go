@@ -129,6 +129,7 @@ func run() error {
 			Store: appointmentnoticepostgres.NewWorkerRepository(db),
 			Mailer: notification.NewResendChangeNoticeSender(notification.ResendChangeNoticeConfig{
 				APIKey: cfg.ResendAPIKey, FromAddress: cfg.ResendFromAddress,
+				PublicWebBaseURL: cfg.PublicWebBaseURL,
 			}, nil),
 			WhatsApp: buildWhatsAppReminderSender(cfg, logger),
 			Clock:    clock.System{},

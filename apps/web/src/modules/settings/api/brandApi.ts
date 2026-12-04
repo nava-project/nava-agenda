@@ -16,7 +16,12 @@ export async function fetchBrand(): Promise<FetchBrandOutcome> {
     if (response.ok && data) {
       const brand = toBrand(data)
       return brand
-        ? { kind: 'success', brand, location: toLocation(data) }
+        ? {
+            kind: 'success',
+            brand,
+            location: toLocation(data),
+            logoUpdatedAt: data.logoUpdatedAt ?? null,
+          }
         : { kind: 'unexpected-error' }
     }
     return { kind: 'unexpected-error' }
@@ -60,7 +65,12 @@ export async function saveBrand(
     if (response.ok && data) {
       const saved = toBrand(data)
       return saved
-        ? { kind: 'success', brand: saved, location: toLocation(data) }
+        ? {
+            kind: 'success',
+            brand: saved,
+            location: toLocation(data),
+            logoUpdatedAt: data.logoUpdatedAt ?? null,
+          }
         : { kind: 'unexpected-error' }
     }
     switch (response.status) {

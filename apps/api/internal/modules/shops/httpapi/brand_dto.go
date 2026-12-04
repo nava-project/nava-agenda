@@ -1,6 +1,9 @@
 package httpapi
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"time"
+)
 
 // BrandResponse es la representación canónica de la marca y el vocabulario
 // del negocio (issue #292, DEC-110): misma forma para GET y para la
@@ -24,6 +27,8 @@ type BrandResponse struct {
 	Longitude           *float64 `json:"longitude"`
 	// OffersHomeService es el interruptor general del servicio a domicilio (DEC-131).
 	OffersHomeService bool `json:"offersHomeService"`
+	// LogoUpdatedAt es la versión del logo (DEC-195); null si el negocio no tiene.
+	LogoUpdatedAt *time.Time `json:"logoUpdatedAt"`
 }
 
 // UpdateBrandRequest es el cuerpo de PATCH /private/settings/brand. Cerrado:

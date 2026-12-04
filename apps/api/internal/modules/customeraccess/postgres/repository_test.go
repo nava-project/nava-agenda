@@ -21,6 +21,7 @@ import (
 	"encoding/hex"
 	"math/big"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -576,5 +577,64 @@ func TestResolveAppointmentByTokenHash_CountsOnlyCustomerReschedules(t *testing.
 	target, found, err := repo.ResolveCancellationTarget(context.Background(), tokenHash(tokenPlain))
 	if err != nil || !found || target.Timezone == "" || target.Timezone != view.Timezone {
 		t.Fatalf("target = %+v found=%v err=%v", target, found, err)
+	}
+}
+
+// El logo del negocio (DEC-195) llega como ruta pública versionada solo si el negocio tiene
+// logo Y enlace público; el de otro negocio no se mezcla.
+func TestResolveAppointmentByTokenHash_LogoPath_NeedsLogoAndSlugAndIsPerTenant(t *testing.T) {
+	db := setupTestDB(t)
+	repo := customeraccesspostgres.New(db)
+	ctx := context.Background()
+
+	resolve := func(shop string) *string {
+		t.Helper()
+		professional, service := professionalUno, serviceUno
+		if shop == shopDos {
+			professional, service = professionalDos, serviceDos
+		}
+		appointment := createTestAppointment(t, db, shop, professional, service, booking.StatusConfirmed)
+		plain := insertAccessToken(t, db, shop, appointment.ID, tokenState{expiresIn: 24 * time.Hour})
+		sum := sha256.Sum256([]byte(plain))
+		view, found, err := repo.ResolveAppointmentByTokenHash(ctx, hex.EncodeToString(sum[:]))
+		if err != nil || !found {
+			t.Fatalf("resolve %s: found=%v err=%v", shop, found, err)
+		}
+		return view.LogoPath
+	}
+	exec := func(shop, sql string, args ...any) {
+		t.Helper()
+		if err := db.InTenantTx(ctx, database.BusinessID(shop), func(ctx context.Context, q database.Queries) error {
+			_, err := q.Exec(ctx, sql, args...)
+			return err
+		}); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	var oldSlug *string
+	if err := db.InTenantTx(ctx, database.BusinessID(shopUno), func(ctx context.Context, q database.Queries) error {
+		return q.QueryRow(ctx, `SELECT public_slug FROM business WHERE id = $1`, shopUno).Scan(&oldSlug)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		exec(shopUno, `DELETE FROM business_logo WHERE business_id = $1`, shopUno)
+		exec(shopUno, `UPDATE business SET public_slug = $2 WHERE id = $1`, shopUno, oldSlug)
+	})
+
+	exec(shopUno, `UPDATE business SET public_slug = NULL WHERE id = $1`, shopUno)
+	exec(shopUno, `INSERT INTO business_logo (business_id, content_type, image) VALUES ($1, 'image/png', '\x89')
+	               ON CONFLICT (business_id) DO NOTHING`, shopUno)
+	if got := resolve(shopUno); got != nil {
+		t.Fatalf("con logo pero sin enlace público no hay ruta: %v", *got)
+	}
+
+	exec(shopUno, `UPDATE business SET public_slug = 'logo-prueba-uno' WHERE id = $1`, shopUno)
+	got := resolve(shopUno)
+	if got == nil || !strings.HasPrefix(*got, "/api/v1/public/businesses/logo-prueba-uno/logo?v=") {
+		t.Fatalf("LogoPath = %v", got)
+	}
+	if other := resolve(shopDos); other != nil {
+		t.Fatalf("shopDos no tiene logo y no hereda el de shopUno: %v", *other)
 	}
 }

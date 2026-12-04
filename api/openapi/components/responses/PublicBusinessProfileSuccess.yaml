@@ -27,6 +27,7 @@ content:
             longitude: -74.076111
           offersHomeService: true
           brandAccent: brass
+          logoUpdatedAt: "2026-12-04T15:00:00Z"
           openingHours:
             - { dayOfWeek: MONDAY, opens: '09:00', closes: '12:30' }
             - { dayOfWeek: MONDAY, opens: '14:00', closes: '19:00' }
@@ -55,6 +56,7 @@ content:
           location: null
           offersHomeService: false
           brandAccent: brass
+          logoUpdatedAt: null
           openingHours: []
           closedOnHolidays: false
           today: null
@@ -74,6 +76,7 @@ content:
           location: null
           offersHomeService: false
           brandAccent: amethyst
+          logoUpdatedAt: null
           openingHours:
             - { dayOfWeek: MONDAY, opens: '10:00', closes: '18:00' }
           closedOnHolidays: true

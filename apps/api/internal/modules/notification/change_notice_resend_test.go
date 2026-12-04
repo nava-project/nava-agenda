@@ -42,7 +42,7 @@ func TestResendChangeNoticeSender_Cancelled_PostsTheCurrentAppointment(t *testin
 	defer srv.Close()
 
 	err := newChangeNoticeSender(t, srv).SendChangeNotice(context.Background(),
-		"cancelled_by_professional", "cliente.a@ejemplo.test", "Barbería Centro", "", "Corte clásico", "Laura", "Ana", bogota(t, 2099, 1, 7, 5, 0), "")
+		"cancelled_by_professional", "cliente.a@ejemplo.test", "Barbería Centro", "", "", "Corte clásico", "Laura", "Ana", bogota(t, 2099, 1, 7, 5, 0), "")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -70,7 +70,7 @@ func TestResendChangeNoticeSender_Rescheduled_SaysTheTimeIsTheCurrentOne(t *test
 	defer srv.Close()
 
 	if err := newChangeNoticeSender(t, srv).SendChangeNotice(context.Background(),
-		"rescheduled", "cliente.a@ejemplo.test", "Barbería Centro", "", "Corte", "Laura", "Ana", bogota(t, 2099, 1, 7, 16, 30), ""); err != nil {
+		"rescheduled", "cliente.a@ejemplo.test", "Barbería Centro", "", "", "Corte", "Laura", "Ana", bogota(t, 2099, 1, 7, 16, 30), ""); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if gotBody["subject"] != "Tu turno cambió de horario" {
@@ -88,7 +88,7 @@ func TestResendChangeNoticeSender_UnknownKind_FailsWithoutCallingResend(t *testi
 	defer srv.Close()
 
 	if err := newChangeNoticeSender(t, srv).SendChangeNotice(context.Background(),
-		"inventado", "cliente.a@ejemplo.test", "B", "", "S", "P", "A", time.Now(), ""); err == nil {
+		"inventado", "cliente.a@ejemplo.test", "B", "", "", "S", "P", "A", time.Now(), ""); err == nil {
 		t.Fatal("un tipo desconocido debe fallar")
 	}
 	if called {
@@ -115,7 +115,7 @@ func TestResendChangeNoticeSender_ProviderStatus_ClassifiesPermanentAndTransient
 			_, _ = w.Write([]byte(`{"message":"invalid to cliente.a@ejemplo.test"}`))
 		}))
 		err := newChangeNoticeSender(t, srv).SendChangeNotice(context.Background(),
-			"cancelled_by_professional", "cliente.a@ejemplo.test", "B", "", "S", "P", "A", time.Now(), "")
+			"cancelled_by_professional", "cliente.a@ejemplo.test", "B", "", "", "S", "P", "A", time.Now(), "")
 		srv.Close()
 
 		if err == nil {
@@ -137,7 +137,7 @@ func TestResendChangeNoticeSender_TransportFailure_IsTransientAndHidesTheRecipie
 	srv.Close() // la conexión falla
 
 	err := sender.SendChangeNotice(context.Background(),
-		"rescheduled", "cliente.a@ejemplo.test", "B", "", "S", "P", "A", time.Now(), "")
+		"rescheduled", "cliente.a@ejemplo.test", "B", "", "", "S", "P", "A", time.Now(), "")
 	if err == nil {
 		t.Fatal("debe fallar")
 	}

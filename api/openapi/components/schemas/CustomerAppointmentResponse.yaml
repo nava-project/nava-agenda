@@ -118,6 +118,12 @@ properties:
       Color de acento que el negocio eligió en Configuración (`DEC-110`).
       «Mi turno», cancelar y cambiar la hora lo pintan igual que la reserva
       pública (`DEC-194`). Siempre presente; `brass` es el valor inicial.
+  logoUrl:
+    type: [string, 'null']
+    description: >
+      Ruta pública (`GET /public/businesses/{slug}/logo?v=…`) del logo del negocio (`DEC-195`),
+      ya versionada; `null` si el negocio no tiene logo o no tiene enlace público. «Mi turno» lo
+      pinta como protagonista de su cabecera.
   canReview:
     type: boolean
     description: >
@@ -161,6 +167,7 @@ required:
   - businessContactPhone
   - vocabulary
   - brandAccent
+  - logoUrl
   - canReview
   - review
   - rescheduleRemaining

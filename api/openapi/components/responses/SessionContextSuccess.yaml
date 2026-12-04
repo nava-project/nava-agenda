@@ -19,4 +19,5 @@ content:
           business:
             id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
             name: Negocio Ejemplo
+            logoUpdatedAt: null
           expiresAt: "2026-09-12T12:00:00Z"

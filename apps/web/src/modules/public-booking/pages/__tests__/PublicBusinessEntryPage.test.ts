@@ -57,6 +57,7 @@ const profile = {
   location: null,
   offersHomeService: false,
   brandAccent: 'brass',
+  logoUpdatedAt: null,
   openingHours: [],
   closedOnHolidays: false,
   today: null,
@@ -124,6 +125,24 @@ beforeEach(() => {
 })
 
 describe('PublicBusinessEntryPage', () => {
+  it('puts the business logo above the title when it has one, and nothing when it has none (DEC-195)', async () => {
+    respond({ ...profile, logoUpdatedAt: '2026-12-04T15:00:00Z' })
+    const withLogo = mountEntryPage()
+    await flushPromises()
+    expect(withLogo.get('[data-testid="business-logo"]').attributes('src')).toBe(
+      '/api/v1/public/businesses/barberia-ejemplo/logo?v=2026-12-04T15%3A00%3A00Z',
+    )
+    expect(withLogo.get('h1').text()).toBe('Barbería Ejemplo')
+    withLogo.unmount()
+
+    resetPublicProfileCache()
+    respond(profile)
+    const without = mountEntryPage()
+    await flushPromises()
+    expect(without.find('[data-testid="business-logo"]').exists()).toBe(false)
+    without.unmount()
+  })
+
   it('shows silhouettes with an accessible heading while loading, without a retry', async () => {
     getMock.mockReturnValue(new Promise(() => {}))
     const wrapper = mountEntryPage()

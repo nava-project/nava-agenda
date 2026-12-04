@@ -260,6 +260,9 @@ func buildRouter(db *database.DB, logger *slog.Logger, cfg config.Config) (*chi.
 	// criterio sin sesión; solo sirve la imagen de quien la lista ya muestra.
 	getPublicProfessionalPhotoHandler := publicbookinghttpapi.NewGetPublicProfessionalPhotoHandler(publicBookingService)
 	router.Get("/api/v1/public/businesses/{slug}/professionals/{professionalId}/photo", getPublicProfessionalPhotoHandler.ServeHTTP)
+	// DEC-195: logo público del negocio.
+	getPublicBusinessLogoHandler := publicbookinghttpapi.NewGetPublicBusinessLogoHandler(publicBookingService)
+	router.Get("/api/v1/public/businesses/{slug}/logo", getPublicBusinessLogoHandler.ServeHTTP)
 
 	// HU-006: middleware de sesión (paso 8) montado UNA sola vez sobre el
 	// subrouter privado, ANTES de registrar ninguna ruta sobre él (chi
@@ -329,6 +332,11 @@ func buildRouter(db *database.DB, logger *slog.Logger, cfg config.Config) (*chi.
 	updateBrandHandler := shopshttpapi.NewUpdateBrandHandler(brandService, panelProfileService)
 	private.Get("/settings/brand", getBrandHandler.ServeHTTP)
 	private.Patch("/settings/brand", updateBrandHandler.ServeHTTP)
+	// DEC-195: logo del negocio (PUT binario, GET con ETag, DELETE idempotente).
+	logoHandler := shopshttpapi.NewLogoHandler(shops.NewLogoService(shopspostgres.NewLogoRepository(db)))
+	private.Put("/settings/brand/logo", logoHandler.Put)
+	private.Get("/settings/brand/logo", logoHandler.Get)
+	private.Delete("/settings/brand/logo", logoHandler.Delete)
 
 	// DEC-139: canal del código del reto adicional de acceso (correo, WhatsApp o
 	// ambos) del negocio de la sesión. Sin versionado: la última escritura gana.
@@ -877,8 +885,9 @@ func selectCustomerAccessCodeSender(cfg config.Config, logger *slog.Logger) cust
 		}, nil)
 	}
 	return notification.NewCustomerAccessCodeSender(notification.ResendEmailConfig{
-		APIKey:      cfg.ResendAPIKey,
-		FromAddress: cfg.ResendFromAddress,
+		APIKey:           cfg.ResendAPIKey,
+		FromAddress:      cfg.ResendFromAddress,
+		PublicWebBaseURL: cfg.PublicWebBaseURL,
 	}, whatsappPort, nil)
 }
 
@@ -913,8 +922,9 @@ func selectRecoverySender(cfg config.Config, logger *slog.Logger) auth.RecoveryC
 func selectConfirmationEmailSender(cfg config.Config, logger *slog.Logger) publicbooking.ConfirmationEmailPort {
 	if cfg.ResendAPIKey != "" && cfg.ResendFromAddress != "" {
 		return notification.NewResendConfirmationEmailSender(notification.ResendConfirmationEmailConfig{
-			APIKey:      cfg.ResendAPIKey,
-			FromAddress: cfg.ResendFromAddress,
+			APIKey:           cfg.ResendAPIKey,
+			FromAddress:      cfg.ResendFromAddress,
+			PublicWebBaseURL: cfg.PublicWebBaseURL,
 		}, nil)
 	}
 	return notification.NewLoggingConfirmationEmailSender(logger)

@@ -34,6 +34,7 @@ function appointment(over: Partial<CustomerAppointment> = {}): CustomerAppointme
       professionalTermGender: 'masculine',
     },
     brandAccent: 'brass',
+    logoUrl: null,
     canReview: false,
     review: null,
     rescheduleRemaining: 2,

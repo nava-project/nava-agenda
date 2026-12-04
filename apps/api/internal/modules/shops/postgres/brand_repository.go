@@ -41,14 +41,15 @@ func (r *BrandRepository) Get(ctx context.Context, businessID string) (shops.Bra
 		err := q.QueryRow(ctx,
 			`SELECT brand_accent, business_term, business_term_gender,
 			        professional_term, professional_term_plural, professional_term_gender,
-			        has_physical_location, address, latitude, longitude, offers_home_service
+			        has_physical_location, address, latitude, longitude, offers_home_service,
+			        (SELECT l.updated_at FROM business_logo l WHERE l.business_id = business.id)
 			   FROM business
 			  WHERE id = $1`,
 			businessID,
 		).Scan(&b.Accent, &b.BusinessTerm, &b.BusinessTermGender,
 			&b.ProfessionalTerm, &b.ProfessionalTermPlural, &b.ProfessionalTermGender,
 			&b.Location.HasPhysicalLocation, &b.Location.Address, &b.Location.Latitude, &b.Location.Longitude,
-			&b.Location.OffersHomeService)
+			&b.Location.OffersHomeService, &b.LogoUpdatedAt)
 		switch {
 		case err == nil:
 			found = true
@@ -94,7 +95,8 @@ func (r *BrandRepository) Update(ctx context.Context, businessID string, brand s
 			  WHERE id = $1
 			RETURNING brand_accent, business_term, business_term_gender,
 			          professional_term, professional_term_plural, professional_term_gender,
-			          has_physical_location, address, latitude, longitude, offers_home_service`,
+			          has_physical_location, address, latitude, longitude, offers_home_service,
+			          (SELECT l.updated_at FROM business_logo l WHERE l.business_id = business.id)`,
 			businessID,
 			brand.Accent, brand.BusinessTerm, string(brand.BusinessTermGender),
 			brand.ProfessionalTerm, brand.ProfessionalTermPlural, string(brand.ProfessionalTermGender),
@@ -104,7 +106,7 @@ func (r *BrandRepository) Update(ctx context.Context, businessID string, brand s
 		).Scan(&b.Accent, &b.BusinessTerm, &b.BusinessTermGender,
 			&b.ProfessionalTerm, &b.ProfessionalTermPlural, &b.ProfessionalTermGender,
 			&b.Location.HasPhysicalLocation, &b.Location.Address, &b.Location.Latitude, &b.Location.Longitude,
-			&b.Location.OffersHomeService)
+			&b.Location.OffersHomeService, &b.LogoUpdatedAt)
 		switch {
 		case err == nil:
 			result.Found = true

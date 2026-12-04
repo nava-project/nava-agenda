@@ -46,10 +46,10 @@ func NewCustomerAccessCodeSender(email ResendEmailConfig, whatsapp customerAcces
 // SendCode entrega code a destination. businessName nombra al negocio en el
 // correo (#753); WhatsApp lo ignora porque su plantilla de autenticación es fija.
 // Los errores no incluyen el destinatario ni el código (RN-DAT-02).
-func (s CustomerAccessCodeSender) SendCode(ctx context.Context, channel, destination, businessName, brandAccent, code string) error {
+func (s CustomerAccessCodeSender) SendCode(ctx context.Context, channel, destination, businessName, brandAccent, logoPath, code string) error {
 	switch channel {
 	case "email":
-		return postResendEmail(ctx, s.httpClient, s.email, destination, customerAccessEmailSubject, customerAccessEmail(businessName, brandAccent, code))
+		return postResendEmail(ctx, s.httpClient, s.email, destination, customerAccessEmailSubject, customerAccessEmail(businessName, brandAccent, absoluteLogoURL(s.email.PublicWebBaseURL, logoPath), code))
 	case "whatsapp":
 		if s.whatsapp == nil {
 			return fmt.Errorf("%w: WhatsApp no está configurado", errDeliveryFailed)
@@ -72,14 +72,14 @@ func NewLoggingCustomerAccessCodeSender(logger *slog.Logger) LoggingCustomerAcce
 }
 
 // SendCode registra el envío simulado.
-func (s LoggingCustomerAccessCodeSender) SendCode(ctx context.Context, channel, _, _, _, _ string) error {
+func (s LoggingCustomerAccessCodeSender) SendCode(ctx context.Context, channel, _, _, _, _, _ string) error {
 	s.logger.InfoContext(ctx, "customeraccess: envío de código simulado (proveedor no configurado)", slog.String("channel", channel))
 	return nil
 }
 
 // customerAccessEmail es el correo del código de mi turno: el mismo título que la
 // pantalla donde se escribe («Escribe tu código», #753) y el negocio que lo envía.
-func customerAccessEmail(businessName, brandAccent, code string) emailContent {
+func customerAccessEmail(businessName, brandAccent, logoURL, code string) emailContent {
 	lead := "Escríbelo en la pantalla para entrar a tu turno. Vence en 10 minutos y sirve una sola vez."
 	preheader := "Tu código para entrar a tu turno."
 	if businessName != "" {
@@ -90,6 +90,7 @@ func customerAccessEmail(businessName, brandAccent, code string) emailContent {
 		Preheader:   preheader,
 		Brand:       businessName,
 		BrandAccent: brandAccent,
+		LogoURL:     logoURL,
 		Kicker:      "Tu turno",
 		Title:       "Escribe tu código",
 		Paragraphs:  []string{lead},

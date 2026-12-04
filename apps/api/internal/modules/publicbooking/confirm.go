@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
+	"net/url"
 	"sort"
 	"strings"
 	"time"
@@ -450,7 +451,12 @@ func (s *ConfirmationService) sendConfirmationEmail(
 	case profile.Location != nil:
 		address = profile.Location.Address
 	}
-	return s.email.SendConfirmation(ctx, identity.Email, profile.Name, profile.BrandAccent, serviceName,
+	// El logo del correo (DEC-195): su ruta pública versionada; la absoluta la arma el adaptador.
+	logoPath := ""
+	if profile.LogoUpdatedAt != nil {
+		logoPath = "/api/v1/public/businesses/" + slug + "/logo?v=" + url.QueryEscape(profile.LogoUpdatedAt.UTC().Format(time.RFC3339Nano))
+	}
+	return s.email.SendConfirmation(ctx, identity.Email, profile.Name, profile.BrandAccent, logoPath, serviceName,
 		s.professionalName(ctx, slug, in.ServiceID, in.ProfessionalID), identity.AttendeeName,
 		startsAt.In(loc), durationMinutes, address, atHome, link)
 }

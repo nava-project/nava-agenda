@@ -803,3 +803,44 @@
         $ref: '../components/responses/NotFoundProblem.yaml'
       "500":
         $ref: '../components/responses/InternalErrorProblem.yaml'
+/public/businesses/{slug}/logo:
+  get:
+    tags: [PublicBooking]
+    summary: Leer el logo público de un negocio
+    description: >
+      Sirve los bytes del logo del negocio (DEC-195), sin sesión. Se usa como `src` de una imagen
+      en la reserva pública, «Mi turno» y los correos. Lleva `ETag` (derivado de `logoUpdatedAt`) y
+      responde `304` a una solicitud condicional; el cliente añade `logoUpdatedAt` como parámetro
+      `v` solo para invalidar su caché, el servidor lo ignora. Un `slug` inválido, desconocido, de
+      un negocio no publicable o sin logo responde exactamente el mismo `404`, sin distinguir la
+      causa (CA-090-02, RN-TEN-01).
+    operationId: getPublicBusinessLogo
+    security: []
+    x-business-rules: [RN-TEN-01, RN-DAT-02]
+    x-decisions: [DEC-019, DEC-024, DEC-082, DEC-195]
+    parameters:
+      - name: slug
+        in: path
+        required: true
+        description: Identificador del enlace público de reservas, tal como aparece en la URL (DEC-082).
+        schema:
+          type: string
+          maxLength: 100
+        examples:
+          slug:
+            value: negocio-ejemplo
+      - name: If-None-Match
+        in: header
+        required: false
+        description: Validador `ETag` de la copia que el cliente ya tiene.
+        schema:
+          type: string
+    responses:
+      "200":
+        $ref: '../components/responses/PublicBusinessLogoSuccess.yaml'
+      "304":
+        $ref: '../components/responses/BusinessLogoNotModified.yaml'
+      "404":
+        $ref: '../components/responses/NotFoundProblem.yaml'
+      "500":
+        $ref: '../components/responses/InternalErrorProblem.yaml'

@@ -68,7 +68,8 @@ func (r *Repository) ResolveBySlug(ctx context.Context, slug string) (publicbook
 			        business_term, business_term_gender,
 			        professional_term, professional_term_plural, professional_term_gender,
 			        has_physical_location, address, latitude, longitude, offers_home_service,
-			        google_place_id, brand_accent, closed_on_holidays
+			        google_place_id, brand_accent, closed_on_holidays,
+			        (SELECT l.updated_at FROM business_logo l WHERE l.business_id = business.id)
 			   FROM business
 			  WHERE id = $1`,
 			string(businessID),
@@ -79,6 +80,7 @@ func (r *Repository) ResolveBySlug(ctx context.Context, slug string) (publicbook
 			&profile.Vocabulary.ProfessionalTermGender,
 			&hasPhysicalLocation, &address, &latitude, &longitude, &profile.OffersHomeService,
 			&profile.GooglePlaceID, &profile.BrandAccent, &profile.ClosedOnHolidays,
+			&profile.LogoUpdatedAt,
 		)
 		switch {
 		case err == nil:
@@ -551,6 +553,43 @@ func (r *Repository) GetPublicProfessionalPhoto(ctx context.Context, slug string
 		return publicbooking.PublicProfessionalPhoto{}, false, fmt.Errorf("publicbooking/postgres: read public professional photo: %w", err)
 	}
 	return photo, photoFound, nil
+}
+
+// GetPublicBusinessLogo implementa publicbooking.Repository.GetPublicBusinessLogo
+// (DEC-195) con el mismo patrón de dos pasos: resuelve el slug sin tenant y lee la
+// imagen dentro de una transacción tenant-aware.
+func (r *Repository) GetPublicBusinessLogo(ctx context.Context, slug string) (publicbooking.PublicBusinessLogo, bool, error) {
+	businessID, found, err := r.db.ResolveTenant(ctx,
+		`SELECT public_resolve_business_by_slug($1)`,
+		slug,
+	)
+	if err != nil {
+		return publicbooking.PublicBusinessLogo{}, false, fmt.Errorf("publicbooking/postgres: resolve tenant by slug: %w", err)
+	}
+	if !found {
+		return publicbooking.PublicBusinessLogo{}, false, nil
+	}
+
+	var logo publicbooking.PublicBusinessLogo
+	logoFound := false
+	err = r.db.InTenantTx(ctx, businessID, func(ctx context.Context, q database.Queries) error {
+		err := q.QueryRow(ctx,
+			`SELECT content_type, image, updated_at FROM business_logo WHERE business_id = $1`,
+			string(businessID),
+		).Scan(&logo.ContentType, &logo.Data, &logo.UpdatedAt)
+		switch {
+		case err == nil:
+			logoFound = true
+		case errors.Is(err, pgx.ErrNoRows):
+		default:
+			return fmt.Errorf("select public business logo: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return publicbooking.PublicBusinessLogo{}, false, fmt.Errorf("publicbooking/postgres: read public logo: %w", err)
+	}
+	return logo, logoFound, nil
 }
 
 // FindCustomerMatches implementa publicbooking.CustomerRepository.

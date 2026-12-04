@@ -101,9 +101,27 @@
 }
 
 @media (max-width: 767px) {
-  .bk-top__name {
+  .bk-top__name:not(.bk-top__name--logo) {
     display: none;
   }
+}
+
+/* Con logo (DEC-195) el negocio es el protagonista de la cabecera: sin separador, a la vista
+   también en móvil y con el color de texto principal. */
+.bk-top__name--logo {
+  display: inline-flex;
+  align-items: center;
+  overflow: visible;
+  color: var(--color-text-primary);
+}
+
+.bk-top__name--logo::before {
+  content: none;
+}
+
+/* El nombre del negocio dentro de la cabecera pública es más compacto que en el panel. */
+.bk-top {
+  --business-brand-name-size: 22px;
 }
 
 .bk-back__arrow {
@@ -641,10 +659,11 @@
 
 .bk-attends {
   display: flex;
-  gap: var(--space-3);
+  gap: var(--space-4);
   align-items: center;
   margin: 0 0 var(--space-6);
-  font-size: 16px;
+  font-size: 20px;
+  line-height: 1.3;
 }
 
 .bk-chips {
@@ -694,10 +713,10 @@
   gap: var(--space-2);
   align-items: center;
   flex: 0 0 auto;
-  min-height: 44px;
-  padding: 0 var(--space-4) 0 var(--space-2);
+  min-height: 64px;
+  padding: 0 var(--space-5, 20px) 0 var(--space-2);
   font: inherit;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 500;
   white-space: nowrap;
   color: var(--color-text-primary);
@@ -723,8 +742,8 @@
 
 /* «Cualquiera»: tres rombos, la marca de «el que esté libre». */
 .bk-chip__any {
-  width: 28px;
-  height: 28px;
+  width: 44px;
+  height: 44px;
   padding: 2px;
   fill: currentcolor;
   background-color: var(--color-surface-muted);
@@ -1877,4 +1896,31 @@
 
 .bk-cta[aria-busy='true'] {
   cursor: progress;
+}
+
+/* Logo del negocio en la portada (DEC-195): grande, sobre el título y sin recortar. */
+.bk-hero__logo {
+  display: flex;
+  margin-bottom: var(--space-4);
+}
+
+.bk-hero__logo {
+  --business-brand-logo-height: 112px;
+}
+
+/* Sin datos del local que mostrar, la tarjeta no se dibuja vacía. */
+aside.bk-local:not(:has(*)) {
+  display: none;
+}
+
+/* La foto del profesional va en círculo (DEC-195): recortada y centrada; el rombo
+   queda sobre el borde. */
+.bk .professional-avatar--portrait {
+  --monogram-radius: 50%;
+
+  border-radius: 50%;
+}
+
+.bk .professional-avatar--portrait .professional-avatar__photo {
+  border-radius: 50%;
 }

@@ -21,4 +21,8 @@ export {
   type DaylightMark,
   type DaylightSlot,
 } from './model/daylight'
-export { usePublicBusinessAccent, usePublicBusinessName } from './model/publicBusinessName'
+export {
+  usePublicBusinessAccent,
+  usePublicBusinessLogoUrl,
+  usePublicBusinessName,
+} from './model/publicBusinessName'

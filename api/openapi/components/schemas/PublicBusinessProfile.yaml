@@ -60,6 +60,12 @@ properties:
       Color de acento que el negocio eligió en Configuración (`DEC-110`). La
       reserva pública de este negocio pinta con él sus acentos (`DEC-171`).
       Siempre presente; `brass` es el valor inicial.
+  logoUpdatedAt:
+    type: [string, 'null']
+    format: date-time
+    description: >
+      Versión del logo del negocio (`DEC-195`); `null` si no tiene. Con ella el cliente pide
+      `GET /public/businesses/{slug}/logo?v=…`.
   openingHours:
     type: array
     description: >
@@ -90,6 +96,7 @@ required:
   - location
   - offersHomeService
   - brandAccent
+  - logoUpdatedAt
   - openingHours
   - closedOnHolidays
   - today

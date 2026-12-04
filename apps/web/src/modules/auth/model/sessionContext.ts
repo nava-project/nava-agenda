@@ -4,5 +4,7 @@
 export interface SessionContext {
   businessId: string
   businessName: string
+  /** Versión del logo del negocio (DEC-195); null si no tiene. */
+  businessLogoUpdatedAt: string | null
   expiresAt: string
 }

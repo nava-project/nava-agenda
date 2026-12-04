@@ -37,6 +37,8 @@ type fakeRepository struct {
 	photoResult publicbooking.PublicProfessionalPhoto
 	photoFound  bool
 	photoErr    error
+	logoResult  publicbooking.PublicBusinessLogo
+	logoFound   bool
 
 	withServicesResult publicbooking.PublicProfessionalServicesListResult
 	withServicesFound  bool
@@ -61,6 +63,11 @@ func (f *fakeRepository) ListPublicProfessionals(_ context.Context, slug string,
 func (f *fakeRepository) GetPublicProfessionalPhoto(_ context.Context, slug string, _ string) (publicbooking.PublicProfessionalPhoto, bool, error) {
 	f.calls = append(f.calls, slug)
 	return f.photoResult, f.photoFound, f.photoErr
+}
+
+func (f *fakeRepository) GetPublicBusinessLogo(_ context.Context, slug string) (publicbooking.PublicBusinessLogo, bool, error) {
+	f.calls = append(f.calls, slug)
+	return f.logoResult, f.logoFound, nil
 }
 
 func (f *fakeRepository) ListPublicProfessionalsWithServices(_ context.Context, slug string) (publicbooking.PublicProfessionalServicesListResult, bool, error) {
@@ -757,5 +764,44 @@ func TestResolveBusinessHandler_OpeningHours_EmptyListAndNullTodayOrTheWeek(t *t
 	if body.Today == nil || body.Today.Date != "2026-11-17" || body.Today.DayOfWeek != "TUESDAY" ||
 		body.Today.Holiday != nil || len(body.Today.Hours) != 1 || body.Today.Hours[0].Opens != "09:30" {
 		t.Fatalf("today = %+v", body.Today)
+	}
+}
+
+func TestGetPublicBusinessLogoHandler_ServesBytesWithETagAndPublicCache(t *testing.T) {
+	updated := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	repo := &fakeRepository{logoFound: true, logoResult: publicbooking.PublicBusinessLogo{
+		ContentType: "image/png", Data: []byte{0x89, 'P', 'N', 'G'}, UpdatedAt: updated}}
+	h := httpapi.NewGetPublicBusinessLogoHandler(publicbooking.NewService(repo))
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, requestWithSlug("barberia-ejemplo"))
+
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/png" {
+		t.Fatalf("expected 200 image/png, got %d %q", rec.Code, rec.Header().Get("Content-Type"))
+	}
+	// El logo es la marca pública del negocio: sí se cachea, y nunca se adivina el tipo.
+	if got := rec.Header().Get("Cache-Control"); got != "public, max-age=3600" {
+		t.Fatalf("Cache-Control = %q", got)
+	}
+	if rec.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatal("falta X-Content-Type-Options: nosniff")
+	}
+
+	etag := rec.Header().Get("ETag")
+	req := requestWithSlug("barberia-ejemplo")
+	req.Header.Set("If-None-Match", etag)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotModified || rec.Body.Len() != 0 {
+		t.Fatalf("expected an empty 304, got %d (%d bytes)", rec.Code, rec.Body.Len())
+	}
+}
+
+func TestGetPublicBusinessLogoHandler_NoLogoOrUnknownSlug_Returns404(t *testing.T) {
+	h := httpapi.NewGetPublicBusinessLogoHandler(publicbooking.NewService(&fakeRepository{logoFound: false}))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, requestWithSlug("sin-logo"))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d", rec.Code)
 	}
 }

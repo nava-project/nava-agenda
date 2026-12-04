@@ -101,6 +101,11 @@ type SessionRepository interface {
 	// [SessionService.Context] (HU-012, DEC-060); ninguna otra operación
 	// necesita este dato hoy.
 	BusinessName(ctx context.Context, businessID string) (string, error)
+
+	// BusinessLogoVersion devuelve la versión (business_logo.updated_at) del logo del
+	// negocio activo, nil si no tiene (DEC-195). Va aparte de BusinessName para no
+	// cambiar su firma; la lee solo [SessionService.Context].
+	BusinessLogoVersion(ctx context.Context, businessID string) (*time.Time, error)
 }
 
 // SessionService implementa el caso de uso de HU-006: validar una sesión
@@ -160,7 +165,9 @@ func (s *SessionService) Validate(ctx context.Context, rawToken string) (Princip
 type SessionContext struct {
 	BusinessID   string
 	BusinessName string
-	ExpiresAt    time.Time
+	// LogoUpdatedAt es la versión del logo del negocio (DEC-195), nil si no tiene.
+	LogoUpdatedAt *time.Time
+	ExpiresAt     time.Time
 }
 
 // Context arma el contexto de sesión mínimo que HU-012 rehidrata al abrir o
@@ -179,10 +186,16 @@ func (s *SessionService) Context(ctx context.Context, principal Principal) (Sess
 		return SessionContext{}, apperr.Internal(fmt.Errorf("auth: leer nombre de negocio: %w", err))
 	}
 
+	logoVersion, err := s.repo.BusinessLogoVersion(ctx, principal.BusinessID)
+	if err != nil {
+		return SessionContext{}, apperr.Internal(fmt.Errorf("auth: leer versión del logo: %w", err))
+	}
+
 	return SessionContext{
-		BusinessID:   principal.BusinessID,
-		BusinessName: name,
-		ExpiresAt:    principal.ExpiresAt,
+		BusinessID:    principal.BusinessID,
+		BusinessName:  name,
+		LogoUpdatedAt: logoVersion,
+		ExpiresAt:     principal.ExpiresAt,
 	}, nil
 }
 

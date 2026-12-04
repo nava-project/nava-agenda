@@ -35,7 +35,10 @@ function onRetry() {
 <template>
   <div class="private-shell">
     <template v-if="sessionState.bootstrap.status === 'authenticated'">
-      <AppHeader :business-name="sessionState.bootstrap.businessName" />
+      <AppHeader
+        :business-name="sessionState.bootstrap.businessName"
+        :business-logo-updated-at="sessionState.bootstrap.businessLogoUpdatedAt"
+      />
       <!-- Escenario posicionado bajo la cabecera, con el contenido y la barra:
            ancla la región de avisos (DEC-095) sin depender de la altura de
            ninguna de las dos ni desplazarse con el contenido. -->

@@ -155,11 +155,11 @@ func (r *AccessRepository) RequestRefChallenge(ctx context.Context, req customer
 		); err != nil {
 			return fmt.Errorf("insert ref challenge: %w", err)
 		}
-		name, accent, err := businessName(ctx, q, shop)
+		name, accent, logoPath, err := businessName(ctx, q, shop)
 		if err != nil {
 			return err
 		}
-		outcome.BusinessName, outcome.BrandAccent = name, accent
+		outcome.BusinessName, outcome.BrandAccent, outcome.LogoPath = name, accent, logoPath
 		outcome.Available = true
 		return nil
 	})

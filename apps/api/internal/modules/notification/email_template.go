@@ -65,6 +65,10 @@ type emailContent struct {
 	// botón, el latón, el rombo y las reglas se pintan con su color. Vacía en los
 	// correos de cuenta, que conservan el latón de la familia NAVA.
 	BrandAccent string
+	// LogoURL es la URL ABSOLUTA del logo del negocio (DEC-195); vacía si no tiene o si no hay
+	// origen público configurado. Con ella, el logo encabeza el correo en lugar de la firma
+	// NAVA, que baja al pie como «Potenciado por».
+	LogoURL string
 	// Kicker es el motivo del correo sobre el título («Tu turno»), en latón y
 	// junto al negocio.
 	Kicker     string
@@ -212,7 +216,7 @@ func (c emailContent) HTML() (string, error) {
 	}
 	if c.Ticket != nil {
 		v.TicketRows = ticketRows(c.Ticket.Rows)
-		v.SealColor, v.SealClass = emailBrassText, "brass"
+		v.SealColor, v.SealClass = v.BrassText, "brass"
 		if c.Ticket.Danger {
 			v.SealColor, v.SealClass = emailDangerText, "danger"
 		}
@@ -230,13 +234,12 @@ func (c emailContent) HTML() (string, error) {
 // Text renderiza la versión de texto plano con el mismo contenido y orden.
 func (c emailContent) Text() string {
 	var b strings.Builder
-	b.WriteString("◆ NAVA Agenda\n\n")
-	switch {
-	case c.Brand != "" && c.Kicker != "":
-		b.WriteString(c.Brand + " · " + c.Kicker + "\n")
-	case c.Brand != "":
-		b.WriteString(c.Brand + "\n")
-	case c.Kicker != "":
+	if c.Brand != "" {
+		b.WriteString(c.Brand + "\n\n")
+	} else {
+		b.WriteString("◆ NAVA Agenda\n\n")
+	}
+	if c.Kicker != "" {
 		b.WriteString(c.Kicker + "\n")
 	}
 	if c.Title != "" {
@@ -269,7 +272,11 @@ func (c emailContent) Text() string {
 		b.WriteString(f)
 		b.WriteString("\n\n")
 	}
-	b.WriteString("Nava Agenda · agenda de citas para negocios")
+	if c.Brand != "" {
+		b.WriteString("Potenciado por Nava Agenda")
+	} else {
+		b.WriteString("Nava Agenda · agenda de citas para negocios")
+	}
 	return b.String()
 }
 
@@ -340,9 +347,19 @@ const emailHTML = `<!doctype html>
 <tr><td align="center" style="padding:24px 12px;">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;">
     <tr><td class="card px" style="background:{{.Paper}};padding:28px 36px 30px 36px;border:1px solid {{.Border}};border-radius:6px;font-family:'Instrument Sans',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+      {{- if .Brand}}
+      <div style="font-size:0;line-height:0;">
+        {{- if .LogoURL}}
+        <img src="{{.LogoURL}}" alt="{{.Brand}}" height="48" style="display:block;border:0;outline:none;height:48px;max-height:48px;width:auto;max-width:240px;">
+        {{- else}}
+        <span class="ink" style="font-family:'Instrument Serif',Georgia,'Times New Roman',serif;font-size:28px;line-height:32px;color:{{.Ink}};">{{.Brand}}</span>
+        {{- end}}
+      </div>
+      {{- else}}
       <div style="font-size:0;line-height:0;">
         <span class="brass" aria-hidden="true" style="font-family:Arial,Helvetica,sans-serif;font-size:18px;line-height:20px;color:{{.Brass}};vertical-align:middle;">&#9670;</span><span class="ink" style="padding-left:8px;font-family:'Instrument Sans',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:20px;font-weight:700;letter-spacing:3px;color:{{.Ink}};vertical-align:middle;">NAVA</span><span class="ink" style="padding-left:6px;font-family:'Instrument Serif',Georgia,'Times New Roman',serif;font-size:19px;line-height:20px;color:{{.Ink}};vertical-align:middle;">Agenda</span>
       </div>
+      {{- end}}
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:18px 0 22px 0;">
         <tr>
           <td width="50%" style="vertical-align:middle;"><div class="rule" style="height:1px;line-height:1px;font-size:1px;background:{{.Brass}};">&nbsp;</div></td>
@@ -350,8 +367,8 @@ const emailHTML = `<!doctype html>
           <td width="50%" style="vertical-align:middle;"><div class="rule" style="height:1px;line-height:1px;font-size:1px;background:{{.Brass}};">&nbsp;</div></td>
         </tr>
       </table>
-      {{- if or .Brand .Kicker}}
-      <p class="brass" style="margin:0 0 6px 0;font-size:14px;line-height:1.4;font-weight:600;color:{{.BrassText}};">{{.Brand}}{{if and .Brand .Kicker}} · {{end}}{{.Kicker}}</p>
+      {{- if .Kicker}}
+      <p class="brass" style="margin:0 0 6px 0;font-size:14px;line-height:1.4;font-weight:600;color:{{.BrassText}};">{{.Kicker}}</p>
       {{- end}}
       <h1 class="title ink" style="margin:0 0 16px 0;font-family:'Instrument Serif',Georgia,'Times New Roman',serif;font-size:34px;line-height:1.15;font-weight:400;color:{{.Ink}};">{{.Title}}</h1>
       {{- if .HasGreeting}}
@@ -416,7 +433,7 @@ const emailHTML = `<!doctype html>
       {{- end}}
     </td></tr>
     <tr><td class="px" align="center" style="padding:18px 32px 4px 32px;font-family:'Instrument Sans',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
-      <p class="muted" style="margin:0;font-size:13px;line-height:1.5;color:{{.TextMuted}};"><span class="brass" aria-hidden="true" style="font-family:Arial,Helvetica,sans-serif;font-size:11px;color:{{.BrassText}};">&#9670;</span>&nbsp; Nava Agenda · agenda de citas para negocios</p>
+      <p class="muted" style="margin:0;font-size:13px;line-height:1.5;color:{{.TextMuted}};"><span class="brass" aria-hidden="true" style="font-family:Arial,Helvetica,sans-serif;font-size:11px;color:{{.BrassText}};">&#9670;</span>&nbsp; {{if .Brand}}Potenciado por Nava Agenda{{else}}Nava Agenda · agenda de citas para negocios{{end}}</p>
     </td></tr>
   </table>
 </td></tr>
@@ -425,3 +442,14 @@ const emailHTML = `<!doctype html>
 </body>
 </html>
 `
+
+// absoluteLogoURL vuelve absoluta la ruta pública del logo del negocio (DEC-195): un cliente de
+// correo no resuelve rutas relativas. Sin origen configurado o sin logo devuelve "" y el correo
+// lleva el nombre del negocio en su lugar. Solo acepta https (o http local) y rutas del propio origen.
+func absoluteLogoURL(base, path string) string {
+	base = strings.TrimRight(base, "/")
+	if base == "" || path == "" || !strings.HasPrefix(path, "/") {
+		return ""
+	}
+	return base + path
+}

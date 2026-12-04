@@ -24,6 +24,9 @@ type PublicBusinessProfileResponse struct {
 	OffersHomeService bool `json:"offersHomeService"`
 	// BrandAccent es la clave del color de marca del negocio (DEC-171).
 	BrandAccent string `json:"brandAccent"`
+	// LogoUpdatedAt es la versión del logo (DEC-195); null sin logo. Con ella el cliente
+	// pide /public/businesses/{slug}/logo?v=… y la caché nunca sirve uno viejo.
+	LogoUpdatedAt *time.Time `json:"logoUpdatedAt"`
 	// OpeningHours es el horario del local (DEC-182); lista vacía, nunca null,
 	// si no está configurado.
 	OpeningHours []PublicOpeningSegmentResponse `json:"openingHours"`

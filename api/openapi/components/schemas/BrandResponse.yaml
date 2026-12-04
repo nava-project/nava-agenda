@@ -56,6 +56,12 @@ properties:
     description: >
       Interruptor general del servicio a domicilio (`DEC-131`). Con `true`, la
       reserva pública ofrece «a domicilio» para cualquier servicio.
+  logoUpdatedAt:
+    type: [string, 'null']
+    format: date-time
+    description: >
+      Versión del logo del negocio (`DEC-195`); `null` si no tiene. Con ella el cliente arma la URL
+      de `GET /private/settings/brand/logo`.
 required:
   - accent
   - businessTerm
@@ -69,3 +75,4 @@ required:
   - latitude
   - longitude
   - offersHomeService
+  - logoUpdatedAt

@@ -341,6 +341,7 @@ function addToCalendar() {
   <PublicFrame
     :business-name="screenState.status === 'success' ? screenState.appointment.businessName : ''"
     :brand-accent="screenState.status === 'success' ? screenState.appointment.brandAccent : null"
+    :logo-url="screenState.status === 'success' ? screenState.appointment.logoUrl : null"
     caption="Tu turno"
   >
     <BookingStateScreen

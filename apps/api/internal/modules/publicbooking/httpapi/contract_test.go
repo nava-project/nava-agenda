@@ -78,7 +78,7 @@ func loadYAML[T any](t *testing.T, relPath string) T {
 func TestContract_PublicBusinessProfileSchema_MatchesDTOFields(t *testing.T) {
 	schema := loadYAML[schemaDoc](t, "api/openapi/components/schemas/PublicBusinessProfile.yaml")
 	want := []string{"name", "timezone", "contactEmail", "contactPhone", "vocabulary", "location", "offersHomeService", "brandAccent",
-		"openingHours", "closedOnHolidays", "today"}
+		"logoUpdatedAt", "openingHours", "closedOnHolidays", "today"}
 
 	if len(schema.Properties) != len(want) {
 		t.Fatalf("expected %d properties, schema has %d: %v", len(want), len(schema.Properties), schema.Properties)

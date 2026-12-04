@@ -1,0 +1,11 @@
+# Respuesta 304 de GET /private/settings/brand/logo y GET /public/businesses/{slug}/logo (DEC-195).
+description: El logo no cambió desde la versión que el cliente ya tiene.
+headers:
+  ETag:
+    description: Validador vigente de la imagen.
+    schema:
+      type: string
+  Cache-Control:
+    description: Misma política que la respuesta 200.
+    schema:
+      type: string

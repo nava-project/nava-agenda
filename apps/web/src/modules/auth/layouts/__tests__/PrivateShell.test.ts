@@ -60,6 +60,7 @@ describe('PrivateShell', () => {
       status: 'authenticated',
       businessId: 'shop-1',
       businessName: 'Barbería El Corte',
+      businessLogoUpdatedAt: null,
       expiresAt: new Date().toISOString(),
     }
     const wrapper = await mountShell()
@@ -75,6 +76,7 @@ describe('PrivateShell', () => {
       status: 'authenticated',
       businessId: 'shop-1',
       businessName: 'Barbería El Corte',
+      businessLogoUpdatedAt: null,
       expiresAt: new Date().toISOString(),
     }
     const wrapper = await mountShell()
@@ -90,6 +92,7 @@ describe('PrivateShell', () => {
       status: 'authenticated',
       businessId: 'shop-1',
       businessName: 'Barbería El Corte',
+      businessLogoUpdatedAt: null,
       expiresAt: new Date().toISOString(),
     }
     const wrapper = await mountShell()
@@ -144,6 +147,7 @@ describe('PrivateShell', () => {
       status: 'authenticated',
       businessId: 'shop-1',
       businessName: 'Barbería El Corte',
+      businessLogoUpdatedAt: null,
       expiresAt: new Date().toISOString(),
     }
     const wrapper = await mountShell()
@@ -157,6 +161,7 @@ describe('PrivateShell', () => {
         status: 'authenticated',
         businessId: 'shop-1',
         businessName: 'Barbería El Corte',
+        businessLogoUpdatedAt: null,
         expiresAt: new Date().toISOString(),
       }
     }

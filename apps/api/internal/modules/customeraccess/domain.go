@@ -31,6 +31,9 @@ type AppointmentView struct {
 	Vocabulary                     Vocabulary
 	// BrandAccent es la clave de acento del negocio (DEC-110, DEC-194).
 	BrandAccent string
+	// LogoPath es la ruta pública del logo del negocio (DEC-195), versionada con `v`; nil si el
+	// negocio no tiene logo o no tiene enlace público (el logo se sirve por su slug).
+	LogoPath *string
 
 	// BusinessContactEmail/Phone son el contacto público opcional del
 	// negocio (HU-020, el mismo que ya muestra la reserva pública): es el

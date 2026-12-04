@@ -3,6 +3,7 @@ package shops
 import (
 	"regexp"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -61,6 +62,9 @@ type Brand struct {
 	ProfessionalTermPlural string
 	ProfessionalTermGender Gender
 	Location               Location
+	// LogoUpdatedAt es la versión del logo del negocio (DEC-195); nil si no tiene. Solo
+	// se lee: lo escribe LogoService, nunca BrandService.Update.
+	LogoUpdatedAt *time.Time
 }
 
 // Largos de un término, iguales a business_business_term_ck,

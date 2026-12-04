@@ -18,13 +18,14 @@ import { useLoaderGrace } from '@/shared/composables/useLoaderGrace'
 import { isMapAvailable } from '@/shared/model/mapEmbed'
 import { formatMoney } from '@/shared/model/money'
 import { civilNow, clockToMinutes, formatClock } from '@/shared/model/openingHours'
-import { DiamondLoader, LocationMap, PhoneDisplay } from '@/shared/ui'
+import { BusinessBrand, DiamondLoader, LocationMap, PhoneDisplay } from '@/shared/ui'
 import { formatTimeInTimezone } from '@/shared/time/formatInstant'
 import BookingStateScreen from '../components/BookingStateScreen.vue'
 import DaylightStrip from '../components/DaylightStrip.vue'
 import GoogleReviews from '../components/GoogleReviews.vue'
 import OpeningHoursCard from '../components/OpeningHoursCard.vue'
 import type { PublicBusinessProfile } from '../model/businessProfileOutcome'
+import { publicBusinessLogoUrl } from '@/shared/api/businessLogoUrl'
 import { loadPublicProfile, publicProfileFor } from '../model/publicProfile'
 import type { PublicService } from '../model/publicServiceListOutcome'
 import { loadPublicServices, publicServicesFor } from '../model/publicServices'
@@ -125,6 +126,7 @@ const retry = () => {
 const profile = computed(() =>
   screenState.value.status === 'success' ? screenState.value.profile : null,
 )
+const logoUrl = computed(() => publicBusinessLogoUrl(props.slug, profile.value?.logoUpdatedAt))
 const services = computed(() =>
   screenState.value.status === 'success' ? screenState.value.services : [],
 )
@@ -207,6 +209,17 @@ function durationLabel(minutes: number): string {
       <!-- El negocio va en la grilla (#745): en escritorio los datos del local
            suben junto a él y no quedan vacíos a la derecha ni bajo la carta. -->
       <section class="bk-hero" aria-labelledby="bk-business-name">
+        <!-- El logo del negocio es lo primero que ve el cliente (DEC-195); el nombre sigue
+             escrito en el título, así que la imagen es decorativa. -->
+        <BusinessBrand
+          v-if="logoUrl"
+          class="bk-hero__logo"
+          size="lg"
+          :name="profile.name"
+          :logo-url="logoUrl"
+          :show-name="false"
+          aria-hidden="true"
+        />
         <p class="bk-kicker">Reserva en línea</p>
         <h1 id="bk-business-name" class="bk-hero__name">{{ profile.name }}</h1>
         <!-- La hora del negocio con peso (#745): en serif, junto a dónde atiende. -->

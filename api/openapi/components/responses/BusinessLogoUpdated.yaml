@@ -1,0 +1,20 @@
+# Respuesta 200 de PUT /private/settings/brand/logo (DEC-195, #878): la versión nueva del logo.
+description: Logo ya guardado; `logoUpdatedAt` es su versión.
+headers:
+  X-Request-Id:
+    $ref: '../headers/XRequestId.yaml'
+content:
+  application/json:
+    schema:
+      type: object
+      additionalProperties: false
+      required: [logoUpdatedAt]
+      properties:
+        logoUpdatedAt:
+          type: string
+          format: date-time
+          description: Versión del logo; el cliente la usa como parámetro `v` de la URL.
+    examples:
+      logo:
+        value:
+          logoUpdatedAt: "2026-12-04T15:00:00Z"

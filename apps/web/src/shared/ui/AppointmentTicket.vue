@@ -238,7 +238,7 @@ const rulerMarks = computed(
     <footer v-if="professionalName || filling" class="appointment-ticket__foot">
       <ProfessionalAvatar
         v-if="professionalName"
-        size="row"
+        size="portrait"
         :full-name="professionalName"
         :photo-url="professionalPhotoUrl ?? undefined"
       />
@@ -495,8 +495,9 @@ const rulerMarks = computed(
 
 .appointment-ticket__who {
   margin: 0;
-  font-size: 15px;
-  line-height: 20px;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 24px;
 }
 
 .appointment-ticket__who-label {
@@ -556,8 +557,8 @@ const rulerMarks = computed(
    (52 px; 44 en un teléfono). Nunca un círculo (#737). */
 .appointment-ticket__blank--avatar {
   flex: none;
-  width: 52px;
-  height: 52px;
+  width: 84px;
+  height: 84px;
   border-radius: 2px;
 }
 

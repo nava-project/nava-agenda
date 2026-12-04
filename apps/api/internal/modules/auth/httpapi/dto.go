@@ -23,6 +23,8 @@ type LoginResponse struct {
 type BusinessSummary struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+	// LogoUpdatedAt es la versión del logo del negocio (DEC-195); null si no tiene.
+	LogoUpdatedAt *time.Time `json:"logoUpdatedAt"`
 }
 
 // SessionContextResponse es el cuerpo de la respuesta 200 de

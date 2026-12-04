@@ -20,6 +20,7 @@ import {
   BookingStateScreen,
   PublicFrame,
   usePublicBusinessAccent,
+  usePublicBusinessLogoUrl,
   usePublicBusinessName,
 } from '@/modules/public-booking'
 import AppointmentActions from '../components/AppointmentActions.vue'
@@ -40,6 +41,7 @@ const props = defineProps<Props>()
 // El negocio en la cabecera, como en la reserva y en las páginas del turno (DEC-188).
 const businessName = usePublicBusinessName(() => props.slug)
 const brandAccent = usePublicBusinessAccent(() => props.slug)
+const logoUrl = usePublicBusinessLogoUrl(() => props.slug)
 
 type Step = 'contact' | 'code' | 'choose' | 'manage' | 'business-not-found'
 
@@ -320,7 +322,12 @@ const zoneName = computed(() => (grant.value ? timezoneName(grant.value.timezone
 </script>
 
 <template>
-  <PublicFrame caption="Mi turno" :business-name="businessName" :brand-accent="brandAccent">
+  <PublicFrame
+    caption="Mi turno"
+    :business-name="businessName"
+    :brand-accent="brandAccent"
+    :logo-url="logoUrl"
+  >
     <template v-if="step !== 'business-not-found'" #aside>
       <ol class="bk-steps" aria-label="Pasos para entrar a tu turno">
         <li

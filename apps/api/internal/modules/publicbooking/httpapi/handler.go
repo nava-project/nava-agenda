@@ -101,6 +101,7 @@ func newPublicBusinessProfileResponse(p publicbooking.BusinessProfile) PublicBus
 		Location:          location,
 		OffersHomeService: p.OffersHomeService,
 		BrandAccent:       p.BrandAccent,
+		LogoUpdatedAt:     p.LogoUpdatedAt,
 		Name:              p.Name,
 		Timezone:          p.Timezone,
 		ContactEmail:      p.ContactEmail,
@@ -320,6 +321,41 @@ func (h *GetPublicProfessionalPhotoHandler) ServeHTTP(w http.ResponseWriter, r *
 	header.Set("Content-Length", strconv.Itoa(len(photo.Data)))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(photo.Data)
+}
+
+// GetPublicBusinessLogoHandler expone GET /public/businesses/{slug}/logo (DEC-195): los
+// bytes del logo del negocio, sin sesión. Es la marca pública del negocio (no un dato
+// personal), así que puede cachearse; el cliente versiona la URL con `logoUpdatedAt`.
+type GetPublicBusinessLogoHandler struct {
+	service *publicbooking.Service
+}
+
+// NewGetPublicBusinessLogoHandler construye el handler del logo público.
+func NewGetPublicBusinessLogoHandler(service *publicbooking.Service) *GetPublicBusinessLogoHandler {
+	return &GetPublicBusinessLogoHandler{service: service}
+}
+
+// ServeHTTP implementa http.Handler.
+func (h *GetPublicBusinessLogoHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	requestID := httpserver.RequestIDFromContext(r.Context())
+	logo, err := h.service.PublicBusinessLogo(r.Context(), httpserver.URLParam(r, slugParam))
+	if err != nil {
+		httpserver.WriteProblem(w, httpserver.Translate(err, requestID))
+		return
+	}
+	etag := `"` + strconv.FormatInt(logo.UpdatedAt.UnixMicro(), 10) + `"`
+	header := w.Header()
+	header.Set("ETag", etag)
+	header.Set("Cache-Control", "public, max-age=3600")
+	header.Set("X-Content-Type-Options", "nosniff")
+	if r.Header.Get("If-None-Match") == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	header.Set("Content-Type", logo.ContentType)
+	header.Set("Content-Length", strconv.Itoa(len(logo.Data)))
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(logo.Data)
 }
 
 // ListPublicAvailabilityHandler expone

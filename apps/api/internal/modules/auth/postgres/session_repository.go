@@ -131,3 +131,18 @@ func (r *Repository) BusinessName(ctx context.Context, businessID string) (strin
 	}
 	return name, nil
 }
+
+// BusinessLogoVersion implementa auth.SessionRepository.BusinessLogoVersion: la versión
+// del logo del negocio activo (DEC-195), nil si no tiene fila en business_logo.
+func (r *Repository) BusinessLogoVersion(ctx context.Context, businessID string) (*time.Time, error) {
+	var version *time.Time
+	err := r.db.InTenantTx(ctx, database.BusinessID(businessID), func(ctx context.Context, q database.Queries) error {
+		return q.QueryRow(ctx,
+			`SELECT (SELECT l.updated_at FROM business_logo l WHERE l.business_id = $1)`,
+			businessID).Scan(&version)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("auth/postgres: business logo version: %w", err)
+	}
+	return version, nil
+}

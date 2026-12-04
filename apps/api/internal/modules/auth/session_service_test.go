@@ -44,6 +44,7 @@ type fakeSessionRepository struct {
 
 	businessName      string
 	businessNameErr   error
+	logoVersion       *time.Time
 	businessNameCalls []string
 }
 
@@ -65,6 +66,10 @@ func (f *fakeSessionRepository) RevokeSession(_ context.Context, businessID, ses
 func (f *fakeSessionRepository) BusinessName(_ context.Context, businessID string) (string, error) {
 	f.businessNameCalls = append(f.businessNameCalls, businessID)
 	return f.businessName, f.businessNameErr
+}
+
+func (f *fakeSessionRepository) BusinessLogoVersion(context.Context, string) (*time.Time, error) {
+	return f.logoVersion, nil
 }
 
 var _ auth.SessionRepository = (*fakeSessionRepository)(nil)
@@ -258,7 +263,8 @@ func TestSessionService_Logout_RepositoryFailure_ReturnsInternal(t *testing.T) {
 // y expiresAt es exactamente el que el middleware ya renovó para esta
 // solicitud (nunca una segunda consulta ni un nuevo cálculo).
 func TestSessionService_Context_ReturnsBusinessNameAndPrincipalsExpiresAt(t *testing.T) {
-	repo := &fakeSessionRepository{businessName: "Barbería de prueba A"}
+	logo := time.Date(2026, 12, 4, 15, 0, 0, 0, time.UTC)
+	repo := &fakeSessionRepository{businessName: "Barbería de prueba A", logoVersion: &logo}
 	svc := auth.NewSessionService(repo, fixedClock{now: time.Now()})
 
 	expiresAt := time.Date(2026, 9, 12, 12, 0, 0, 0, time.UTC)
@@ -273,6 +279,9 @@ func TestSessionService_Context_ReturnsBusinessNameAndPrincipalsExpiresAt(t *tes
 	}
 	if got.BusinessName != "Barbería de prueba A" {
 		t.Fatalf("expected BusinessName=%q, got %q", "Barbería de prueba A", got.BusinessName)
+	}
+	if got.LogoUpdatedAt == nil || !got.LogoUpdatedAt.Equal(logo) {
+		t.Fatalf("expected the logo version from the repository, got %v", got.LogoUpdatedAt)
 	}
 	if !got.ExpiresAt.Equal(expiresAt) {
 		t.Fatalf("expected ExpiresAt=%v (from the principal, not recomputed), got %v", expiresAt, got.ExpiresAt)

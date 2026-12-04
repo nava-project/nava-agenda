@@ -40,6 +40,7 @@ const profile = {
   location: null,
   offersHomeService: false,
   brandAccent: 'brass',
+  logoUpdatedAt: null,
   openingHours: [],
   closedOnHolidays: false,
   today: null,
@@ -201,10 +202,28 @@ describe('PublicBookingLayout', () => {
     wrapper.unmount()
   })
 
-  it('signs the page as «Reservas con NAVA», never putting NAVA in the hero position', async () => {
+  it('signs the page as a small «Potenciado por Nava Agenda», never putting Nava in the hero position (DEC-195)', async () => {
     const { wrapper } = await mountAt('/reservar/barberia-ejemplo')
-    expect(wrapper.find('footer').text()).toContain('Reservas con')
-    expect(wrapper.find('footer').text()).toContain('NAVA')
+    expect(wrapper.find('footer').text()).toContain('Potenciado por')
+    expect(wrapper.find('footer').text()).toContain('Nava Agenda')
+    expect(wrapper.find('header').text()).not.toContain('NAVA')
+    wrapper.unmount()
+  })
+
+  it('puts the business logo in the header when the profile has one, falling back to the name (DEC-195)', async () => {
+    getMock.mockResolvedValue({
+      data: { ...profile, logoUpdatedAt: '2026-12-04T15:00:00Z' },
+      error: undefined,
+      response: { ok: true, status: 200, headers: new Headers() },
+    })
+    const { wrapper } = await mountAt(`/reservar/barberia-ejemplo/servicios/${SERVICE}/horario`)
+    const logo = wrapper.get('header [data-testid="business-logo"]')
+    expect(logo.attributes('src')).toBe(
+      '/api/v1/public/businesses/barberia-ejemplo/logo?v=2026-12-04T15%3A00%3A00Z',
+    )
+    await logo.trigger('error')
+    expect(wrapper.find('header [data-testid="business-logo"]').exists()).toBe(false)
+    expect(wrapper.get('header').text()).toContain('Barbería Ejemplo')
     wrapper.unmount()
   })
 
@@ -213,7 +232,7 @@ describe('PublicBookingLayout', () => {
     const legal = wrapper.get('footer nav[aria-label="Documentos legales"]')
     expect(legal.get('a[href="https://nava.wtf/privacidad"]').text()).toBe('Privacidad')
     expect(legal.get('a[href="https://nava.wtf/terminos"]').text()).toBe('Condiciones')
-    expect(wrapper.get('footer').text()).toContain('Reservas con')
+    expect(wrapper.get('footer').text()).toContain('Potenciado por')
     wrapper.unmount()
   })
 

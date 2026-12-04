@@ -38,11 +38,20 @@ func (r *AccessRepository) resolveShop(ctx context.Context, slug string) (databa
 
 // businessName lee el nombre del negocio dentro de la transacción del tenant, para
 // el mensaje del código (#753). Solo se consulta cuando de verdad se envía uno.
-func businessName(ctx context.Context, q database.Queries, shop database.BusinessID) (name, brandAccent string, err error) {
-	if err := q.QueryRow(ctx, `SELECT name, brand_accent FROM business WHERE id = $1`, string(shop)).Scan(&name, &brandAccent); err != nil {
-		return "", "", fmt.Errorf("select business name: %w", err)
+func businessName(ctx context.Context, q database.Queries, shop database.BusinessID) (name, brandAccent, logoPath string, err error) {
+	var slug *string
+	var logoVersion *time.Time
+	if err := q.QueryRow(ctx,
+		`SELECT name, brand_accent, public_slug,
+		        (SELECT l.updated_at FROM business_logo l WHERE l.business_id = business.id)
+		   FROM business WHERE id = $1`, string(shop)).Scan(&name, &brandAccent, &slug, &logoVersion); err != nil {
+		return "", "", "", fmt.Errorf("select business name: %w", err)
 	}
-	return name, brandAccent, nil
+	// El logo del correo (DEC-195) solo existe con enlace público y logo subido.
+	if slug != nil && logoVersion != nil {
+		logoPath = publicLogoPath(*slug, *logoVersion)
+	}
+	return name, brandAccent, logoPath, nil
 }
 
 // RequestChallenge registra la solicitud en una sola transacción:
@@ -107,11 +116,11 @@ func (r *AccessRepository) RequestChallenge(ctx context.Context, req customeracc
 			return fmt.Errorf("insert challenge: %w", err)
 		}
 		if customerID != nil {
-			name, accent, err := businessName(ctx, q, shop)
+			name, accent, logoPath, err := businessName(ctx, q, shop)
 			if err != nil {
 				return err
 			}
-			outcome.BusinessName, outcome.BrandAccent = name, accent
+			outcome.BusinessName, outcome.BrandAccent, outcome.LogoPath = name, accent, logoPath
 		}
 		return nil
 	})

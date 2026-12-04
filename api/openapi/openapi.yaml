@@ -9,7 +9,7 @@
 openapi: 3.1.2
 info:
   title: API de Nava Agenda
-  version: 3.2.0
+  version: 3.3.0
   description: >
     Contrato HTTP entre apps/web y apps/api. Tres audiencias comparten este
     documento: /api/v1/public (reserva sin sesión), /api/v1/customer
@@ -78,6 +78,8 @@ paths:
     $ref: './paths/public-booking.yaml#/~1public~1businesses~1{slug}~1services~1{serviceId}~1availability'
   /public/businesses/{slug}/professionals/{professionalId}/photo:
     $ref: './paths/public-booking.yaml#/~1public~1businesses~1{slug}~1professionals~1{professionalId}~1photo'
+  /public/businesses/{slug}/logo:
+    $ref: './paths/public-booking.yaml#/~1public~1businesses~1{slug}~1logo'
   /public/businesses/{slug}/services/{serviceId}/professionals:
     $ref: './paths/public-booking.yaml#/~1public~1businesses~1{slug}~1services~1{serviceId}~1professionals'
   /public/businesses/{slug}/services/{serviceId}/professionals/{professionalId}/availability:
@@ -136,6 +138,8 @@ paths:
     $ref: './paths/settings.yaml#/~1private~1settings~1booking-policy~1professionals~1{professionalId}'
   /private/settings/brand:
     $ref: './paths/settings.yaml#/~1private~1settings~1brand'
+  /private/settings/brand/logo:
+    $ref: './paths/settings.yaml#/~1private~1settings~1brand~1logo'
   /private/settings/public-link:
     $ref: './paths/settings.yaml#/~1private~1settings~1public-link'
   /private/settings/login-otp:

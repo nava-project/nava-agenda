@@ -652,3 +652,95 @@
         $ref: '../components/responses/OpeningHoursValidationProblem.yaml'
       "500":
         $ref: '../components/responses/InternalErrorProblem.yaml'
+/private/settings/brand/logo:
+  put:
+    tags: [Settings]
+    summary: Subir o reemplazar el logo del negocio
+    description: >
+      Guarda el logo del negocio (DEC-195, #878), el protagonista de la cabecera de la reserva
+      pública, «Mi turno», los correos y el panel. El cuerpo es la imagen binaria (`image/jpeg` o
+      `image/png`), no JSON ni base64: el cliente la reduce a un máximo de 512 px por lado antes de
+      enviarla y el servidor la valida (formato real por sus bytes, no por el `Content-Type`;
+      máximo 512 KiB; entre 32 y 1024 px por lado; SVG y WebP no se admiten). Es un `PUT`:
+      repetir la misma imagen deja el mismo estado, por eso no lleva `Idempotency-Key`.
+    operationId: putBusinessLogo
+    security:
+      - SessionCookie: []
+    x-business-rules: [RN-TEN-01]
+    x-decisions: [DEC-019, DEC-024, DEC-110, DEC-195]
+    requestBody:
+      required: true
+      content:
+        image/jpeg:
+          schema:
+            type: string
+            format: binary
+        image/png:
+          schema:
+            type: string
+            format: binary
+    responses:
+      "200":
+        $ref: '../components/responses/BusinessLogoUpdated.yaml'
+      "400":
+        $ref: '../components/responses/PayloadTooLargeProblem.yaml'
+      "401":
+        $ref: '../components/responses/UnauthorizedProblem.yaml'
+      "403":
+        $ref: '../components/responses/ForbiddenProblem.yaml'
+      "422":
+        $ref: '../components/responses/BusinessLogoValidationProblem.yaml'
+      "500":
+        $ref: '../components/responses/InternalErrorProblem.yaml'
+  get:
+    tags: [Settings]
+    summary: Leer el logo del negocio
+    description: >
+      Sirve los bytes del logo del negocio de la sesión (DEC-195). Lleva `ETag` y responde `304` a
+      una solicitud condicional. Un negocio sin logo responde `404`; `GET /private/settings/brand`
+      dice si tiene con `logoUpdatedAt`.
+    operationId: getBusinessLogo
+    security:
+      - SessionCookie: []
+    x-business-rules: [RN-TEN-01]
+    x-decisions: [DEC-019, DEC-024, DEC-110, DEC-195]
+    parameters:
+      - name: If-None-Match
+        in: header
+        required: false
+        description: Validador `ETag` de la copia que el cliente ya tiene.
+        schema:
+          type: string
+    responses:
+      "200":
+        $ref: '../components/responses/BusinessLogoSuccess.yaml'
+      "304":
+        $ref: '../components/responses/BusinessLogoNotModified.yaml'
+      "401":
+        $ref: '../components/responses/UnauthorizedProblem.yaml'
+      "403":
+        $ref: '../components/responses/ForbiddenProblem.yaml'
+      "404":
+        $ref: '../components/responses/NotFoundProblem.yaml'
+      "500":
+        $ref: '../components/responses/InternalErrorProblem.yaml'
+  delete:
+    tags: [Settings]
+    summary: Quitar el logo del negocio
+    description: >
+      Borra el logo (DEC-195): la imagen se elimina, no se oculta, y la cabecera vuelve a mostrar el
+      nombre del negocio. Es idempotente: quitar un logo que no existe también responde `204`.
+    operationId: deleteBusinessLogo
+    security:
+      - SessionCookie: []
+    x-business-rules: [RN-TEN-01]
+    x-decisions: [DEC-019, DEC-024, DEC-110, DEC-195]
+    responses:
+      "204":
+        $ref: '../components/responses/BusinessLogoDeleted.yaml'
+      "401":
+        $ref: '../components/responses/UnauthorizedProblem.yaml'
+      "403":
+        $ref: '../components/responses/ForbiddenProblem.yaml'
+      "500":
+        $ref: '../components/responses/InternalErrorProblem.yaml'

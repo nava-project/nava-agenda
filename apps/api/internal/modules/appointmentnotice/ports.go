@@ -71,7 +71,9 @@ type Context struct {
 	BusinessName  string
 	// BrandAccent es la clave de color del negocio para el correo (DEC-194).
 	BrandAccent string
-	Timezone    string
+	// LogoPath es la ruta pública del logo del negocio para el correo (DEC-195); vacía sin logo.
+	LogoPath string
+	Timezone string
 	// AlreadyCovered indica que otro aviso de la misma clase ya envió un estado
 	// igual o más reciente (para un recordatorio, el mismo instante del turno).
 	AlreadyCovered bool
@@ -118,7 +120,7 @@ type Store interface {
 type Mailer interface {
 	SendChangeNotice(
 		ctx context.Context,
-		kind, email, businessName, brandAccent, serviceName, professionalName, attendeeName string,
+		kind, email, businessName, brandAccent, logoPath, serviceName, professionalName, attendeeName string,
 		startsAt time.Time, relativeWhen string,
 	) error
 }

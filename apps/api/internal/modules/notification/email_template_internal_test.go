@@ -153,7 +153,7 @@ func TestEmailContent_TextKeepsOrderAndData(t *testing.T) {
 		Closing: []string{"Reserva de nuevo."}, Footnotes: []string{"Ignóralo."},
 	}.Text()
 	last := -1
-	for _, want := range []string{"◆ NAVA Agenda", "Barbería Centro", "Tu turno fue cancelado", "Hola Ana,", "Párrafo.", "123456", "◆ Cancelado", "Era el miércoles 6 de enero · 4:30 p. m.", "Servicio: Corte", "Con: Laura", "Reserva de nuevo.", "Ignóralo.", "Nava Agenda"} {
+	for _, want := range []string{"Barbería Centro", "Tu turno fue cancelado", "Hola Ana,", "Párrafo.", "123456", "◆ Cancelado", "Era el miércoles 6 de enero · 4:30 p. m.", "Servicio: Corte", "Con: Laura", "Reserva de nuevo.", "Ignóralo.", "Potenciado por Nava Agenda"} {
 		i := strings.Index(txt, want)
 		if i < 0 || i < last {
 			t.Fatalf("%q falta o está fuera de orden en:\n%s", want, txt)
@@ -194,12 +194,13 @@ func TestEmailTemplate_NonDigitCodeStaysInOneBlock(t *testing.T) {
 // #753: la marca es texto (rombo en latón, NAVA y Agenda en serif), el rótulo
 // junta negocio y motivo, y nada va en mayúsculas espaciadas.
 func TestEmailTemplate_FamilyBrandWithoutImagesOrShouting(t *testing.T) {
-	c := emailContent{Brand: "Barbería Centro", Kicker: "Tu turno", Title: "Escribe tu código", Code: "482913"}
+	// Sin negocio (correos de cuenta) manda la firma de la familia NAVA.
+	c := emailContent{Kicker: "Tu cuenta", Title: "Escribe tu código", Code: "482913"}
 	html, err := c.HTML()
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"&#9670;", ">NAVA<", ">Agenda<", "Barbería Centro · Tu turno", "Instrument Serif", "Nava Agenda · agenda de citas para negocios"} {
+	for _, want := range []string{"&#9670;", ">NAVA<", ">Agenda<", "Instrument Serif", "Nava Agenda · agenda de citas para negocios"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("la plantilla debe contener %q", want)
 		}
@@ -214,11 +215,31 @@ func TestEmailTemplate_FamilyBrandWithoutImagesOrShouting(t *testing.T) {
 			t.Errorf("rombo sin aria-hidden: %s", d)
 		}
 	}
-	if strings.Contains(html, "text-transform:uppercase") || strings.Contains(html, "<img") {
-		t.Error("sin mayúsculas forzadas ni imágenes")
+}
+
+// DEC-195: con negocio, su nombre (o su logo) es el protagonista y NAVA baja al pie.
+func TestEmailTemplate_BusinessIsTheHeroAndNavaPoweredByInFooter(t *testing.T) {
+	c := emailContent{Brand: "Barbería Centro", Kicker: "Tu turno", Title: "Hola"}
+	html, err := c.HTML()
+	if err != nil {
+		t.Fatal(err)
 	}
-	if !strings.HasPrefix(c.Text(), "◆ NAVA Agenda\n\nBarbería Centro · Tu turno\nEscribe tu código") {
-		t.Errorf("el texto plano abre con la marca, el rótulo y el título:\n%s", c.Text())
+	if strings.Contains(html, ">NAVA<") {
+		t.Error("NAVA no debe encabezar un correo de negocio")
+	}
+	for _, want := range []string{"Barbería Centro", "Potenciado por Nava Agenda"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("falta %q", want)
+		}
+	}
+	if strings.Contains(html, "<img") {
+		t.Error("sin logo no hay imagen")
+	}
+
+	c.LogoURL = "https://agenda.test/api/v1/public/businesses/b/logo?v=1"
+	html, _ = c.HTML()
+	if !strings.Contains(html, `<img src="https://agenda.test/api/v1/public/businesses/b/logo?v=1" alt="Barbería Centro"`) {
+		t.Errorf("con logo, la imagen encabeza el correo con el nombre como alt:\n%s", html)
 	}
 }
 
@@ -237,7 +258,7 @@ func previewStart(t *testing.T, day, hour, minute int) time.Time {
 
 func mustNotice(t *testing.T, kind string, startsAt time.Time, relativeWhen string) emailContent {
 	t.Helper()
-	_, c, err := changeNoticeEmail(kind, "Barbería Centro", "", "Corte clásico", "Laura Gómez", "Ana", startsAt, relativeWhen)
+	_, c, err := changeNoticeEmail(kind, "Barbería Centro", "", "", "Corte clásico", "Laura Gómez", "Ana", startsAt, relativeWhen)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -250,7 +271,7 @@ func TestEmailTemplate_WritePreviews(t *testing.T) {
 		t.Skip("EMAIL_PREVIEW_DIR no definido")
 	}
 	samples := map[string]emailContent{
-		"codigo-mi-turno": customerAccessEmail("Barbería Centro", "", "482913"),
+		"codigo-mi-turno": customerAccessEmail("Barbería Centro", "", "", "482913"),
 		"codigo-acceso": {
 			Preheader: "Tu código de verificación para entrar a Nava Agenda.", Kicker: "Entrar a tu agenda", Title: "Confirma que eres tú",
 			Paragraphs: []string{"Escribe este código en la pantalla para entrar. Vence en pocos minutos."},
@@ -261,12 +282,15 @@ func TestEmailTemplate_WritePreviews(t *testing.T) {
 			Paragraphs: []string{"Escríbelo en la pantalla para recuperar el acceso a tu cuenta. Vence en pocos minutos."},
 			Code:       "482913", Footnotes: []string{"Si no lo solicitaste, ignora este mensaje: tu cuenta sigue segura."},
 		},
-		"confirmado": confirmationEmail("Barbería Centro", "", "Corte clásico", "Laura Gómez", "Ana",
+		// EMAIL_PREVIEW_LOGO: URL de un logo para ver cómo encabeza el correo (DEC-195).
+		"confirmado-con-logo": confirmationEmail("Barbería Centro", "emerald", os.Getenv("EMAIL_PREVIEW_LOGO"), "Corte clásico", "Laura Gómez", "Ana",
+			previewStart(t, 7, 16, 30), 45, "Calle 10 # 4-21, Centro", false, "https://agenda.nava.test/mi-turno/ejemplo"),
+		"confirmado": confirmationEmail("Barbería Centro", "", "", "Corte clásico", "Laura Gómez", "Ana",
 			previewStart(t, 7, 16, 30), 45, "Calle 10 # 4-21, Centro", false, "https://agenda.nava.test/mi-turno/ejemplo"),
 		"cancelado":    mustNotice(t, changeNoticeCancelled, previewStart(t, 7, 16, 30), ""),
 		"recordatorio": mustNotice(t, changeNoticeReminder, previewStart(t, 7, 16, 30), "hoy a las 4:30 p. m."),
 		"reprogramado": mustNotice(t, changeNoticeRescheduled, previewStart(t, 8, 10, 0), ""),
-		"confirmado-largo": confirmationEmail("Barbería Centro", "", "Corte clásico con barba y cejas", "María Fernanda Restrepo", "Ana",
+		"confirmado-largo": confirmationEmail("Barbería Centro", "", "", "Corte clásico con barba y cejas", "María Fernanda Restrepo", "Ana",
 			previewStart(t, 7, 16, 30), 90, "Carrera 45 # 26-85, apartamento 1203, torre 2", true, "https://agenda.nava.test/mi-turno/ejemplo"),
 	}
 	for name, c := range samples {
@@ -279,6 +303,21 @@ func TestEmailTemplate_WritePreviews(t *testing.T) {
 		}
 		if err := os.WriteFile(filepath.Join(dir, name+".txt"), []byte(c.Text()), 0o600); err != nil {
 			t.Fatal(err)
+		}
+	}
+}
+
+// DEC-195: un cliente de correo no resuelve rutas relativas; sin origen o sin logo no hay imagen.
+func TestAbsoluteLogoURL(t *testing.T) {
+	const path = "/api/v1/public/businesses/b/logo?v=1"
+	for _, tc := range []struct{ name, base, path, want string }{
+		{"con origen", "https://agenda.test/", path, "https://agenda.test" + path},
+		{"sin origen", "", path, ""},
+		{"sin logo", "https://agenda.test", "", ""},
+		{"ruta ajena", "https://agenda.test", "https://otro.test/x.png", ""},
+	} {
+		if got := absoluteLogoURL(tc.base, tc.path); got != tc.want {
+			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
 		}
 	}
 }

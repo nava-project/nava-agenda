@@ -141,5 +141,6 @@ func newBrandResponse(b shops.Brand, profile shops.PanelProfile) BrandResponse {
 		Latitude:               b.Location.Latitude,
 		Longitude:              b.Location.Longitude,
 		OffersHomeService:      b.Location.OffersHomeService,
+		LogoUpdatedAt:          b.LogoUpdatedAt,
 	}
 }

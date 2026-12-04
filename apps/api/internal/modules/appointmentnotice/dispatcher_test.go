@@ -59,7 +59,7 @@ type fakeMailer struct {
 	calls []sentMail
 }
 
-func (m *fakeMailer) SendChangeNotice(_ context.Context, kind, email, shop, _, service, professional, attendee string, startsAt time.Time, relativeWhen string) error {
+func (m *fakeMailer) SendChangeNotice(_ context.Context, kind, email, shop, _, _, service, professional, attendee string, startsAt time.Time, relativeWhen string) error {
 	m.calls = append(m.calls, sentMail{kind, email, shop, service, professional, attendee, startsAt, relativeWhen})
 	return m.err
 }
