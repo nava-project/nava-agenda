@@ -114,7 +114,8 @@ for f in database/testdata/dos_negocios.sql \
          database/testdata/hu105_acceso_codigo.sql \
          database/testdata/hu008_recuperacion_canal.sql \
          database/testdata/hu100_resenas.sql \
-         database/testdata/dec162_agregados_publicos.sql; do
+         database/testdata/dec162_agregados_publicos.sql \
+         database/testdata/horario_derivado_880.sql; do
   psql_file "$f"
 done
 

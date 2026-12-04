@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"nava-agenda/internal/modules/publicbooking"
+	"nava-agenda/internal/platform/businesshours"
 	"nava-agenda/internal/platform/database"
 )
 
@@ -68,7 +69,7 @@ func (r *Repository) ResolveBySlug(ctx context.Context, slug string) (publicbook
 			        business_term, business_term_gender,
 			        professional_term, professional_term_plural, professional_term_gender,
 			        has_physical_location, address, latitude, longitude, offers_home_service,
-			        google_place_id, brand_accent, closed_on_holidays,
+			        google_place_id, brand_accent,
 			        (SELECT l.updated_at FROM business_logo l WHERE l.business_id = business.id)
 			   FROM business
 			  WHERE id = $1`,
@@ -79,7 +80,7 @@ func (r *Repository) ResolveBySlug(ctx context.Context, slug string) (publicbook
 			&profile.Vocabulary.ProfessionalTerm, &profile.Vocabulary.ProfessionalTermPlural,
 			&profile.Vocabulary.ProfessionalTermGender,
 			&hasPhysicalLocation, &address, &latitude, &longitude, &profile.OffersHomeService,
-			&profile.GooglePlaceID, &profile.BrandAccent, &profile.ClosedOnHolidays,
+			&profile.GooglePlaceID, &profile.BrandAccent,
 			&profile.LogoUpdatedAt,
 		)
 		switch {
@@ -103,11 +104,16 @@ func (r *Repository) ResolveBySlug(ctx context.Context, slug string) (publicbook
 		if !profileFound {
 			return nil
 		}
-		hours, err := readOpeningHours(ctx, q, string(businessID))
+		people, err := readProfessionalHours(ctx, q, string(businessID))
 		if err != nil {
 			return err
 		}
-		profile.OpeningHours = hours
+		profile.Professionals = people
+		for _, seg := range businesshours.Weekly(people) {
+			profile.OpeningHours = append(profile.OpeningHours,
+				publicbooking.OpeningSegment{Weekday: seg.Weekday, Opens: seg.Opens, Closes: seg.Closes})
+		}
+		profile.ClosedOnHolidays = businesshours.ClosedOnHolidays(people)
 		return nil
 	})
 	if err != nil {
@@ -645,30 +651,108 @@ func (r *Repository) FindCustomerMatches(ctx context.Context, businessID, phone,
 	return phoneMatchID, emailMatchID, nil
 }
 
-// readOpeningHours lee el horario del local (HU-107, DEC-182) en minutos
-// desde medianoche; EXTRACT(EPOCH) de un `time` 24:00 da 86400, es decir 1440.
-func readOpeningHours(ctx context.Context, q database.Queries, businessID string) ([]publicbooking.OpeningSegment, error) {
+// readProfessionalHours lee las jornadas de los profesionales que se ofrecen en la reserva —los
+// que tienen al menos un servicio activo asignado— con su calendario de festivos y las
+// excepciones de los días cercanos a hoy (DEC-196). De ahí se deriva el horario del local.
+// Las excepciones se acotan a ±2 días de la fecha de la base: «hoy» en cualquier zona cae dentro.
+func readProfessionalHours(ctx context.Context, q database.Queries, businessID string) ([]businesshours.Professional, error) {
 	rows, err := q.Query(ctx,
-		`SELECT iso_weekday,
-		        (EXTRACT(EPOCH FROM opens_time)  / 60)::int,
-		        (EXTRACT(EPOCH FROM closes_time) / 60)::int
-		   FROM business_opening_hour
-		  WHERE business_id = $1
-		  ORDER BY iso_weekday, opens_time`, businessID)
+		`SELECT p.id, p.holiday_calendar_enabled
+		   FROM professional p
+		  WHERE p.business_id = $1
+		    AND EXISTS (
+		        SELECT 1
+		          FROM professional_service ps
+		          JOIN service s ON s.business_id = ps.business_id AND s.id = ps.service_id
+		         WHERE ps.business_id = p.business_id AND ps.professional_id = p.id AND s.is_active = true)
+		  ORDER BY p.id`, businessID)
 	if err != nil {
-		return nil, fmt.Errorf("select opening hours: %w", err)
+		return nil, fmt.Errorf("select offered professionals: %w", err)
 	}
-	defer rows.Close()
-	segments := []publicbooking.OpeningSegment{}
+	index := map[string]int{}
+	var people []businesshours.Professional
 	for rows.Next() {
-		var seg publicbooking.OpeningSegment
-		if err := rows.Scan(&seg.Weekday, &seg.Opens, &seg.Closes); err != nil {
-			return nil, fmt.Errorf("scan opening hour: %w", err)
+		var id string
+		var person businesshours.Professional
+		if err := rows.Scan(&id, &person.ClosesOnHolidays); err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("scan offered professional: %w", err)
 		}
-		segments = append(segments, seg)
+		index[id] = len(people)
+		people = append(people, person)
 	}
+	rows.Close()
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate opening hours: %w", err)
+		return nil, fmt.Errorf("iterate offered professionals: %w", err)
 	}
-	return segments, nil
+	if len(people) == 0 {
+		return people, nil
+	}
+
+	shifts := make([][]businesshours.Shift, len(people))
+	hourRows, err := q.Query(ctx,
+		`SELECT professional_id, iso_weekday, (EXTRACT(EPOCH FROM starts_time) / 60)::int, duration_minutes
+		   FROM working_hour WHERE business_id = $1`, businessID)
+	if err != nil {
+		return nil, fmt.Errorf("select working hours: %w", err)
+	}
+	for hourRows.Next() {
+		var id string
+		var shift businesshours.Shift
+		if err := hourRows.Scan(&id, &shift.Weekday, &shift.StartMinute, &shift.DurationMinutes); err != nil {
+			hourRows.Close()
+			return nil, fmt.Errorf("scan working hour: %w", err)
+		}
+		if i, ok := index[id]; ok {
+			shifts[i] = append(shifts[i], shift)
+		}
+	}
+	hourRows.Close()
+	if err := hourRows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate working hours: %w", err)
+	}
+	for i := range people {
+		people[i].Week = businesshours.Expand(shifts[i])
+	}
+
+	overrideRows, err := q.Query(ctx,
+		`SELECT o.professional_id, o.effective_date::text, o.is_closed,
+		        (EXTRACT(EPOCH FROM s.starts_time) / 60)::int, s.duration_minutes
+		   FROM working_hour_override o
+		   LEFT JOIN working_hour_override_segment s
+		     ON s.business_id = o.business_id AND s.override_id = o.id
+		  WHERE o.business_id = $1
+		    AND o.effective_date BETWEEN current_date - 2 AND current_date + 2`, businessID)
+	if err != nil {
+		return nil, fmt.Errorf("select working hour overrides: %w", err)
+	}
+	defer overrideRows.Close()
+	for overrideRows.Next() {
+		var (
+			id, date    string
+			closed      bool
+			start, size *int
+		)
+		if err := overrideRows.Scan(&id, &date, &closed, &start, &size); err != nil {
+			return nil, fmt.Errorf("scan working hour override: %w", err)
+		}
+		i, ok := index[id]
+		if !ok {
+			continue
+		}
+		if people[i].Overrides == nil {
+			people[i].Overrides = map[string]businesshours.Override{}
+		}
+		o := people[i].Overrides[date]
+		o.Closed = closed
+		if start != nil && size != nil {
+			// Una excepción no desborda a la noche siguiente: el tramo termina en 24:00.
+			o.Spans = append(o.Spans, businesshours.Span{Opens: *start, Closes: min(*start+*size, businesshours.MinutesPerDay)})
+		}
+		people[i].Overrides[date] = o
+	}
+	if err := overrideRows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate working hour overrides: %w", err)
+	}
+	return people, nil
 }

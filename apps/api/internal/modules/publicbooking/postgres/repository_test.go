@@ -893,55 +893,98 @@ func TestResolveBySlug_GooglePlaceID_FollowsTheShopOnly(t *testing.T) {
 	}
 }
 
-// TestResolveBySlug_OpeningHours_FollowsTheShopOnly cubre HU-107 en la capa de
-// datos: el perfil trae el horario de SU negocio, ordenado y con 24:00 como
-// 1440, y nunca el de otra (RN-TEN-01). Sin horario, la lista es vacía.
-func TestResolveBySlug_OpeningHours_FollowsTheShopOnly(t *testing.T) {
+// El horario del local se deriva de las jornadas de los profesionales que se ofrecen en la
+// reserva (DEC-196, issue #880). Fixture dedicado `horario_derivado_880.sql`: el negocio Uno
+// tiene dos profesionales ofrecidos con tramos que se solapan y uno sin servicio activo; el Dos,
+// uno solo con el calendario de festivos activo.
+const (
+	slug880Uno = "barberia-880-uno"
+	slug880Dos = "barberia-880-dos"
+)
+
+func TestResolveBySlug_OpeningHours_AreDerivedFromTheOfferedProfessionals(t *testing.T) {
 	db := setupTestDB(t)
 	repo := publicbookingpostgres.New(db)
 	ctx := context.Background()
 
-	before, _, err := repo.ResolveBySlug(ctx, slugUno)
-	if err != nil || len(before.OpeningHours) != 0 || before.OpeningHours == nil || before.ClosedOnHolidays {
-		t.Fatalf("un negocio nuevo no tiene horario (lista vacía, no nil): %+v err=%v", before.OpeningHours, err)
+	uno, found, err := repo.ResolveBySlug(ctx, slug880Uno)
+	if err != nil || !found {
+		t.Fatalf("ResolveBySlug uno: found=%v err=%v", found, err)
+	}
+	// Lunes 9-13 y 12-16 se unen en 9-16; martes 10-12. El miércoles del profesional sin servicio
+	// activo no cuenta.
+	want := []publicbooking.OpeningSegment{{Weekday: 1, Opens: 540, Closes: 960}, {Weekday: 2, Opens: 600, Closes: 720}}
+	if len(uno.OpeningHours) != len(want) {
+		t.Fatalf("horario derivado: got %+v want %+v", uno.OpeningHours, want)
+	}
+	for i := range want {
+		if uno.OpeningHours[i] != want[i] {
+			t.Fatalf("horario derivado: got %+v want %+v", uno.OpeningHours, want)
+		}
+	}
+	if uno.ClosedOnHolidays {
+		t.Fatal("un profesional atiende festivos: el local no cierra los festivos")
+	}
+	if len(uno.Professionals) != 2 {
+		t.Fatalf("solo se ofrecen los profesionales con un servicio activo: %d", len(uno.Professionals))
 	}
 
-	id, found, err := repo.ResolveBusinessID(ctx, slugUno)
+	// RN-TEN-01: el otro negocio ve lo suyo y cierra festivos porque todos los suyos lo hacen.
+	dos, _, err := repo.ResolveBySlug(ctx, slug880Dos)
+	if err != nil {
+		t.Fatalf("ResolveBySlug dos: %v", err)
+	}
+	if len(dos.OpeningHours) != 1 || dos.OpeningHours[0] != (publicbooking.OpeningSegment{Weekday: 1, Opens: 360, Closes: 420}) || !dos.ClosedOnHolidays {
+		t.Fatalf("horario del otro negocio: %+v closed=%v", dos.OpeningHours, dos.ClosedOnHolidays)
+	}
+
+	// Un negocio sin profesionales ofrecidos no tiene horario: lista vacía, no nil.
+	none, _, err := repo.ResolveBySlug(ctx, slugDos)
+	if err != nil || none.OpeningHours != nil && len(none.OpeningHours) != 0 || none.ClosedOnHolidays {
+		t.Fatalf("sin jornadas no se sabe el horario: %+v err=%v", none.OpeningHours, err)
+	}
+}
+
+func TestResolveBySlug_OpeningHours_TodayReadsTheNearOverrides(t *testing.T) {
+	db := setupTestDB(t)
+	repo := publicbookingpostgres.New(db)
+	ctx := context.Background()
+	id, found, err := repo.ResolveBusinessID(ctx, slug880Uno)
 	if err != nil || !found {
 		t.Fatalf("ResolveBusinessID: found=%v err=%v", found, err)
 	}
+	const p2 = "08800012-0880-0880-0880-088000120012"
 	exec := func(sql string) error {
 		return db.InTenantTx(ctx, database.BusinessID(id), func(ctx context.Context, q database.Queries) error {
-			_, err := q.Exec(ctx, sql, id)
+			_, err := q.Exec(ctx, sql, id, p2)
 			return err
 		})
 	}
-	if err := exec(`
-		WITH s AS (UPDATE business SET closed_on_holidays = true WHERE id = $1 RETURNING id)
-		INSERT INTO business_opening_hour (business_id, iso_weekday, opens_time, closes_time)
-		SELECT s.id, v.d, v.o::time, v.c::time FROM s,
-		       (VALUES (5, '20:00', '24:00'), (1, '14:00', '19:00'), (1, '09:00', '12:00')) AS v(d, o, c)`); err != nil {
-		t.Fatalf("guardar horario: %v", err)
+	if err := exec(`INSERT INTO working_hour_override (business_id, professional_id, effective_date, is_closed)
+	                VALUES ($1, $2, current_date, true)`); err != nil {
+		t.Fatalf("crear excepción: %v", err)
 	}
 	t.Cleanup(func() {
-		_ = exec(`WITH s AS (UPDATE business SET closed_on_holidays = false WHERE id = $1 RETURNING id)
-		          DELETE FROM business_opening_hour USING s WHERE business_opening_hour.business_id = s.id`)
+		_ = exec(`DELETE FROM working_hour_override WHERE business_id = $1 AND professional_id = $2 AND effective_date = current_date`)
 	})
 
-	p, _, err := repo.ResolveBySlug(ctx, slugUno)
-	want := []publicbooking.OpeningSegment{
-		{Weekday: 1, Opens: 540, Closes: 720}, {Weekday: 1, Opens: 840, Closes: 1140}, {Weekday: 5, Opens: 1200, Closes: 1440},
+	p, _, err := repo.ResolveBySlug(ctx, slug880Uno)
+	if err != nil {
+		t.Fatalf("ResolveBySlug: %v", err)
 	}
-	if err != nil || !p.ClosedOnHolidays || len(p.OpeningHours) != 3 {
-		t.Fatalf("perfil con horario: %+v err=%v", p, err)
-	}
-	for i := range want {
-		if p.OpeningHours[i] != want[i] {
-			t.Fatalf("tramos ordenados por día y apertura: got %+v want %+v", p.OpeningHours, want)
+	var closed int
+	for _, person := range p.Professionals {
+		for _, o := range person.Overrides {
+			if o.Closed {
+				closed++
+			}
 		}
 	}
-	other, _, _ := repo.ResolveBySlug(ctx, slugDos)
-	if len(other.OpeningHours) != 0 || other.ClosedOnHolidays {
-		t.Fatalf("RN-TEN-01: el horario de slugUno se filtró a slugDos: %+v", other.OpeningHours)
+	if closed != 1 {
+		t.Fatalf("la excepción de cierre de hoy debe llegar al cálculo: %d", closed)
+	}
+	// El horario semanal no depende de excepciones de un día.
+	if len(p.OpeningHours) != 2 {
+		t.Fatalf("openingHours semanal: %+v", p.OpeningHours)
 	}
 }

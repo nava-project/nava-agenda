@@ -349,10 +349,6 @@ func buildRouter(db *database.DB, logger *slog.Logger, cfg config.Config) (*chi.
 		shopspostgres.NewReminderSettingsRepository(db, appointmentnoticepostgres.NewEnqueuer()))
 	private.Get("/settings/reminders", shopshttpapi.NewGetReminderSettingsHandler(reminderSettingsService).ServeHTTP)
 	private.Patch("/settings/reminders", shopshttpapi.NewUpdateReminderSettingsHandler(reminderSettingsService).ServeHTTP)
-	// HU-107 (DEC-182): horario de atención propio del local.
-	openingHoursService := shops.NewOpeningHoursService(shopspostgres.NewOpeningHoursRepository(db))
-	private.Get("/settings/opening-hours", shopshttpapi.NewGetOpeningHoursHandler(openingHoursService).ServeHTTP)
-	private.Put("/settings/opening-hours", shopshttpapi.NewReplaceOpeningHoursHandler(openingHoursService).ServeHTTP)
 
 	// Issue #304 (DEC-117): enlace público de reservas del negocio de la
 	// sesión, generado `<nombre><código>` en la primera lectura si aún no

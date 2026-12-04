@@ -41,10 +41,6 @@ vi.mock(
   '../../api/reminderSettingsApi',
   async () => (await import('./settingsPageHarness')).doubles.reminderSettingsApi,
 )
-vi.mock(
-  '../../api/openingHoursApi',
-  async () => (await import('./settingsPageHarness')).doubles.openingHoursApi,
-)
 vi.mock('@/modules/auth', async () => (await import('./settingsPageHarness')).doubles.auth)
 
 describe('SettingsPage', () => {
@@ -128,6 +124,14 @@ describe('SettingsPage', () => {
       ])
       expect(wrapper.find('.settings-panel__number').exists()).toBe(false)
       expect(wrapper.find('.settings-index__number').exists()).toBe(false)
+    })
+
+    it('no longer captures the opening hours: it points to Horarios, where they come from (DEC-196)', async () => {
+      const wrapper = await mountReady()
+
+      const section = wrapper.get('#configuracion-horario')
+      expect(section.find('input, select, textarea').exists()).toBe(false)
+      expect(section.text()).toContain('Se define en Horarios')
     })
 
     it('keeps the panel of the user when the brand is saved, and never sends it', async () => {
