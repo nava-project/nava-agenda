@@ -291,12 +291,12 @@ function onPick(event: MouseEvent) {
 <style scoped>
 .daylight {
   /* El cielo de la marca, igual en Día y en Noche: es luz, no superficie. */
-  --dl-night: #2a2e66;
-  --dl-dawn: #f08a7a;
-  --dl-morning: #ffc96b;
-  --dl-noon: #ffeab8;
-  --dl-afternoon: #ffb27e;
-  --dl-dusk: #d9577a;
+  --dl-night: var(--business-sky-night-day, #2a2e66);
+  --dl-dawn: var(--business-sky-dawn-day, #f08a7a);
+  --dl-morning: var(--business-sky-morning-day, #ffc96b);
+  --dl-noon: var(--business-sky-noon-day, #ffeab8);
+  --dl-afternoon: var(--business-sky-afternoon-day, #ffb27e);
+  --dl-dusk: var(--business-sky-dusk-day, #d9577a);
   --dl-veil: var(--color-canvas);
   --dl-off: color-mix(in srgb, var(--color-text-primary) 16%, var(--color-canvas));
 
@@ -435,7 +435,7 @@ function onPick(event: MouseEvent) {
   border-radius: 2px;
   rotate: 45deg;
   box-shadow:
-    0 0 0 2px #fff8e6,
+    0 0 0 2px color-mix(in srgb, #fff 90%, var(--color-sun)),
     0 0 18px 6px color-mix(in srgb, var(--color-sun) 70%, transparent);
 }
 
@@ -444,7 +444,7 @@ function onPick(event: MouseEvent) {
   height: 13px;
   border-radius: 2px;
   rotate: 45deg;
-  box-shadow: inset 0 0 0 2px #fff4d6;
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, #fff 88%, var(--color-sun));
 }
 
 .daylight__marker--selected {

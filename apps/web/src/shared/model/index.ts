@@ -22,11 +22,11 @@ export {
   contrastRatio,
   DEFAULT_BRAND_ACCENT,
   isBrandAccentKey,
-  paintBusinessAccent,
   SURFACE_INK,
   SURFACE_IVORY,
 } from './brandPalette'
 export type { BrandAccent, BrandAccentKey } from './brandPalette'
+export { deriveAccentFamily, paintBusinessAccent } from './brandDerived'
 export {
   brandState,
   effectiveAccent,

@@ -49,7 +49,7 @@ func NewResendConfirmationEmailSender(cfg ResendConfirmationEmailConfig, httpCli
 // un enlace.
 func (s ResendConfirmationEmailSender) SendConfirmation(
 	ctx context.Context,
-	email, businessName, serviceName, professionalName, attendeeName string,
+	email, businessName, brandAccent, serviceName, professionalName, attendeeName string,
 	startsAt time.Time, durationMinutes int,
 	address string, atHome bool,
 	accessLink string,
@@ -57,7 +57,7 @@ func (s ResendConfirmationEmailSender) SendConfirmation(
 	ctx, cancel := context.WithTimeout(ctx, resendSendTimeout)
 	defer cancel()
 
-	content := confirmationEmail(businessName, serviceName, professionalName, attendeeName,
+	content := confirmationEmail(businessName, brandAccent, serviceName, professionalName, attendeeName,
 		startsAt, durationMinutes, address, atHome, accessLink)
 	htmlBody, err := content.HTML()
 	if err != nil {

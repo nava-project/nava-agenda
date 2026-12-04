@@ -66,10 +66,10 @@ func (e deliveryError) Permanent() bool {
 // zona del negocio; relativeWhen es el «cuándo» del recordatorio y puede ir vacío.
 func (s ResendChangeNoticeSender) SendChangeNotice(
 	ctx context.Context,
-	kind, email, businessName, serviceName, professionalName, attendeeName string,
+	kind, email, businessName, brandAccent, serviceName, professionalName, attendeeName string,
 	startsAt time.Time, relativeWhen string,
 ) error {
-	subject, content, err := changeNoticeEmail(kind, businessName, serviceName, professionalName, attendeeName, startsAt, relativeWhen)
+	subject, content, err := changeNoticeEmail(kind, businessName, brandAccent, serviceName, professionalName, attendeeName, startsAt, relativeWhen)
 	if err != nil {
 		return err
 	}

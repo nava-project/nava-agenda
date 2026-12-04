@@ -269,7 +269,7 @@ type PublicAppointmentPort interface {
 type ConfirmationEmailPort interface {
 	SendConfirmation(
 		ctx context.Context,
-		email, businessName, serviceName, professionalName, attendeeName string,
+		email, businessName, brandAccent, serviceName, professionalName, attendeeName string,
 		startsAt time.Time, durationMinutes int,
 		address string, atHome bool,
 		accessLink string,

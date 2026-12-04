@@ -450,7 +450,7 @@ func (s *ConfirmationService) sendConfirmationEmail(
 	case profile.Location != nil:
 		address = profile.Location.Address
 	}
-	return s.email.SendConfirmation(ctx, identity.Email, profile.Name, serviceName,
+	return s.email.SendConfirmation(ctx, identity.Email, profile.Name, profile.BrandAccent, serviceName,
 		s.professionalName(ctx, slug, in.ServiceID, in.ProfessionalID), identity.AttendeeName,
 		startsAt.In(loc), durationMinutes, address, atHome, link)
 }

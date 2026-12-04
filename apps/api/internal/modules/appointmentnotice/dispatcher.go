@@ -180,7 +180,7 @@ func (d *Dispatcher) Process(ctx context.Context, n Notice) {
 		if IsReminder(c.Kind) {
 			relativeWhen = WhenText(c.StartsAt, now, loc)
 		}
-		err = d.mailer.SendChangeNotice(sendCtx, c.Kind, c.CustomerEmail, c.BusinessName, c.ServiceName, c.ProfessionalName,
+		err = d.mailer.SendChangeNotice(sendCtx, c.Kind, c.CustomerEmail, c.BusinessName, c.BrandAccent, c.ServiceName, c.ProfessionalName,
 			c.AttendeeName, c.StartsAt.In(loc), relativeWhen)
 	}
 	cancel()

@@ -39,6 +39,7 @@ content:
             professionalTerm: profesional
             professionalTermPlural: profesionales
             professionalTermGender: masculine
+          brandAccent: brass
           canReview: false
           review: null
           rescheduleRemaining: 2
@@ -66,6 +67,7 @@ content:
             professionalTerm: profesional
             professionalTermPlural: profesionales
             professionalTermGender: masculine
+          brandAccent: brass
           canReview: true
           review: null
           rescheduleRemaining: 2

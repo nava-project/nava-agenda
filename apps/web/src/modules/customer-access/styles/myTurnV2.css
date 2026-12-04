@@ -107,27 +107,45 @@
   text-align: center;
 }
 
-/* Acción secundaria: contorno, sin acento; la misma forma que «Abrir en WhatsApp»
-   de la confirmación. */
+/* Acción secundaria: la misma forma que BaseButton (radio, altura, foco y
+   realce) para que cancelar y cambiar la hora no parezcan de otro sistema
+   (DEC-194); el contorno toma el color del texto y el hover, el acento. */
 .mt-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 52px;
+  min-height: var(--control-height-primary-mobile);
   padding: 0 var(--space-5);
   font: inherit;
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 500;
+  line-height: 22px;
   color: var(--color-text-primary);
+  text-decoration: none;
   cursor: pointer;
   background-color: transparent;
-  border: 1px solid var(--color-border-control);
-  border-radius: var(--radius-pill);
-  transition: border-color var(--motion-duration-fast) ease;
+  border: var(--border-width-normal) solid var(--color-border-control);
+  border-radius: var(--radius-md);
+  outline: none;
+  transition:
+    background-color var(--motion-duration-fast) var(--motion-easing-standard),
+    border-color var(--motion-duration-fast) var(--motion-easing-standard),
+    box-shadow var(--motion-duration-fast) var(--motion-easing-standard);
 }
 
 .mt-button:hover:not(:disabled) {
-  border-color: var(--color-text-primary);
+  background-color: var(--color-action-soft);
+  border-color: var(--color-action-soft-border);
+}
+
+.mt-button:active:not(:disabled) {
+  background-color: var(--color-action-soft-active);
+}
+
+.mt-button:focus-visible {
+  box-shadow:
+    0 0 0 2px var(--color-surface),
+    0 0 0 4px var(--color-focus);
 }
 
 .mt-button:disabled {
@@ -149,6 +167,34 @@
 
 .mt-button--quiet {
   border-color: transparent;
+}
+
+/* Volver (DEC-194): enlace con flecha al inicio de cada paso del flujo del cliente. */
+.mt-back {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  margin-bottom: var(--space-2);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  text-decoration: none;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+
+.mt-back:hover {
+  color: var(--color-text-primary);
+}
+
+.mt-back:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
 }
 
 @media (min-width: 560px) {
@@ -687,4 +733,64 @@
 .mt-choices__zone {
   font-size: 13px;
   color: var(--color-text-secondary);
+}
+
+/* ── Hora cambiada: la ceremonia de «Todo listo» (DEC-194) ───────────────── */
+
+.mt-done__emblem {
+  position: relative;
+  display: block;
+  width: 34px;
+  height: 34px;
+  margin: var(--space-3) 0 var(--space-6) 8px;
+  border: 1.5px solid var(--color-brass-line);
+  box-shadow: 0 0 0 7px color-mix(in srgb, var(--color-brass-line) 16%, transparent);
+  transform: rotate(45deg);
+}
+
+.mt-done__emblem::after {
+  position: absolute;
+  inset: 8px;
+  content: '';
+  background-color: var(--color-brass-line);
+}
+
+/* Una sola vez y en ≤ 1,5 s, como la reserva: emblema, titular y bajada, la tarjeta
+   (con su propio guion) y por último el aviso y la acción. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion='reduced']) .mt-done__emblem {
+    animation: mt-emblem 300ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+
+  :root:not([data-motion='reduced']) .mt-done .bk-kicker,
+  :root:not([data-motion='reduced']) .mt-done .mt__title {
+    animation: mt-done-rise 400ms 120ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+
+  :root:not([data-motion='reduced']) .mt-done .mt-access__lead {
+    animation: mt-done-rise 400ms 220ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+
+  :root:not([data-motion='reduced']) .mt-done__ticket {
+    --ticket-ceremony-delay: 380ms;
+  }
+
+  :root:not([data-motion='reduced']) .mt-done .mt-swap__fine,
+  :root:not([data-motion='reduced']) .mt-done .mt-swap__cta {
+    animation: mt-done-rise 300ms 1150ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+}
+
+@keyframes mt-done-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+@keyframes mt-emblem {
+  from {
+    opacity: 0;
+    transform: rotate(45deg) scale(0.4);
+  }
 }

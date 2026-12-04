@@ -7,8 +7,8 @@ describe('daySky', () => {
   it('places each colour at its real hour inside the window', () => {
     // Ventana de 6 a. m. a 6 p. m.: el amanecer (6:30) cae a 4,17 %, el ocaso (18:00) al 100 %.
     const g = skyGradient(6 * 60, 18 * 60)
-    expect(g).toContain(`${SKY_COLORS.dawn} 4.17%`)
-    expect(g).toContain(`${SKY_COLORS.dusk} 100.00%`)
+    expect(g).toContain(`var(--business-sky-dawn-day, ${SKY_COLORS.dawn}) 4.17%`)
+    expect(g).toContain(`var(--business-sky-dusk-day, ${SKY_COLORS.dusk}) 100.00%`)
     expect(g.startsWith('linear-gradient(90deg,')).toBe(true)
   })
 
@@ -18,7 +18,7 @@ describe('daySky', () => {
       'utf8',
     )
     for (const [tone, color] of Object.entries(SKY_COLORS)) {
-      expect(css.toLowerCase()).toContain(`--dl-${tone}: ${color}`)
+      expect(css.toLowerCase()).toContain(`--dl-${tone}: var(--business-sky-${tone}-day, ${color})`)
     }
   })
 })

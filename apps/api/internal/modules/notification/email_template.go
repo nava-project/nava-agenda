@@ -61,6 +61,10 @@ type emailContent struct {
 	// Brand es el nombre del negocio, cuando el correo pertenece a uno (código
 	// de mi turno, confirmación y avisos). Vacío en los correos de cuenta.
 	Brand string
+	// BrandAccent es la clave de acento que el negocio eligió (DEC-110, DEC-194): el
+	// botón, el latón, el rombo y las reglas se pintan con su color. Vacía en los
+	// correos de cuenta, que conservan el latón de la familia NAVA.
+	BrandAccent string
 	// Kicker es el motivo del correo sobre el título («Tu turno»), en latón y
 	// junto al negocio.
 	Kicker     string
@@ -130,6 +134,27 @@ const (
 	emailDangerText = "#8a2c2c"
 )
 
+// emailAccent es el color de un acento de la paleta cerrada para correos: el
+// valor Marfil (modo claro) y el Tinta (modo oscuro) de brandPalette.ts, con el
+// texto que se lee sobre cada uno como relleno de botón. La prueba
+// `TestEmailAccentsMatchPalette` los compara con el archivo del frontend y mide
+// su contraste, de modo que no pueden divergir.
+type emailAccent struct{ Day, Night string }
+
+var emailAccents = map[string]emailAccent{
+	"brass":    {Day: "#b23157", Night: "#ff8daa"},
+	"emerald":  {Day: "#1c6a4d", Night: "#4cb58a"},
+	"sapphire": {Day: "#27519a", Night: "#6da8e6"},
+	"ruby":     {Day: "#9a2b3c", Night: "#e8808c"},
+	"amethyst": {Day: "#5d3d9c", Night: "#b094ea"},
+	"copper":   {Day: "#8b4a1e", Night: "#df8a57"},
+}
+
+const (
+	emailOnAccentDay   = "#ffffff"
+	emailOnAccentNight = "#0b1022"
+)
+
 // codeCells parte el código en dígitos cuando es solo de cifras (4 a 8); con
 // cualquier otra forma devuelve nil y el código va en un solo bloque.
 var codeDigitsPattern = regexp.MustCompile(`^[0-9]{4,8}$`)
@@ -143,8 +168,11 @@ func codeCells(code string) []string {
 
 type emailView struct {
 	emailContent
-	Ink, Cream, Paper, Brass    template.CSS
-	BrassText                   template.CSS
+	Ink, Cream, Paper, Brass template.CSS
+	BrassText                template.CSS
+	// ButtonBg/ButtonFg pintan el botón; Night* son el latón y el botón del modo oscuro.
+	ButtonBg, ButtonFg          template.CSS
+	NightBrass, NightButtonFg   template.CSS
 	TextMain, TextMuted, Border template.CSS
 	HasGreeting                 bool
 	CodeCells                   []string
@@ -172,6 +200,15 @@ func (c emailContent) HTML() (string, error) {
 		Border:      emailBorder,
 		HasGreeting: c.Greeting != "",
 		CodeCells:   codeCells(c.Code),
+		ButtonBg:    emailInk, ButtonFg: emailCream,
+		NightBrass: "#c9a86f", NightButtonFg: "#0b1022",
+	}
+	// Con negocio y acento conocido, el color del negocio sustituye al latón y a
+	// la tinta del botón (DEC-194). Una clave desconocida cae en la familia NAVA.
+	if accent, ok := emailAccents[c.BrandAccent]; ok {
+		v.Brass, v.BrassText = template.CSS(accent.Day), template.CSS(accent.Day)
+		v.ButtonBg, v.ButtonFg = template.CSS(accent.Day), emailOnAccentDay
+		v.NightBrass, v.NightButtonFg = template.CSS(accent.Night), emailOnAccentNight
 	}
 	if c.Ticket != nil {
 		v.TicketRows = ticketRows(c.Ticket.Rows)
@@ -282,15 +319,15 @@ const emailHTML = `<!doctype html>
     .card { background:#151b35 !important; border-color:#2a3256 !important; }
     .ink { color:#eef1f8 !important; }
     .muted { color:#a9b1c6 !important; }
-    .brass { color:#c9a86f !important; }
-    .rule { background:#b8955a !important; }
-    .cell { background:#0b1022 !important; color:#eef1f8 !important; border-color:#c9a86f !important; }
-    .codeblock { background:#0b1022 !important; color:#eef1f8 !important; border-color:#c9a86f !important; }
-    .ticket { background:#0b1022 !important; border-color:#c9a86f !important; }
-    .perf, .leader { border-color:#c9a86f !important; }
+    .brass { color:{{.NightBrass}} !important; }
+    .rule { background:{{.NightBrass}} !important; }
+    .cell { background:#0b1022 !important; color:#eef1f8 !important; border-color:{{.NightBrass}} !important; }
+    .codeblock { background:#0b1022 !important; color:#eef1f8 !important; border-color:{{.NightBrass}} !important; }
+    .ticket { background:#0b1022 !important; border-color:{{.NightBrass}} !important; }
+    .perf, .leader { border-color:{{.NightBrass}} !important; }
     .danger { color:#ff8f87 !important; }
-    .btn { background:#c9a86f !important; }
-    .btn a { color:#0b1022 !important; }
+    .btn { background:{{.NightBrass}} !important; }
+    .btn a { color:{{.NightButtonFg}} !important; }
   }
 </style>
 </head>
@@ -369,8 +406,8 @@ const emailHTML = `<!doctype html>
       {{- end}}
       {{- if and .Button .Button.URL}}
       <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 22px 0;">
-        <tr><td class="btn" align="center" style="background:{{.Ink}};border-radius:4px;">
-          <a href="{{.Button.URL}}" style="display:inline-block;padding:14px 28px;font-size:16px;line-height:1.2;font-weight:700;color:{{.Cream}};text-decoration:none;">{{.Button.Label}}</a>
+        <tr><td class="btn" align="center" style="background:{{.ButtonBg}};border-radius:4px;">
+          <a href="{{.Button.URL}}" style="display:inline-block;padding:14px 28px;font-size:16px;line-height:1.2;font-weight:700;color:{{.ButtonFg}};text-decoration:none;">{{.Button.Label}}</a>
         </td></tr>
       </table>
       {{- end}}

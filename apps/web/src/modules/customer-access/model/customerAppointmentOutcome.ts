@@ -7,7 +7,7 @@
 // vencido o revocado llegan TODOS como `not-found` (CA-098-02), nunca
 // distinguidos.
 
-import type { Vocabulary, VocabularyTerms } from '@/shared/model'
+import type { BrandAccentKey, Vocabulary, VocabularyTerms } from '@/shared/model'
 
 /** Estado vigente del turno (nava-docs/agenda/02-requisitos/estados-citas.md). Se
  * duplica aquí en vez de importar `modules/agenda` (CA-002-06, mismo
@@ -78,6 +78,8 @@ export interface CustomerAppointment {
   businessContactPhone: string | null
   /** Palabras con las que el negocio nombra a su negocio y a su profesional (DEC-119). */
   vocabulary: VocabularyTerms
+  /** Color de acento del negocio (DEC-110, DEC-194). */
+  brandAccent: BrandAccentKey
   /** «Calificar» solo se ofrece con el turno completado y sin reseña (HU-100, CA-100-01). */
   canReview: boolean
   /** La reseña que el cliente ya dejó sobre este turno, o `null`. */

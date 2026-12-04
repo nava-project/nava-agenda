@@ -2724,6 +2724,8 @@ export interface components {
             /** @description Teléfono público opcional del negocio; mismo propósito que `businessContactEmail`. */
             businessContactPhone: string | null;
             vocabulary: components["schemas"]["PublicVocabulary"];
+            /** @description Color de acento que el negocio eligió en Configuración (`DEC-110`). «Mi turno», cancelar y cambiar la hora lo pintan igual que la reserva pública (`DEC-194`). Siempre presente; `brass` es el valor inicial. */
+            brandAccent: components["schemas"]["BrandAccent"];
             /**
              * @description `true` solo con el turno `completed` y sin reseña todavía (`HU-100`, `CA-100-01`): es la señal para ofrecer «Calificar».
              * @example true

@@ -89,6 +89,7 @@ func newCustomerAppointmentResponse(v customeraccess.AppointmentView) CustomerAp
 		CancellationDeadlineMinutes:    v.CancellationDeadlineMinutes,
 		LateCancellationClientAllowed:  v.LateCancellationClientAllowed,
 		LateCancellationReasonRequired: v.LateCancellationReasonRequired,
+		BrandAccent:                    v.BrandAccent,
 		Vocabulary: PublicVocabularyResponse{
 			BusinessTerm:           v.Vocabulary.BusinessTerm,
 			BusinessTermGender:     v.Vocabulary.BusinessTermGender,

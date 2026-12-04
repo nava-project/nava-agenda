@@ -5,6 +5,14 @@ Ver [`nava-docs/agenda/06-api/estandar-openapi.md`](https://github.com/nava-proj
 sección 18 para qué cuenta como cambio compatible o incompatible.
 
 
+## 3.2.0 · 2026-12-04
+
+### Agregado
+
+- `brandAccent` en `CustomerAppointmentResponse` (`GET /customer/appointments/{token}`), issue #876,
+  `DEC-194`: la clave de acento del negocio, para que «Mi turno», cancelar y cambiar la hora usen
+  el color del negocio. Compatible (sección 18): campo de respuesta nuevo.
+
 ## 3.1.0 · 2026-11-25
 
 ### Agregado

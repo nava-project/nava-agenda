@@ -190,6 +190,7 @@ async function backToMenu() {
 }
 
 const myTurnHref = computed(() => `/mi-turno/${encodeURIComponent(props.token)}`)
+const codeStepHref = computed(() => `/reservar/${encodeURIComponent(props.slug)}/mi-turno`)
 const bookAgainHref = computed(() => `/reservar/${encodeURIComponent(props.slug)}`)
 </script>
 
@@ -215,6 +216,18 @@ const bookAgainHref = computed(() => `/reservar/${encodeURIComponent(props.slug)
     </div>
 
     <template v-else-if="appointment && summary">
+      <!-- Volver (DEC-194): de la confirmación a las opciones; de las opciones, al código. -->
+      <button
+        v-if="mode === 'cancel' && !justCancelled && !isCancelled"
+        type="button"
+        class="mt-back"
+        @click="backToMenu"
+      >
+        <span aria-hidden="true">←</span> Volver
+      </button>
+      <a v-else-if="!justCancelled" class="mt-back" :href="codeStepHref">
+        <span aria-hidden="true">←</span> Volver
+      </a>
       <!-- El turno en una línea: lo justo para reconocerlo antes de decidir. -->
       <article
         class="actions__ticket"

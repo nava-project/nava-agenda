@@ -12,7 +12,8 @@
 // desborda. `--ui-zoom` expone el factor real para compensar `100dvh`.
 import { computed, effectScope, ref, watchEffect, type EffectScope } from 'vue'
 import { appearance, TEXT_SCALES } from './appearanceStore'
-import { accentByKey, DEFAULT_BRAND_ACCENT, paintBusinessAccent } from './brandPalette'
+import { accentByKey, DEFAULT_BRAND_ACCENT } from './brandPalette'
+import { paintBusinessAccent } from './brandDerived'
 import { effectiveAccent } from './brandStore'
 
 /** Ancho mínimo efectivo que debe conservar la interfaz al escalar. */

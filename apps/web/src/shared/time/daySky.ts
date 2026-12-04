@@ -38,7 +38,9 @@ export const SKY_COLORS: Readonly<Record<SkyTone, string>> = {
 export function skyGradient(from: number, to: number): string {
   const span = Math.max(1, to - from)
   const stops = SKY_STOPS.map(
-    ([hour, tone]) => `${SKY_COLORS[tone]} ${(((hour * 60 - from) / span) * 100).toFixed(2)}%`,
+    ([hour, tone]) =>
+      // DEC-194: con un acento del negocio el cielo sale de su tono (brandDerived.ts).
+      `var(--business-sky-${tone}-day, ${SKY_COLORS[tone]}) ${(((hour * 60 - from) / span) * 100).toFixed(2)}%`,
   )
   return `linear-gradient(90deg, ${stops.join(', ')})`
 }

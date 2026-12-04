@@ -50,6 +50,7 @@ export async function getCustomerAppointment(
           professionalTermPlural: data.vocabulary.professionalTermPlural,
           professionalTermGender: data.vocabulary.professionalTermGender,
         },
+        brandAccent: data.brandAccent,
         canReview: data.canReview,
         review: data.review
           ? {

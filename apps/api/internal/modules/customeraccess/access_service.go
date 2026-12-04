@@ -49,6 +49,8 @@ type ChallengeOutcome struct {
 	// BusinessName es el nombre del negocio, para que el correo del código diga
 	// de dónde viene (#753). Solo se usa en el mensaje; nunca en la respuesta.
 	BusinessName string
+	// BrandAccent es la clave de color del negocio para el correo (DEC-194).
+	BrandAccent string
 }
 
 // VerifyRequest es lo que el repositorio necesita para verificar un código.
@@ -94,7 +96,7 @@ type AccessRepository interface {
 // ponerlo lo ignora). El error devuelto nunca incluye el destinatario ni el
 // código (RN-DAT-02).
 type AccessCodeSender interface {
-	SendCode(ctx context.Context, channel, destination, businessName, code string) error
+	SendCode(ctx context.Context, channel, destination, businessName, brandAccent, code string) error
 }
 
 // AccessChallengeAccepted es la respuesta de pedir un código: idéntica exista o
@@ -179,7 +181,7 @@ func (s *AccessService) RequestCode(ctx context.Context, slug, rawContact, rawIP
 	}
 
 	if outcome.Matched {
-		s.dispatch(contact, outcome.BusinessName, code)
+		s.dispatch(contact, outcome.BusinessName, outcome.BrandAccent, code)
 	}
 	return AccessChallengeAccepted{
 		ExpiresInSeconds:   int(AccessCodeTTL / time.Second),
@@ -190,11 +192,11 @@ func (s *AccessService) RequestCode(ctx context.Context, slug, rawContact, rawIP
 // dispatch entrega el código en segundo plano con un contexto propio: la
 // solicitud HTTP ya respondió y su contexto se cancela. Un fallo solo se registra
 // con el canal; la persona puede pedir otro código.
-func (s *AccessService) dispatch(contact Contact, businessName, code string) {
+func (s *AccessService) dispatch(contact Contact, businessName, brandAccent, code string) {
 	s.deliver(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
-		if err := s.sender.SendCode(ctx, string(contact.Channel), contact.Value, businessName, code); err != nil && s.logger != nil {
+		if err := s.sender.SendCode(ctx, string(contact.Channel), contact.Value, businessName, brandAccent, code); err != nil && s.logger != nil {
 			s.logger.Error("customeraccess.code.delivery_failed", slog.String("channel", string(contact.Channel)))
 		}
 	})

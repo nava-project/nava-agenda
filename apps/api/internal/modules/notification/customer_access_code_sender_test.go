@@ -38,7 +38,7 @@ func TestCustomerAccessCodeSender_Email_UsesItsOwnSubjectAndCarriesTheCode(t *te
 	}))
 	defer resend.Close()
 
-	if err := newAccessSender(t, resend, nil).SendCode(context.Background(), "email", "ana@ejemplo.test", "Barbería Ejemplo", "482913"); err != nil {
+	if err := newAccessSender(t, resend, nil).SendCode(context.Background(), "email", "ana@ejemplo.test", "Barbería Ejemplo", "", "482913"); err != nil {
 		t.Fatalf("SendCode: %v", err)
 	}
 	if body["subject"] != "Tu código para cambiar tu turno" {
@@ -68,7 +68,7 @@ func TestCustomerAccessCodeSender_Email_WithoutBusinessNameStillReads(t *testing
 	}))
 	defer resend.Close()
 
-	if err := newAccessSender(t, resend, nil).SendCode(context.Background(), "email", "ana@ejemplo.test", "", "482913"); err != nil {
+	if err := newAccessSender(t, resend, nil).SendCode(context.Background(), "email", "ana@ejemplo.test", "", "", "482913"); err != nil {
 		t.Fatalf("SendCode: %v", err)
 	}
 	text, _ := body["text"].(string)
@@ -87,7 +87,7 @@ func TestCustomerAccessCodeSender_WhatsApp_SendsTheAuthenticationTemplate(t *tes
 	resend := httptest.NewServer(http.NotFoundHandler())
 	defer resend.Close()
 
-	if err := newAccessSender(t, resend, meta).SendCode(context.Background(), "whatsapp", "+573001234567", "Barbería Ejemplo", "482913"); err != nil {
+	if err := newAccessSender(t, resend, meta).SendCode(context.Background(), "whatsapp", "+573001234567", "Barbería Ejemplo", "", "482913"); err != nil {
 		t.Fatalf("SendCode: %v", err)
 	}
 	if body["to"] != "573001234567" {
@@ -109,7 +109,7 @@ func TestCustomerAccessCodeSender_WhatsApp_SendsTheAuthenticationTemplate(t *tes
 func TestCustomerAccessCodeSender_WhatsAppNotConfigured_FailsWithoutLeaking(t *testing.T) {
 	resend := httptest.NewServer(http.NotFoundHandler())
 	defer resend.Close()
-	err := newAccessSender(t, resend, nil).SendCode(context.Background(), "whatsapp", "+573001234567", "Barbería Ejemplo", "482913")
+	err := newAccessSender(t, resend, nil).SendCode(context.Background(), "whatsapp", "+573001234567", "Barbería Ejemplo", "", "482913")
 	if err == nil {
 		t.Fatal("expected an error when WhatsApp is not configured")
 	}
@@ -123,7 +123,7 @@ func TestCustomerAccessCodeSender_WhatsAppNotConfigured_FailsWithoutLeaking(t *t
 func TestCustomerAccessCodeSender_UnknownChannel(t *testing.T) {
 	resend := httptest.NewServer(http.NotFoundHandler())
 	defer resend.Close()
-	if err := newAccessSender(t, resend, nil).SendCode(context.Background(), "sms", "x", "Barbería Ejemplo", "482913"); !errors.Is(err, notification.ErrUnknownAccessChannel) {
+	if err := newAccessSender(t, resend, nil).SendCode(context.Background(), "sms", "x", "Barbería Ejemplo", "", "482913"); !errors.Is(err, notification.ErrUnknownAccessChannel) {
 		t.Fatalf("expected ErrUnknownAccessChannel, got %v", err)
 	}
 }

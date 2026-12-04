@@ -24,6 +24,8 @@ type CustomerAppointmentResponse struct {
 	LateCancellationReasonRequired bool      `json:"lateCancellationReasonRequired"`
 
 	Vocabulary PublicVocabularyResponse `json:"vocabulary"`
+	// BrandAccent: clave cerrada de BrandAccent.yaml (DEC-110, DEC-194).
+	BrandAccent string `json:"brandAccent"`
 
 	// VersionToken es el If-Match de la cancelación (HU-099); BusinessContact*
 	// es el contacto público opcional al que acudir si la política la rechaza.
