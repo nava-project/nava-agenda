@@ -112,6 +112,12 @@ properties:
     description: Teléfono público opcional del negocio; mismo propósito que `businessContactEmail`.
   vocabulary:
     $ref: './PublicVocabulary.yaml'
+  brandAccent:
+    $ref: './BrandAccent.yaml'
+    description: >
+      Color de acento que el negocio eligió en Configuración (`DEC-110`).
+      «Mi turno», cancelar y cambiar la hora lo pintan igual que la reserva
+      pública (`DEC-194`). Siempre presente; `brass` es el valor inicial.
   canReview:
     type: boolean
     description: >
@@ -154,6 +160,7 @@ required:
   - businessContactEmail
   - businessContactPhone
   - vocabulary
+  - brandAccent
   - canReview
   - review
   - rescheduleRemaining

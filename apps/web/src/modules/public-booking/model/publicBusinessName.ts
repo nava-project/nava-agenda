@@ -4,7 +4,8 @@
 // aún no está, lo pide una vez (lectura pública existente, sin contrato nuevo).
 // Si falla, la cabecera queda sin nombre: la pantalla funciona igual.
 import { computed, watch, type ComputedRef } from 'vue'
-import { loadPublicProfile, publicProfileFor } from './publicProfile'
+import type { BrandAccentKey } from '@/shared/model'
+import { loadPublicProfile, publicAccentFor, publicProfileFor } from './publicProfile'
 
 export function usePublicBusinessName(slug: () => string): ComputedRef<string> {
   watch(
@@ -15,4 +16,9 @@ export function usePublicBusinessName(slug: () => string): ComputedRef<string> {
     { immediate: true },
   )
   return computed(() => publicProfileFor(slug())?.name ?? '')
+}
+
+/** El color del negocio de un enlace público (DEC-194), del mismo perfil que el nombre. */
+export function usePublicBusinessAccent(slug: () => string): ComputedRef<BrandAccentKey | null> {
+  return computed(() => publicAccentFor(slug()))
 }

@@ -27,7 +27,7 @@ func NewLoggingConfirmationEmailSender(logger *slog.Logger) LoggingConfirmationE
 // registra email, nombres, dirección ni accessLink.
 func (s LoggingConfirmationEmailSender) SendConfirmation(
 	ctx context.Context,
-	_, _, _, _, _ string,
+	_, _, _, _, _, _ string,
 	_ time.Time, _ int,
 	_ string, _ bool,
 	_ string,

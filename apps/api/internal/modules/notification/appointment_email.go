@@ -76,7 +76,7 @@ func appointmentTicket(seal string, startsAt time.Time, rows ...emailDetail) *em
 // llega en la zona del negocio. Una fila sin valor (sin profesional, duración o
 // lugar conocidos) no se pinta.
 func confirmationEmail(
-	businessName, serviceName, professionalName, attendeeName string,
+	businessName, brandAccent, serviceName, professionalName, attendeeName string,
 	startsAt time.Time, durationMinutes int,
 	address string, atHome bool,
 	accessLink string,
@@ -86,11 +86,12 @@ func confirmationEmail(
 		placeLabel = "A domicilio"
 	}
 	c := emailContent{
-		Preheader: fmt.Sprintf("Tu turno en %s: %s, %s.", businessName, appointmentDay(startsAt), appointmentClock(startsAt)),
-		Brand:     businessName,
-		Kicker:    "Tu turno",
-		Title:     "Tu turno está listo",
-		Greeting:  fmt.Sprintf("Hola %s,", attendeeName),
+		Preheader:   fmt.Sprintf("Tu turno en %s: %s, %s.", businessName, appointmentDay(startsAt), appointmentClock(startsAt)),
+		Brand:       businessName,
+		BrandAccent: brandAccent,
+		Kicker:      "Tu turno",
+		Title:       "Tu turno está listo",
+		Greeting:    fmt.Sprintf("Hola %s,", attendeeName),
 		Paragraphs: []string{
 			fmt.Sprintf("Tu turno en %s quedó confirmado. Te esperamos.", businessName),
 		},
@@ -122,7 +123,7 @@ var errUnknownChangeNotice = errors.New("notification: tipo de aviso desconocido
 // recordatorio con el estado vigente del turno (RN-REC-03). relativeWhen es el
 // «cuándo» del recordatorio («hoy a las 4:30 p. m.»); vacío en los demás.
 func changeNoticeEmail(
-	kind, businessName, serviceName, professionalName, attendeeName string,
+	kind, businessName, brandAccent, serviceName, professionalName, attendeeName string,
 	startsAt time.Time, relativeWhen string,
 ) (subject string, c emailContent, err error) {
 	rows := []emailDetail{
@@ -130,10 +131,11 @@ func changeNoticeEmail(
 		{Label: "Con", Value: professionalName},
 	}
 	c = emailContent{
-		Brand:     businessName,
-		Kicker:    "Tu turno",
-		Greeting:  fmt.Sprintf("Hola %s,", attendeeName),
-		Footnotes: []string{"Si no esperabas este mensaje, ignóralo."},
+		Brand:       businessName,
+		BrandAccent: brandAccent,
+		Kicker:      "Tu turno",
+		Greeting:    fmt.Sprintf("Hola %s,", attendeeName),
+		Footnotes:   []string{"Si no esperabas este mensaje, ignóralo."},
 	}
 	switch kind {
 	case changeNoticeCancelled:

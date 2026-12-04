@@ -43,7 +43,7 @@ type capturingSender struct {
 	sent []capturedCode
 }
 
-func (c *capturingSender) SendCode(_ context.Context, channel, destination, businessName, code string) error {
+func (c *capturingSender) SendCode(_ context.Context, channel, destination, businessName, _, code string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.sent = append(c.sent, capturedCode{channel, destination, businessName, code})

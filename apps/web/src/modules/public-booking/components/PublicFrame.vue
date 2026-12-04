@@ -8,6 +8,9 @@
 // Es solo marco: no lee rutas ni perfiles, y cada pantalla conserva su `<main>`,
 // su estado y su `<h1>`. Sin RouterLink, para que las páginas se prueben sin
 // router.
+import { onBeforeUnmount, watch } from 'vue'
+import type { BrandAccentKey } from '@/shared/model'
+import { paintPublicAccent } from '../model/publicAccent'
 import { NAVA_PRIVACY_URL, NAVA_TERMS_URL } from '@/shared/model/navaSite'
 import { NavaWordmark } from '@/shared/ui'
 import '../styles/publicBooking.css'
@@ -18,8 +21,29 @@ interface Props {
   businessName?: string
   /** Etiqueta discreta a la derecha de la cabecera («Tu turno»). */
   caption?: string
+  /** Color del negocio (DEC-194): se pinta en <html> mientras el marco está montado,
+   * para que también lo lleven los diálogos del <body>. `null` deja el Alba. */
+  brandAccent?: BrandAccentKey | null
 }
-withDefaults(defineProps<Props>(), { businessName: '', caption: '' })
+const props = withDefaults(defineProps<Props>(), {
+  businessName: '',
+  caption: '',
+  brandAccent: null,
+})
+
+let clearAccent: (() => void) | null = null
+watch(
+  () => props.brandAccent,
+  (key) => {
+    clearAccent?.()
+    clearAccent = paintPublicAccent(document.documentElement, key)
+  },
+  { immediate: true },
+)
+onBeforeUnmount(() => {
+  clearAccent?.()
+  clearAccent = null
+})
 </script>
 
 <template>

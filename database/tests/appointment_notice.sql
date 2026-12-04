@@ -213,6 +213,10 @@ BEGIN
      OR v_ctx.already_covered THEN
     RAISE EXCEPTION 'el contexto debe describir el turno vigente de A y no estar cubierto.';
   END IF;
+  -- DEC-194: el correo se pinta con el color del negocio del aviso (clave cerrada).
+  IF v_ctx.brand_accent IS NULL OR v_ctx.brand_accent NOT IN ('brass', 'emerald', 'sapphire', 'ruby', 'amethyst', 'copper') THEN
+    RAISE EXCEPTION 'el contexto debe traer la clave de color del negocio (%).', v_ctx.brand_accent;
+  END IF;
   IF EXISTS (SELECT 1 FROM notice_context(v_first.notice_id, gen_random_uuid())) THEN
     RAISE EXCEPTION 'un token ajeno no debe leer el contexto.';
   END IF;

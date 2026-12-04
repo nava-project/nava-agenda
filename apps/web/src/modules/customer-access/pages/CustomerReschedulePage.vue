@@ -443,7 +443,11 @@ const requestId = computed(() =>
 </script>
 
 <template>
-  <PublicFrame :business-name="appointment?.businessName ?? ''" caption="Cambiar la hora">
+  <PublicFrame
+    :business-name="appointment?.businessName ?? ''"
+    :brand-accent="appointment?.brandAccent ?? null"
+    caption="Cambiar la hora"
+  >
     <BookingStateScreen
       v-if="pageState"
       :status="pageState"
@@ -455,7 +459,10 @@ const requestId = computed(() =>
     />
 
     <!-- Listo: la tarjeta vuelve con la hora nueva y la de antes, tachada. -->
-    <main v-else-if="screenState.status === 'done' && doneSummary" class="bk-page mt">
+    <main v-else-if="screenState.status === 'done' && doneSummary" class="bk-page mt mt-done">
+      <!-- La misma ceremonia que «Todo listo» de la reserva (DEC-194): rombo emblema,
+           titular que sube y tarjeta que se escribe una sola vez. -->
+      <span class="mt-done__emblem" aria-hidden="true"></span>
       <p class="bk-kicker">Hora cambiada</p>
       <h1 ref="doneHeading" class="bk-title mt__title" tabindex="-1">Tu turno cambió de hora</h1>
 
@@ -466,8 +473,9 @@ const requestId = computed(() =>
       </p>
 
       <AppointmentTicket
-        class="mt__ticket"
+        class="mt__ticket mt-done__ticket"
         state="confirmed"
+        ceremony
         v-bind="doneSummary.ticket"
         :professional-label="v.Professional"
         label="Turno con la hora nueva"
@@ -499,6 +507,7 @@ const requestId = computed(() =>
       class="bk-page mt-swap"
       :class="{ 'mt-swap--bar': availability?.mode === 'available' && days.length > 0 }"
     >
+      <a class="mt-back" :href="myTurnHref"><span aria-hidden="true">←</span> Volver</a>
       <p class="bk-kicker">Tu turno</p>
       <h1 class="bk-title mt__title">Cambiar la hora</h1>
       <p class="mt-swap__lede">

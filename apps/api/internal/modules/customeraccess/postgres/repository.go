@@ -69,6 +69,7 @@ func (r *Repository) ResolveAppointmentByTokenHash(ctx context.Context, tokenHas
 			        bs.late_cancellation_reason_required,
 			        bs.business_term, bs.business_term_gender,
 			        bs.professional_term, bs.professional_term_plural, bs.professional_term_gender,
+			        bs.brand_accent,
 			        rv.rating, rv.comment, rv.created_at,
 			        bs.contact_email, bs.contact_phone, ap.id, ap.updated_at,
 			        (SELECT count(*)
@@ -95,6 +96,7 @@ func (r *Repository) ResolveAppointmentByTokenHash(ctx context.Context, tokenHas
 			&view.Vocabulary.BusinessTerm, &view.Vocabulary.BusinessTermGender,
 			&view.Vocabulary.ProfessionalTerm, &view.Vocabulary.ProfessionalTermPlural,
 			&view.Vocabulary.ProfessionalTermGender,
+			&view.BrandAccent,
 			&reviewRating, &reviewComment, &reviewCreatedAt,
 			&view.BusinessContactEmail, &view.BusinessContactPhone, &view.AppointmentID, &view.UpdatedAt,
 			&view.CustomerReschedules,

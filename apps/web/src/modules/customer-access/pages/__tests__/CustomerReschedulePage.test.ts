@@ -146,6 +146,15 @@ describe('CustomerReschedulePage', () => {
     expect(confirmButton(w).attributes('disabled')).toBeDefined()
   })
 
+  it('ofrece «Volver» a «Mi turno» (DEC-194)', async () => {
+    mockLoad()
+    const w = await mountPage()
+    const back = w.find('a.mt-back')
+    expect(back.exists()).toBe(true)
+    expect(back.attributes('href')).toBe('/mi-turno/tok-1')
+    expect(back.text()).toContain('Volver')
+  })
+
   it('la hora actual se ve marcada pero no se puede elegir', async () => {
     mockLoad()
     const w = await mountPage()
@@ -228,6 +237,9 @@ describe('CustomerReschedulePage', () => {
     expect(w.text()).toContain('puedes cambiarla una vez más')
     expect(document.activeElement).toBe(w.find('h1').element)
     expect(w.find('a.reschedule__cta').attributes('href')).toBe('/mi-turno/tok-1')
+    // La misma ceremonia que «Todo listo» de la reserva (DEC-194).
+    expect(w.find('.mt-done__emblem').exists()).toBe(true)
+    expect(w.find('.appointment-ticket--ceremony').exists()).toBe(true)
   })
 
   it('si la hora se ocupó, vuelve a pedir las franjas, conserva el día y avisa', async () => {

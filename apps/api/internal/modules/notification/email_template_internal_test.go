@@ -237,7 +237,7 @@ func previewStart(t *testing.T, day, hour, minute int) time.Time {
 
 func mustNotice(t *testing.T, kind string, startsAt time.Time, relativeWhen string) emailContent {
 	t.Helper()
-	_, c, err := changeNoticeEmail(kind, "Barbería Centro", "Corte clásico", "Laura Gómez", "Ana", startsAt, relativeWhen)
+	_, c, err := changeNoticeEmail(kind, "Barbería Centro", "", "Corte clásico", "Laura Gómez", "Ana", startsAt, relativeWhen)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -250,7 +250,7 @@ func TestEmailTemplate_WritePreviews(t *testing.T) {
 		t.Skip("EMAIL_PREVIEW_DIR no definido")
 	}
 	samples := map[string]emailContent{
-		"codigo-mi-turno": customerAccessEmail("Barbería Centro", "482913"),
+		"codigo-mi-turno": customerAccessEmail("Barbería Centro", "", "482913"),
 		"codigo-acceso": {
 			Preheader: "Tu código de verificación para entrar a Nava Agenda.", Kicker: "Entrar a tu agenda", Title: "Confirma que eres tú",
 			Paragraphs: []string{"Escribe este código en la pantalla para entrar. Vence en pocos minutos."},
@@ -261,12 +261,12 @@ func TestEmailTemplate_WritePreviews(t *testing.T) {
 			Paragraphs: []string{"Escríbelo en la pantalla para recuperar el acceso a tu cuenta. Vence en pocos minutos."},
 			Code:       "482913", Footnotes: []string{"Si no lo solicitaste, ignora este mensaje: tu cuenta sigue segura."},
 		},
-		"confirmado": confirmationEmail("Barbería Centro", "Corte clásico", "Laura Gómez", "Ana",
+		"confirmado": confirmationEmail("Barbería Centro", "", "Corte clásico", "Laura Gómez", "Ana",
 			previewStart(t, 7, 16, 30), 45, "Calle 10 # 4-21, Centro", false, "https://agenda.nava.test/mi-turno/ejemplo"),
 		"cancelado":    mustNotice(t, changeNoticeCancelled, previewStart(t, 7, 16, 30), ""),
 		"recordatorio": mustNotice(t, changeNoticeReminder, previewStart(t, 7, 16, 30), "hoy a las 4:30 p. m."),
 		"reprogramado": mustNotice(t, changeNoticeRescheduled, previewStart(t, 8, 10, 0), ""),
-		"confirmado-largo": confirmationEmail("Barbería Centro", "Corte clásico con barba y cejas", "María Fernanda Restrepo", "Ana",
+		"confirmado-largo": confirmationEmail("Barbería Centro", "", "Corte clásico con barba y cejas", "María Fernanda Restrepo", "Ana",
 			previewStart(t, 7, 16, 30), 90, "Carrera 45 # 26-85, apartamento 1203, torre 2", true, "https://agenda.nava.test/mi-turno/ejemplo"),
 	}
 	for name, c := range samples {

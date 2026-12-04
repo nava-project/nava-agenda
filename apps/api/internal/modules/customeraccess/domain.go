@@ -29,6 +29,8 @@ type AppointmentView struct {
 	LateCancellationClientAllowed  bool
 	LateCancellationReasonRequired bool
 	Vocabulary                     Vocabulary
+	// BrandAccent es la clave de acento del negocio (DEC-110, DEC-194).
+	BrandAccent string
 
 	// BusinessContactEmail/Phone son el contacto público opcional del
 	// negocio (HU-020, el mismo que ya muestra la reserva pública): es el

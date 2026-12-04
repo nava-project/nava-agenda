@@ -54,13 +54,13 @@ func (r *WorkerRepository) NoticeContext(ctx context.Context, noticeID, claimTok
 	err := r.db.CallSecurityDefinerRow(ctx,
 		`SELECT kind, appointment_status, starts_at, appointment_state_at, coalesce(customer_email, ''),
 		        attendee_name, service_name, business_name, business_timezone, already_covered, notice_state_at,
-		        coalesce(customer_phone, ''), professional_name
+		        coalesce(customer_phone, ''), professional_name, brand_accent
 		   FROM notice_context($1::uuid, $2::uuid)`,
 		[]any{noticeID, claimToken},
 		func(row pgx.Row) error {
 			err := row.Scan(&c.Kind, &c.AppointmentStatus, &c.StartsAt, &c.StateAt, &c.CustomerEmail,
 				&c.AttendeeName, &c.ServiceName, &c.BusinessName, &c.Timezone, &c.AlreadyCovered, &c.NoticeStateAt,
-				&c.CustomerPhone, &c.ProfessionalName)
+				&c.CustomerPhone, &c.ProfessionalName, &c.BrandAccent)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return nil // la reclamación ya no es vigente
 			}

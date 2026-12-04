@@ -20,7 +20,12 @@
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { BaseAlert, OtpInput, SunDiamond } from '@/shared/ui'
-import { BookingStateScreen, PublicFrame, usePublicBusinessName } from '@/modules/public-booking'
+import {
+  BookingStateScreen,
+  PublicFrame,
+  usePublicBusinessAccent,
+  usePublicBusinessName,
+} from '@/modules/public-booking'
 import AppointmentActions from '../components/AppointmentActions.vue'
 import { verifyAccessRef } from '../api/verifyAccessRefApi'
 import type { AccessPurpose } from '../model/customerAccessOutcome'
@@ -35,6 +40,7 @@ interface Props {
 const props = defineProps<Props>()
 // El negocio en la cabecera, como en la reserva y en las páginas del turno (DEC-188).
 const businessName = usePublicBusinessName(() => props.slug)
+const brandAccent = usePublicBusinessAccent(() => props.slug)
 const router = useRouter()
 
 type Step = 'code' | 'manage' | 'opening' | 'business-not-found'
@@ -142,7 +148,7 @@ async function submitCode() {
 </script>
 
 <template>
-  <PublicFrame caption="Mi turno" :business-name="businessName">
+  <PublicFrame caption="Mi turno" :business-name="businessName" :brand-accent="brandAccent">
     <template v-if="step !== 'business-not-found' && step !== 'opening'" #aside>
       <ol class="bk-steps" aria-label="Pasos para entrar a tu turno">
         <li

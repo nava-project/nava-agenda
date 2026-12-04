@@ -16,7 +16,12 @@
 // pantalla completa de «Mi turno» queda como enlace secundario.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { BaseAlert, BaseInput, OtpInput, ResendDusk, SunDiamond } from '@/shared/ui'
-import { BookingStateScreen, PublicFrame, usePublicBusinessName } from '@/modules/public-booking'
+import {
+  BookingStateScreen,
+  PublicFrame,
+  usePublicBusinessAccent,
+  usePublicBusinessName,
+} from '@/modules/public-booking'
 import AppointmentActions from '../components/AppointmentActions.vue'
 import { requestAccessCode } from '../api/requestAccessCodeApi'
 import { verifyAccessCode } from '../api/verifyAccessCodeApi'
@@ -34,6 +39,7 @@ interface Props {
 const props = defineProps<Props>()
 // El negocio en la cabecera, como en la reserva y en las páginas del turno (DEC-188).
 const businessName = usePublicBusinessName(() => props.slug)
+const brandAccent = usePublicBusinessAccent(() => props.slug)
 
 type Step = 'contact' | 'code' | 'choose' | 'manage' | 'business-not-found'
 
@@ -314,7 +320,7 @@ const zoneName = computed(() => (grant.value ? timezoneName(grant.value.timezone
 </script>
 
 <template>
-  <PublicFrame caption="Mi turno" :business-name="businessName">
+  <PublicFrame caption="Mi turno" :business-name="businessName" :brand-accent="brandAccent">
     <template v-if="step !== 'business-not-found'" #aside>
       <ol class="bk-steps" aria-label="Pasos para entrar a tu turno">
         <li
