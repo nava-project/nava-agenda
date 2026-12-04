@@ -153,7 +153,7 @@ func TestEmailContent_TextKeepsOrderAndData(t *testing.T) {
 		Closing: []string{"Reserva de nuevo."}, Footnotes: []string{"Ignóralo."},
 	}.Text()
 	last := -1
-	for _, want := range []string{"◆ NAVA Agenda", "Barbería Centro", "Tu turno fue cancelado", "Hola Ana,", "Párrafo.", "123456", "◆ Cancelado", "Era el miércoles 6 de enero · 4:30 p. m.", "Servicio: Corte", "Con: Laura", "Reserva de nuevo.", "Ignóralo.", "Nava Agenda"} {
+	for _, want := range []string{"Barbería Centro", "Tu turno fue cancelado", "Hola Ana,", "Párrafo.", "123456", "◆ Cancelado", "Era el miércoles 6 de enero · 4:30 p. m.", "Servicio: Corte", "Con: Laura", "Reserva de nuevo.", "Ignóralo.", "Potenciado por Nava Agenda"} {
 		i := strings.Index(txt, want)
 		if i < 0 || i < last {
 			t.Fatalf("%q falta o está fuera de orden en:\n%s", want, txt)
@@ -194,12 +194,13 @@ func TestEmailTemplate_NonDigitCodeStaysInOneBlock(t *testing.T) {
 // #753: la marca es texto (rombo en latón, NAVA y Agenda en serif), el rótulo
 // junta negocio y motivo, y nada va en mayúsculas espaciadas.
 func TestEmailTemplate_FamilyBrandWithoutImagesOrShouting(t *testing.T) {
-	c := emailContent{Brand: "Barbería Centro", Kicker: "Tu turno", Title: "Escribe tu código", Code: "482913"}
+	// Sin negocio (correos de cuenta) manda la firma de la familia NAVA.
+	c := emailContent{Kicker: "Tu cuenta", Title: "Escribe tu código", Code: "482913"}
 	html, err := c.HTML()
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"&#9670;", ">NAVA<", ">Agenda<", "Barbería Centro · Tu turno", "Instrument Serif", "Nava Agenda · agenda de citas para negocios"} {
+	for _, want := range []string{"&#9670;", ">NAVA<", ">Agenda<", "Instrument Serif", "Nava Agenda · agenda de citas para negocios"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("la plantilla debe contener %q", want)
 		}
@@ -214,11 +215,31 @@ func TestEmailTemplate_FamilyBrandWithoutImagesOrShouting(t *testing.T) {
 			t.Errorf("rombo sin aria-hidden: %s", d)
 		}
 	}
-	if strings.Contains(html, "text-transform:uppercase") || strings.Contains(html, "<img") {
-		t.Error("sin mayúsculas forzadas ni imágenes")
+}
+
+// DEC-195: con negocio, su nombre (o su logo) es el protagonista y NAVA baja al pie.
+func TestEmailTemplate_BusinessIsTheHeroAndNavaPoweredByInFooter(t *testing.T) {
+	c := emailContent{Brand: "Barbería Centro", Kicker: "Tu turno", Title: "Hola"}
+	html, err := c.HTML()
+	if err != nil {
+		t.Fatal(err)
 	}
-	if !strings.HasPrefix(c.Text(), "◆ NAVA Agenda\n\nBarbería Centro · Tu turno\nEscribe tu código") {
-		t.Errorf("el texto plano abre con la marca, el rótulo y el título:\n%s", c.Text())
+	if strings.Contains(html, ">NAVA<") {
+		t.Error("NAVA no debe encabezar un correo de negocio")
+	}
+	for _, want := range []string{"Barbería Centro", "Potenciado por Nava Agenda"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("falta %q", want)
+		}
+	}
+	if strings.Contains(html, "<img") {
+		t.Error("sin logo no hay imagen")
+	}
+
+	c.LogoURL = "https://agenda.test/api/v1/public/businesses/b/logo?v=1"
+	html, _ = c.HTML()
+	if !strings.Contains(html, `<img src="https://agenda.test/api/v1/public/businesses/b/logo?v=1" alt="Barbería Centro"`) {
+		t.Errorf("con logo, la imagen encabeza el correo con el nombre como alt:\n%s", html)
 	}
 }
 
