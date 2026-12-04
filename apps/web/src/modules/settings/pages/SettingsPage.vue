@@ -99,7 +99,6 @@ import BusinessLogoField from '../components/BusinessLogoField.vue'
 import OptionGroup from '../components/OptionGroup.vue'
 import LoginOtpPanel from '../components/LoginOtpPanel.vue'
 import ReminderPanel from '../components/ReminderPanel.vue'
-import OpeningHoursPanel from '../components/OpeningHoursPanel.vue'
 import PublicLinkPanel from '../components/PublicLinkPanel.vue'
 import SaveBar from '../components/SaveBar.vue'
 import SettingsIndex from '../components/SettingsIndex.vue'
@@ -1199,13 +1198,22 @@ const previewClass = computed(() => ({ 'settings-page__preview--changed': brandD
             </div>
           </SettingsPanel>
 
-          <!-- Horario de atención (DEC-182): se guarda con su propio botón, no es parte del borrador -->
+          <!-- Horario de atención (DEC-196): ya no se captura aquí, se deriva de Horarios -->
           <SettingsPanel
             id="configuracion-horario"
             title="Horario de atención"
-            description="Los días y horas en que abre el local. Lo ven tus clientes al reservar."
+            description="Lo que ven tus clientes sale de los horarios de tu equipo, no se escribe aparte."
           >
-            <OpeningHoursPanel />
+            <RouterLink :to="{ name: 'schedules-horarios' }" class="settings-link">
+              <span class="settings-link__copy">
+                <span class="settings-link__title">Se define en Horarios</span>
+                <span class="settings-link__detail"
+                  >Los días y horas de cada profesional, sus excepciones y los festivos.</span
+                >
+              </span>
+              <span class="settings-link__leader" aria-hidden="true" />
+              <span class="settings-link__arrow" aria-hidden="true">→</span>
+            </RouterLink>
           </SettingsPanel>
 
           <!-- Enlace público de reservas (DEC-117): solo lectura, no es parte del borrador -->

@@ -63,7 +63,7 @@ func (s *Service) ResolveBusiness(ctx context.Context, rawSlug string) (Business
 	// La zona viene de business.timezone, validada al guardarla; si aun así no
 	// carga, el perfil sale sin «hoy» en vez de fallar entero.
 	if loc, err := time.LoadLocation(profile.Timezone); err == nil {
-		profile.Today = TodayOpening(profile.OpeningHours, profile.ClosedOnHolidays, s.now(), loc, s.holiday)
+		profile.Today = TodayOpening(profile.Professionals, profile.OpeningHours, s.now(), loc, s.holiday)
 	}
 	return profile, nil
 }

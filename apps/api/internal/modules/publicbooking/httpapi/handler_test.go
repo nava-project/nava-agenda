@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"nava-agenda/internal/platform/businesshours"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -745,6 +746,15 @@ func TestResolveBusinessHandler_OpeningHours_EmptyListAndNullTodayOrTheWeek(t *t
 			{Weekday: 2, Opens: 9*60 + 30, Closes: 19 * 60},
 			{Weekday: 5, Opens: 20 * 60, Closes: 24 * 60},
 		},
+		// DEC-196: «hoy» sale de las jornadas; aquí una persona con esos mismos tramos. La forma
+		// de la respuesta debe seguir siendo la de siempre (prueba de contrato del #880).
+		Professionals: []businesshours.Professional{{
+			Week: businesshours.Expand([]businesshours.Shift{
+				{Weekday: 2, StartMinute: 9*60 + 30, DurationMinutes: 9*60 + 30},
+				{Weekday: 5, StartMinute: 20 * 60, DurationMinutes: 4 * 60},
+			}),
+			ClosesOnHolidays: true,
+		}},
 	}}
 	tuesday := func() time.Time { return time.Date(2026, 11, 17, 15, 0, 0, 0, time.UTC) }
 	rec = httptest.NewRecorder()

@@ -823,30 +823,6 @@ export interface paths {
         patch: operations["updateReminderSettings"];
         trace?: never;
     };
-    "/private/settings/opening-hours": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Consultar el horario de atención del local
-         * @description Lectura autenticada (HU-107, DEC-182) del horario semanal del local y de si cierra los festivos colombianos. `businessId` nunca es un parámetro: el tenant se deriva exclusivamente de `SessionCookie`. Una cuenta de empleado recibe `403` (`DEC-173`). La respuesta no se almacena en caché.
-         */
-        get: operations["getOpeningHours"];
-        /**
-         * Guardar el horario de atención del local
-         * @description Reemplaza la semana completa en una sola transacción (HU-107, DEC-182): o queda el horario nuevo entero o el anterior. El horario del local es informativo y no cambia la disponibilidad de los profesionales. Sin precondición de versión: la última escritura gana. Una cuenta de empleado recibe `403` (`DEC-173`).
-         */
-        put: operations["replaceOpeningHours"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/private/integrations/google-calendar": {
         parameters: {
             query?: never;
@@ -2409,9 +2385,9 @@ export interface components {
              * @description Versión del logo del negocio (`DEC-195`); `null` si no tiene. Con ella el cliente pide `GET /public/businesses/{slug}/logo?v=…`.
              */
             logoUpdatedAt: string | null;
-            /** @description Horario semanal del local (`DEC-182`), ordenado por día (lunes primero) y apertura, en la hora civil de `timezone`. Un día sin tramos está cerrado. Vacío significa que el negocio no lo ha configurado: no se sabe, no que cierre toda la semana. Es informativo; la disponibilidad real sale de los horarios de los profesionales. */
+            /** @description Horario semanal del local (`DEC-182`), derivado desde `DEC-196` de las jornadas de los profesionales que se ofrecen en la reserva (unión de sus tramos), ordenado por día (lunes primero) y apertura, en la hora civil de `timezone`. Un día sin tramos está cerrado. Vacío significa que el negocio no lo ha configurado: no se sabe, no que cierre toda la semana. Es informativo; la disponibilidad real sale de los horarios de los profesionales. */
             openingHours: components["schemas"]["OpeningHoursSegment"][];
-            /** @description El local cierra los festivos colombianos (`DEC-182`). */
+            /** @description El local cierra los festivos colombianos (`DEC-182`): verdadero solo si todos los profesionales ofrecidos tienen activo su calendario de festivos (`DEC-196`). */
             closedOnHolidays: boolean;
             /** @description Lo que rige hoy con el festivo aplicado (`DEC-182`); `null` cuando `openingHours` está vacío. */
             today: components["schemas"]["PublicOpeningToday"] | null;
@@ -3375,25 +3351,6 @@ export interface components {
              * @example 20
              */
             leadMinutes: number;
-        };
-        /** @description El horario semanal del local y si cierra los festivos colombianos. Es informativo: no limita la disponibilidad, que sale del horario de cada profesional. */
-        OpeningHoursSettings: {
-            /** @description Tramos ordenados por día (lunes primero) y apertura. Vacío significa que el dueño todavía no configuró el horario. */
-            openingHours: components["schemas"]["OpeningHoursSegment"][];
-            /** @description El local cierra los festivos colombianos. */
-            closedOnHolidays: boolean;
-            /**
-             * @description Cuántos tramos admite un día.
-             * @enum {integer}
-             */
-            maxSegmentsPerDay: 4;
-        };
-        /** @description La semana completa: reemplaza todos los tramos y el ajuste de festivos. Una lista vacía deja el horario sin configurar. */
-        ReplaceOpeningHoursRequest: {
-            /** @description Tramos en cualquier orden. Cada uno cierra después de abrir, no se solapa con otro del mismo día (dos contiguos, `12:00` y `12:00`, no se solapan) y un día admite como máximo 4. Si uno falla, responde `422` y no se guarda nada. */
-            openingHours: components["schemas"]["OpeningHoursSegment"][];
-            /** @description El local cierra los festivos colombianos. */
-            closedOnHolidays: boolean;
         };
         /** @description Estado de la integración del usuario autenticado. `enabled` es falso cuando el servidor no tiene credenciales de Google configuradas (la integración queda desactivada y el resto del producto funciona). `professionalLinked` es falso mientras el usuario no haya declarado cuál profesional es (`DEC-100`): sin profesional no se puede conectar. */
         GoogleCalendarConnectionResponse: {
@@ -5354,28 +5311,6 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description Horario de atención vigente del negocio activo. */
-        OpeningHoursSettingsSuccess: {
-            headers: {
-                "X-Request-Id": components["headers"]["XRequestId"];
-                /** @description Siempre `no-store`. */
-                "Cache-Control"?: "no-store";
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["OpeningHoursSettings"];
-            };
-        };
-        /** @description El cuerpo es JSON válido, pero falta un campo, un día u hora está mal escrito, un tramo cierra antes de abrir, dos tramos del mismo día se solapan o un día pasa de 4 tramos. Ninguna escritura ocurre cuando esto sucede. */
-        OpeningHoursValidationProblem: {
-            headers: {
-                "X-Request-Id": components["headers"]["XRequestId"];
-                [name: string]: unknown;
-            };
-            content: {
-                "application/problem+json": components["schemas"]["Problem"];
-            };
-        };
         /** @description Estado de la integración del profesional con Google Calendar. */
         GoogleCalendarConnectionSuccess: {
             headers: {
@@ -7092,44 +7027,6 @@ export interface operations {
             403: components["responses"]["ForbiddenProblem"];
             404: components["responses"]["NotFoundProblem"];
             422: components["responses"]["ReminderSettingsValidationProblem"];
-            500: components["responses"]["InternalErrorProblem"];
-        };
-    };
-    getOpeningHours: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["OpeningHoursSettingsSuccess"];
-            401: components["responses"]["UnauthorizedProblem"];
-            403: components["responses"]["ForbiddenProblem"];
-            404: components["responses"]["NotFoundProblem"];
-            500: components["responses"]["InternalErrorProblem"];
-        };
-    };
-    replaceOpeningHours: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ReplaceOpeningHoursRequest"];
-            };
-        };
-        responses: {
-            200: components["responses"]["OpeningHoursSettingsSuccess"];
-            400: components["responses"]["InvalidRequestProblem"];
-            401: components["responses"]["UnauthorizedProblem"];
-            403: components["responses"]["ForbiddenProblem"];
-            404: components["responses"]["NotFoundProblem"];
-            422: components["responses"]["OpeningHoursValidationProblem"];
             500: components["responses"]["InternalErrorProblem"];
         };
     };

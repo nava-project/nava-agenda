@@ -5,6 +5,23 @@ Ver [`nava-docs/agenda/06-api/estandar-openapi.md`](https://github.com/nava-proj
 sección 18 para qué cuenta como cambio compatible o incompatible.
 
 
+## 4.0.0 · 2026-12-04
+
+### Eliminado (incompatible)
+
+- `GET` y `PUT /private/settings/opening-hours` y sus esquemas y respuestas (`OpeningHoursSettings`,
+  `ReplaceOpeningHoursRequest`, `OpeningHoursSettingsSuccess`, `OpeningHoursValidationProblem`),
+  issue #880, `DEC-196`: el horario de atención ya no se captura, se deriva de las jornadas de
+  los profesionales. Incompatible (sección 18): se retiran operaciones. Su único consumidor es
+  la interfaz de Configuración, que se actualiza en el mismo cambio.
+
+### Cambiado
+
+- `openingHours`, `closedOnHolidays` y `today` de `PublicBusinessProfile` conservan su forma, pero
+  ahora se derivan de las jornadas, las excepciones y el calendario de festivos de los
+  profesionales ofrecidos en la reserva. `closedOnHolidays` es verdadero solo si todos cierran los
+  festivos. Compatible: la forma no cambia.
+
 ## 3.3.0 · 2026-12-04
 
 ### Agregado

@@ -69,9 +69,10 @@ properties:
   openingHours:
     type: array
     description: >
-      Horario semanal del local (`DEC-182`), ordenado por día (lunes primero) y
+      Horario semanal del local (`DEC-182`), derivado desde `DEC-196` de las jornadas de los
+      profesionales que se ofrecen en la reserva (unión de sus tramos), ordenado por día (lunes primero) y
       apertura, en la hora civil de `timezone`. Un día sin tramos está cerrado.
-      Vacío significa que el negocio no lo ha configurado: no se sabe, no que
+      Vacío significa que ningún profesional ofrecido tiene jornadas: no se sabe, no que
       cierre toda la semana. Es informativo; la disponibilidad real sale de los
       horarios de los profesionales.
     maxItems: 28
@@ -79,7 +80,9 @@ properties:
       $ref: './OpeningHoursSegment.yaml'
   closedOnHolidays:
     type: boolean
-    description: El local cierra los festivos colombianos (`DEC-182`).
+    description: >
+      El local cierra los festivos colombianos (`DEC-182`): verdadero solo si todos los
+      profesionales ofrecidos tienen activo su calendario de festivos (`DEC-196`).
   today:
     oneOf:
       - $ref: './PublicOpeningToday.yaml'

@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"nava-agenda/internal/platform/businesshours"
 	"regexp"
 	"time"
 
@@ -38,11 +39,15 @@ type BusinessProfile struct {
 	// sin ficha. Es solo para el servidor: el perfil público nunca lo expone, el
 	// navegador recibe únicamente lo que Google devuelve ya recortado.
 	GooglePlaceID *string
-	// OpeningHours es el horario de atención del local (HU-107, DEC-182),
-	// ordenado por día y apertura; vacío si el negocio no lo configuró.
+	// OpeningHours es el horario de atención del local (HU-107, DEC-182), ordenado por día y
+	// apertura. Desde DEC-196 se deriva de las jornadas de los profesionales que se ofrecen en la
+	// reserva; vacío si ninguno tiene jornadas (no se sabe).
 	OpeningHours []OpeningSegment
-	// ClosedOnHolidays indica que el local cierra los festivos colombianos.
+	// ClosedOnHolidays es verdadero solo si todos esos profesionales cierran los festivos.
 	ClosedOnHolidays bool
+	// Professionals son los datos con los que se derivó el horario; Service los usa para
+	// calcular «hoy» con las excepciones de cierre y los festivos (DEC-196).
+	Professionals []businesshours.Professional
 	// Today es lo que rige hoy con el festivo aplicado; nil sin horario. Lo
 	// calcula Service.ResolveBusiness, no el repositorio.
 	Today *OpeningToday
@@ -76,28 +81,24 @@ type OpeningToday struct {
 // lo importa.
 type HolidayLookup func(date time.Time) (name string, ok bool)
 
-// TodayOpening calcula lo que rige en now según el horario semanal, en la
-// zona loc. Devuelve nil si no hay horario configurado: no saberlo no es lo
-// mismo que estar cerrado.
-func TodayOpening(segments []OpeningSegment, closedOnHolidays bool, now time.Time, loc *time.Location, holiday HolidayLookup) *OpeningToday {
-	if len(segments) == 0 {
+// TodayOpening calcula lo que rige en now, en la zona loc, con las jornadas de los profesionales:
+// la unión de quienes trabajan hoy, con sus excepciones de cierre y el festivo aplicados
+// (businesshours.Day). Devuelve nil si no hay horario: no saberlo no es lo mismo que estar cerrado.
+func TodayOpening(people []businesshours.Professional, weekly []OpeningSegment, now time.Time, loc *time.Location, holiday HolidayLookup) *OpeningToday {
+	if len(weekly) == 0 {
 		return nil
 	}
 	local := now.In(loc)
 	date := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, time.UTC)
 	today := &OpeningToday{Date: date, Weekday: (int(local.Weekday())+6)%7 + 1, Hours: []OpeningSegment{}}
+	isHoliday := false
 	if holiday != nil {
 		if name, ok := holiday(date); ok {
-			today.Holiday = &name
-			if closedOnHolidays {
-				return today
-			}
+			today.Holiday, isHoliday = &name, true
 		}
 	}
-	for _, seg := range segments {
-		if seg.Weekday == today.Weekday {
-			today.Hours = append(today.Hours, seg)
-		}
+	for _, span := range businesshours.Day(people, date.Format("2006-01-02"), today.Weekday, isHoliday) {
+		today.Hours = append(today.Hours, OpeningSegment{Weekday: today.Weekday, Opens: span.Opens, Closes: span.Closes})
 	}
 	return today
 }
