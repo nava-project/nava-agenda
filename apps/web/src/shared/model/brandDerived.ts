@@ -34,7 +34,6 @@ export interface DerivedFamily {
   night: DerivedMode
 }
 
-const AA_TEXT = 4.5
 const NIGHT_CANVAS = SURFACE_INK
 const NIGHT_PAPER = '#151b35'
 const DAY_CANVAS = SURFACE_IVORY
