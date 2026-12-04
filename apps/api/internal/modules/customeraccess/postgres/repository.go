@@ -81,7 +81,14 @@ func (r *Repository) ResolveAppointmentByTokenHash(ctx context.Context, tokenHas
 			          WHERE h.business_id = ap.business_id
 			            AND h.appointment_id = ap.id
 			            AND h.event_type = 'appointment_rescheduled'
-			            AND h.actor_type = 'customer')
+			            AND h.actor_type = 'customer'),
+			        bs.client_reschedule_limit, bs.client_cancellation_allowed, bs.client_cancellation_limit,
+			        (SELECT count(*)
+			           FROM appointment c
+			          WHERE c.business_id = ap.business_id
+			            AND c.customer_id = ap.customer_id
+			            AND c.status = 'cancelled_by_customer'
+			            AND c.resolved_at > now() - make_interval(days => 30))
 			   FROM appointment_access_token t
 			   JOIN appointment ap ON ap.business_id = t.business_id AND ap.id = t.appointment_id
 			   JOIN business bs ON bs.id = t.business_id
@@ -104,6 +111,8 @@ func (r *Repository) ResolveAppointmentByTokenHash(ctx context.Context, tokenHas
 			&reviewRating, &reviewComment, &reviewCreatedAt,
 			&view.BusinessContactEmail, &view.BusinessContactPhone, &view.AppointmentID, &view.UpdatedAt,
 			&view.CustomerReschedules,
+			&view.SelfService.RescheduleLimit, &view.SelfService.CancellationAllowed,
+			&view.SelfService.CancellationLimit, &view.SelfService.RecentCancellations,
 		)
 		switch {
 		case err == nil:

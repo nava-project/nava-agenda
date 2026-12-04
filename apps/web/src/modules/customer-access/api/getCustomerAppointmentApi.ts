@@ -61,6 +61,7 @@ export async function getCustomerAppointment(
             }
           : null,
         rescheduleRemaining: data.rescheduleRemaining,
+        selfCancellationAvailable: data.selfCancellationAvailable,
       }
       return { kind: 'success', appointment }
     }

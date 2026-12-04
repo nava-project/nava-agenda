@@ -48,6 +48,7 @@ function view(over: Record<string, unknown> = {}) {
     canReview: false,
     review: null,
     rescheduleRemaining: 2,
+    selfCancellationAvailable: true,
     ...over,
   }
 }
@@ -111,7 +112,9 @@ describe('AppointmentActions · el turno y sus dos acciones', () => {
     const w = await mountActions({}, view({ rescheduleRemaining: 0 }))
 
     expect(w.find('a.actions__choice').exists()).toBe(false)
-    expect(w.find('.actions__choice--off').text()).toContain('Ya usaste los cambios de hora')
+    expect(w.find('.actions__choice--off').text()).toContain(
+      'No puedes cambiar la hora de este turno por tu cuenta',
+    )
   })
 
   it('pasado el plazo explica que hay que contactar y la cancelación lo dice también', async () => {

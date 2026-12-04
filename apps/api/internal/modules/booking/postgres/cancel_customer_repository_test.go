@@ -384,3 +384,148 @@ func TestCancelByCustomer_ConcurrentDoubleCancel_ExactlyOneEvent(t *testing.T) {
 		t.Fatalf("eventos de cancelación = %d, want 1", got)
 	}
 }
+
+// --- Autogestión del cliente (DEC-197) ----------------------------------------
+
+func (f customerCancelFixture) setSelfService(t *testing.T, shop database.BusinessID, allowed bool, limit *int) {
+	t.Helper()
+	err := f.db.InTenantTx(context.Background(), shop, func(ctx context.Context, q database.Queries) error {
+		_, err := q.Exec(ctx,
+			`UPDATE business SET client_cancellation_allowed = $2, client_cancellation_limit = $3 WHERE id = $1`,
+			shop, allowed, limit)
+		return err
+	})
+	if err != nil {
+		t.Fatalf("setSelfService: %v", err)
+	}
+}
+
+// previousCancellation crea otro turno del MISMO cliente de la fixture (o de otro si
+// otherCustomer) y lo deja en `status` resuelto hace daysAgo días.
+func (f customerCancelFixture) previousCancellation(t *testing.T, shop database.BusinessID, status string, daysAgo int, otherCustomer bool) {
+	t.Helper()
+	repo := f.repo.(interface {
+		CreateInternal(context.Context, string, booking.CreateInternalInput) (booking.CreateInternalResult, error)
+	})
+	professional, service := professionalQ1, serviceQ
+	if shop == shopR {
+		professional, service = professionalR1, serviceR
+	}
+	suffix := f.suffix + "-prev-" + status + "-" + string(rune('a'+daysAgo%26))
+	in := validInput(t, professional, service, f.start.Add(time.Duration(48+daysAgo)*time.Hour), 30, suffix)
+	if !otherCustomer {
+		var customerID string
+		err := f.db.InTenantTx(context.Background(), shop, func(ctx context.Context, q database.Queries) error {
+			return q.QueryRow(ctx, `SELECT customer_id FROM appointment WHERE business_id = $1 AND id = $2`, shop, f.appointment).Scan(&customerID)
+		})
+		if err != nil {
+			t.Fatalf("customer_id: %v", err)
+		}
+		in = booking.CreateInternalInput{
+			ProfessionalID: in.ProfessionalID, ServiceID: in.ServiceID, AttendeeName: in.AttendeeName,
+			StartsAt: in.StartsAt, EndsAt: in.EndsAt, Origin: in.Origin, Service: in.Service, Actor: in.Actor,
+			Customer: booking.CustomerInput{ExistingID: &customerID},
+		}
+	}
+	created, err := repo.CreateInternal(context.Background(), string(shop), in)
+	if err != nil {
+		t.Fatalf("CreateInternal previa: %v", err)
+	}
+	err = f.db.InTenantTx(context.Background(), shop, func(ctx context.Context, q database.Queries) error {
+		_, err := q.Exec(ctx,
+			`UPDATE appointment SET status = $3, created_at = now() - make_interval(days => $4 + 1),
+			        resolved_at = now() - make_interval(days => $4)
+			  WHERE business_id = $1 AND id = $2`, shop, created.Appointment.ID, status, daysAgo)
+		return err
+	})
+	if err != nil {
+		t.Fatalf("resolver turno previo: %v", err)
+	}
+}
+
+func asRejectedCancellation(t *testing.T, err error) {
+	t.Helper()
+	if appErr, ok := apperr.As(err); !ok || appErr.Kind != apperr.KindCancellationWindowClosed {
+		t.Fatalf("esperaba el rechazo «contacta al negocio», obtuvo %v", err)
+	}
+}
+
+func intRef(n int) *int { return &n }
+
+// Interruptor apagado: aun dentro de plazo el cliente no cancela por su cuenta y no se toca nada;
+// al volver a encenderlo, la misma clave procede.
+func TestCancelByCustomer_SelfServiceOff_RejectsEvenWithinDeadline(t *testing.T) {
+	f := newCustomerCancelFixture(t)
+	f.setSelfService(t, shopQ, false, nil)
+	now := f.start.Add(-2 * time.Hour)
+
+	_, err := f.cancel(t, shopQ, f.input(now, ""), "off")
+	asRejectedCancellation(t, err)
+	f.assertUntouched(t)
+
+	f.setSelfService(t, shopQ, true, nil)
+	if _, err := f.cancel(t, shopQ, f.input(now, ""), "off"); err != nil {
+		t.Fatalf("encendido otra vez debía proceder: %v", err)
+	}
+}
+
+// Tope por cliente en 30 días móviles: cuentan las cancelaciones propias (a tiempo o tardías) de ESTE
+// cliente; no cuentan las del profesional, las de otro cliente ni las de hace más de 30 días.
+func TestCancelByCustomer_ClientLimit_CountsOnlyOwnCancellationsInThirtyDays(t *testing.T) {
+	f := newCustomerCancelFixture(t)
+	now := f.start.Add(-2 * time.Hour)
+	f.setSelfService(t, shopQ, true, intRef(1))
+
+	// Nada cuenta todavía: del profesional, de otro cliente y de hace 31 días.
+	f.previousCancellation(t, shopQ, "cancelled_by_professional", 1, false)
+	f.previousCancellation(t, shopQ, "cancelled_by_customer", 2, true)
+	f.previousCancellation(t, shopQ, "cancelled_by_customer", 31, false)
+
+	// Con N=1 y ninguna cuenta, procede; el cliente se queda con una.
+	if _, err := f.cancel(t, shopQ, f.input(now, ""), "limit"); err != nil {
+		t.Fatalf("con 0 cancelaciones propias en 30 días y tope 1 debía proceder: %v", err)
+	}
+}
+
+func TestCancelByCustomer_ClientLimit_RejectsAtTheLimitAndAcceptsBelowIt(t *testing.T) {
+	f := newCustomerCancelFixture(t)
+	now := f.start.Add(-2 * time.Hour)
+	f.setSelfService(t, shopQ, true, intRef(2))
+
+	// Una propia de hace 29 días (cuenta) y una del profesional (no cuenta): 1 < 2, procede.
+	f.previousCancellation(t, shopQ, "cancelled_by_customer", 29, false)
+	f.previousCancellation(t, shopQ, "cancelled_by_professional", 1, false)
+	f.setSelfService(t, shopQ, true, intRef(1))
+
+	// Ya hizo 1 y el tope es 1: se rechaza y no se toca nada.
+	_, err := f.cancel(t, shopQ, f.input(now, ""), "at-limit")
+	asRejectedCancellation(t, err)
+	f.assertUntouched(t)
+
+	// Tope 2: con 1 hecha todavía puede; tope vacío: sin límite.
+	f.setSelfService(t, shopQ, true, intRef(2))
+	if _, err := f.cancel(t, shopQ, f.input(now, ""), "at-limit"); err != nil {
+		t.Fatalf("tope 2 con 1 hecha debía proceder: %v", err)
+	}
+}
+
+func TestCancelByCustomer_ClientLimit_NullMeansNoLimit(t *testing.T) {
+	f := newCustomerCancelFixture(t)
+	for d := 1; d <= 5; d++ {
+		f.previousCancellation(t, shopQ, "cancelled_by_customer", d, false)
+	}
+	f.setSelfService(t, shopQ, true, nil)
+	if _, err := f.cancel(t, shopQ, f.input(f.start.Add(-2*time.Hour), ""), "nolimit"); err != nil {
+		t.Fatalf("sin tope debía proceder: %v", err)
+	}
+}
+
+// El límite y el interruptor son de cada negocio: apagar la cancelación en uno no toca al otro.
+func TestCancelByCustomer_SelfServiceSettings_AreIsolatedPerBusiness(t *testing.T) {
+	f := newCustomerCancelFixture(t)
+	f.setSelfService(t, shopR, false, intRef(1))
+	if _, err := f.cancel(t, shopQ, f.input(f.start.Add(-2*time.Hour), ""), "tenant"); err != nil {
+		t.Fatalf("el negocio Q no se ve afectado por la configuración de R: %v", err)
+	}
+	f.setSelfService(t, shopR, true, nil) // deja R como lo encontró
+}

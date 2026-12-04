@@ -5,7 +5,7 @@ import type { CustomerAppointment } from './customerAppointmentOutcome'
 
 export type RescheduleAvailability =
   /** Se puede cambiar la hora hasta `deadlineMs` (inclusive). */
-  | { mode: 'available'; remaining: number; deadlineMs: number }
+  | { mode: 'available'; remaining: number | null; deadlineMs: number }
   | { mode: 'unavailable'; reason: 'not-confirmed' | 'window-closed' | 'limit-reached' }
 
 /**
@@ -13,7 +13,8 @@ export type RescheduleAvailability =
  * - solo un turno `confirmed`;
  * - hasta `startsAt - plazo` inclusive, el mismo plazo de la cancelación;
  * - con plazo 0, nunca (no hay reprogramación tardía);
- * - como máximo las reprogramaciones que indique `rescheduleRemaining`.
+ * - como máximo las reprogramaciones que indique `rescheduleRemaining` (`null`: el negocio no
+ *   puso tope; `0`: no se permiten, DEC-197).
  */
 export function rescheduleAvailability(
   appointment: Pick<
@@ -28,6 +29,7 @@ export function rescheduleAvailability(
   if (appointment.cancellationDeadlineMinutes <= 0 || nowMs > deadlineMs) {
     return { mode: 'unavailable', reason: 'window-closed' }
   }
-  if (appointment.rescheduleRemaining <= 0) return { mode: 'unavailable', reason: 'limit-reached' }
+  if (appointment.rescheduleRemaining !== null && appointment.rescheduleRemaining <= 0)
+    return { mode: 'unavailable', reason: 'limit-reached' }
   return { mode: 'available', remaining: appointment.rescheduleRemaining, deadlineMs }
 }

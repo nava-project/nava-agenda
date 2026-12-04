@@ -205,7 +205,8 @@ func TestContract_BookingPolicyResponseSchema_MatchesDTOFields(t *testing.T) {
 	requireProps(t, schema, []string{
 		"minAdvanceMinutes", "maxAdvanceDays", "slotGridMinutes",
 		"cancellationDeadlineMinutes", "lateCancellationClientAllowed",
-		"lateCancellationReasonRequired", "versionToken",
+		"lateCancellationReasonRequired", "clientRescheduleLimit",
+		"clientCancellationAllowed", "clientCancellationLimit", "versionToken",
 	})
 }
 
@@ -219,7 +220,8 @@ func TestContract_UpdateBookingPolicyRequestSchema_MatchesDTOFields(t *testing.T
 	requireProps(t, schema, []string{
 		"minAdvanceMinutes", "maxAdvanceDays", "slotGridMinutes",
 		"cancellationDeadlineMinutes", "lateCancellationClientAllowed",
-		"lateCancellationReasonRequired",
+		"lateCancellationReasonRequired", "clientRescheduleLimit",
+		"clientCancellationAllowed", "clientCancellationLimit",
 	})
 	for _, forbidden := range []string{"businessId", "versionToken"} {
 		if _, ok := schema.Properties[forbidden]; ok {

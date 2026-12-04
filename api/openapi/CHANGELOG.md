@@ -5,6 +5,21 @@ Ver [`nava-docs/agenda/06-api/estandar-openapi.md`](https://github.com/nava-proj
 sección 18 para qué cuenta como cambio compatible o incompatible.
 
 
+## 5.0.0 · 2026-12-04
+
+### Cambiado (incompatible)
+
+- `PUT /private/settings/booking-policy` exige tres campos nuevos, issue #883, `DEC-197`:
+  `clientRescheduleLimit` (entero 0–20 o `null`), `clientCancellationAllowed` (booleano) y
+  `clientCancellationLimit` (entero 1–20 o `null`). Incompatible (sección 18): campos
+  obligatorios nuevos en una petición; un cliente que no los envíe recibe 400. Su único
+  consumidor es Configuración, que se actualiza en el mismo cambio. `BookingPolicyResponse`
+  los devuelve (compatible).
+- `rescheduleRemaining` de `CustomerAppointmentResponse` pasa a admitir `null` (sin tope) y su
+  máximo sube de 2 a 20: el tope ya no es fijo. Incompatible para quien asuma un entero.
+- Se agrega `selfCancellationAvailable` (booleano obligatorio) a `CustomerAppointmentResponse`.
+  Compatible: campo de respuesta nuevo.
+
 ## 4.0.0 · 2026-12-04
 
 ### Eliminado (incompatible)

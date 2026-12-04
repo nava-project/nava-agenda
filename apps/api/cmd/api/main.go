@@ -618,6 +618,7 @@ func buildRouter(db *database.DB, logger *slog.Logger, cfg config.Config) (*chi.
 			booking.NewCustomerAppointmentReschedulerAdapter(rescheduleByCustomerService),
 			booking.CustomerRescheduleRemaining,
 		),
+		customeraccess.WithSelfCancellationRule(booking.CustomerSelfCancellationBlocked),
 	)
 	getCustomerAppointmentHandler := customeraccesshttpapi.NewGetAppointmentHandler(customerAppointmentService)
 	router.Get("/api/v1/customer/appointments/{token}", getCustomerAppointmentHandler.ServeHTTP)
@@ -656,13 +657,16 @@ func buildRouter(db *database.DB, logger *slog.Logger, cfg config.Config) (*chi.
 		clock.System{},
 		hmacSecret,
 		customeraccess.ChangePolicy{
-			CanCancel: func(startsAt, now time.Time, deadlineMinutes int, lateAllowed bool) bool {
-				policy := booking.CustomerCancellationPolicy{DeadlineMinutes: deadlineMinutes, LateClientAllowed: lateAllowed}
+			CanCancel: func(startsAt, now time.Time, deadlineMinutes int, lateAllowed bool, self customeraccess.SelfService) bool {
+				policy := booking.CustomerCancellationPolicy{
+					DeadlineMinutes: deadlineMinutes, LateClientAllowed: lateAllowed,
+					SelfCancelDisabled: !self.CancellationAllowed, ClientLimit: self.CancellationLimit, RecentByCustomer: self.RecentCancellations,
+				}
 				return policy.Evaluate(startsAt, now, "") == nil
 			},
-			CanReschedule: func(startsAt, now time.Time, deadlineMinutes, customerReschedules int) bool {
+			CanReschedule: func(startsAt, now time.Time, deadlineMinutes, customerReschedules int, limit *int) bool {
 				policy := booking.CustomerReschedulePolicy{DeadlineMinutes: deadlineMinutes}
-				return policy.Evaluate(startsAt, now) == nil && booking.EvaluateCustomerRescheduleCount(customerReschedules) == nil
+				return policy.Evaluate(startsAt, now) == nil && booking.EvaluateCustomerRescheduleCount(customerReschedules, limit) == nil
 			},
 		},
 		cfg.MetaWhatsAppConfigured(),

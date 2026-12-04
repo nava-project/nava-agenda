@@ -415,7 +415,14 @@ function addToCalendar() {
 
       <div v-if="screenState.appointment.status === 'confirmed'" ref="cancelSlot" class="mt-block">
         <!-- La política solo orienta mientras el turno sigue confirmado. -->
-        <p class="mt-block__policy" role="status">{{ cancellationPolicyLabel }}</p>
+        <!-- Sin autogestión (DEC-197) el bloque de abajo ya lo dice una vez, con el contacto. -->
+        <p
+          v-if="screenState.appointment.selfCancellationAvailable"
+          class="mt-block__policy"
+          role="status"
+        >
+          {{ cancellationPolicyLabel }}
+        </p>
         <AppointmentCancellation
           :appointment="screenState.appointment"
           :vocabulary="v"

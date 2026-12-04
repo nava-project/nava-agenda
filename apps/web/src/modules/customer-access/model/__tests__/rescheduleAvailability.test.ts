@@ -11,6 +11,7 @@ function appt(over: Partial<Parameters<typeof rescheduleAvailability>[0]> = {}) 
     startsAt: STARTS_AT,
     cancellationDeadlineMinutes: 20,
     rescheduleRemaining: 2,
+    selfCancellationAvailable: true,
     ...over,
   }
 }
@@ -54,6 +55,15 @@ describe('rescheduleAvailability', () => {
     expect(rescheduleAvailability(appt({ rescheduleRemaining: 0 }), deadlineMs + 1)).toEqual({
       mode: 'unavailable',
       reason: 'window-closed',
+    })
+  })
+
+  // DEC-197: `null` es «el negocio no puso tope»; 0 es «no se permite».
+  it('sin tope (null) se ofrece sin cantidad restante', () => {
+    expect(rescheduleAvailability(appt({ rescheduleRemaining: null }), 0)).toEqual({
+      mode: 'available',
+      remaining: null,
+      deadlineMs,
     })
   })
 })

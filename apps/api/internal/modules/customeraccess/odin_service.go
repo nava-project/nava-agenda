@@ -44,10 +44,10 @@ const serviceHashValue = "service:odin"
 type ChangePolicy struct {
 	// CanCancel dice si hoy el cliente puede cancelar un turno que empieza en
 	// startsAt (dentro de plazo, o tardía si el negocio la admite).
-	CanCancel func(startsAt, now time.Time, deadlineMinutes int, lateAllowed bool) bool
+	CanCancel func(startsAt, now time.Time, deadlineMinutes int, lateAllowed bool, self SelfService) bool
 	// CanReschedule dice si hoy puede cambiar la hora: dentro de plazo y con
 	// reprogramaciones propias disponibles.
-	CanReschedule func(startsAt, now time.Time, deadlineMinutes, customerReschedules int) bool
+	CanReschedule func(startsAt, now time.Time, deadlineMinutes, customerReschedules int, limit *int) bool
 }
 
 // AppointmentCandidate es un turno futuro confirmado del cliente con lo necesario
@@ -60,6 +60,7 @@ type AppointmentCandidate struct {
 	DeadlineMinutes     int
 	LateCancelAllowed   bool
 	CustomerReschedules int
+	SelfService         SelfService
 }
 
 // LookupOutcome es el resultado de buscar los turnos de un teléfono.
@@ -237,9 +238,9 @@ func (s *RefService) Lookup(ctx context.Context, slug, rawPhone string) ([]OdinA
 func (s *RefService) eligible(c AppointmentCandidate, purpose string, now time.Time) bool {
 	switch purpose {
 	case PurposeCancel:
-		return s.policy.CanCancel != nil && s.policy.CanCancel(c.StartsAt, now, c.DeadlineMinutes, c.LateCancelAllowed)
+		return s.policy.CanCancel != nil && s.policy.CanCancel(c.StartsAt, now, c.DeadlineMinutes, c.LateCancelAllowed, c.SelfService)
 	case PurposeReschedule:
-		return s.policy.CanReschedule != nil && s.policy.CanReschedule(c.StartsAt, now, c.DeadlineMinutes, c.CustomerReschedules)
+		return s.policy.CanReschedule != nil && s.policy.CanReschedule(c.StartsAt, now, c.DeadlineMinutes, c.CustomerReschedules, c.SelfService.RescheduleLimit)
 	case PurposeManage:
 		// Basta con que admita una de las dos: el paso 03 apaga la otra con su motivo.
 		return s.eligible(c, PurposeCancel, now) || s.eligible(c, PurposeReschedule, now)

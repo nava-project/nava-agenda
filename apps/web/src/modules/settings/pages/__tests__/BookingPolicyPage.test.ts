@@ -40,6 +40,9 @@ const loadedPolicy = {
   cancellationDeadlineMinutes: 20,
   lateCancellationClientAllowed: true,
   lateCancellationReasonRequired: true,
+  clientRescheduleLimit: 2,
+  clientCancellationAllowed: true,
+  clientCancellationLimit: null,
   versionToken: 'tok-1',
 }
 
@@ -173,6 +176,79 @@ describe('BookingPolicyPage', () => {
       'Política de reservas guardada',
       'Política de reservas guardada',
     ])
+  })
+
+  // DEC-197: autogestión del cliente. Vacío = sin límite (null), 0 = no permitido.
+  describe('autogestión del cliente', () => {
+    const selfServiceSwitch = (wrapper: Mounted) => wrapper.findAll('button[role="switch"]')[2]!
+    // La página pasa su objeto reactivo, que un guardado exitoso reescribe: se toma una copia en
+    // el momento de la llamada para comparar lo que de verdad se envió.
+    const sent: Array<Record<string, unknown>> = []
+    beforeEach(() => {
+      sent.length = 0
+      saveMock.mockImplementation((values: Record<string, unknown>) => {
+        sent.push({ ...values })
+        return Promise.resolve({ kind: 'success', policy: { ...loadedPolicy, versionToken: 't2' } })
+      })
+    })
+
+    it('shows the saved limits, an empty field meaning no limit', async () => {
+      const wrapper = await mountReady()
+
+      expect(
+        (wrapper.get('input[name="clientRescheduleLimit"]').element as HTMLInputElement).value,
+      ).toBe('2')
+      expect(
+        (wrapper.get('input[name="clientCancellationLimit"]').element as HTMLInputElement).value,
+      ).toBe('')
+      expect(selfServiceSwitch(wrapper).attributes('aria-checked')).toBe('true')
+    })
+
+    it('sends an empty reschedule limit as null and a typed 0 as 0', async () => {
+      const wrapper = await mountReady()
+
+      await wrapper.get('input[name="clientRescheduleLimit"]').setValue('')
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+      expect(sent[0]).toMatchObject({ clientRescheduleLimit: null })
+
+      await wrapper.get('input[name="clientRescheduleLimit"]').setValue('0')
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+      expect(sent[1]).toMatchObject({ clientRescheduleLimit: 0 })
+    })
+
+    it('sends the cancellation limit per client, and hides it when the switch is off', async () => {
+      const wrapper = await mountReady()
+
+      await wrapper.get('input[name="clientCancellationLimit"]').setValue('3')
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+      expect(sent[0]).toMatchObject({
+        clientCancellationAllowed: true,
+        clientCancellationLimit: 3,
+      })
+
+      await selfServiceSwitch(wrapper).trigger('click')
+      expect(wrapper.find('input[name="clientCancellationLimit"]').exists()).toBe(false)
+      expect(wrapper.text()).toContain('contacte')
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+      expect(sent[1]).toMatchObject({ clientCancellationAllowed: false })
+    })
+
+    it('blocks out-of-range limits locally', async () => {
+      const wrapper = await mountReady()
+
+      await wrapper.get('input[name="clientRescheduleLimit"]').setValue('21')
+      await wrapper.get('input[name="clientCancellationLimit"]').setValue('0')
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+
+      expect(saveMock).not.toHaveBeenCalled()
+      expect(wrapper.text()).toContain('entre 0 y 20')
+      expect(wrapper.text()).toContain('entre 1 y 20')
+    })
   })
 
   it('on a version conflict, shows a distinct message with a reload action and keeps the typed values', async () => {

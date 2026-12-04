@@ -13,7 +13,7 @@ export type CancellationAvailability =
   /** Pasado el plazo pero el negocio permite cancelar; puede exigir motivo. */
   | { mode: 'late-allowed'; reasonRequired: boolean }
   /** El plazo venció y el negocio no permite cancelar tarde: contactar. */
-  | { mode: 'unavailable'; reason: 'late-not-allowed' | 'started' }
+  | { mode: 'unavailable'; reason: 'late-not-allowed' | 'started' | 'not-allowed' }
 
 /**
  * Misma regla que el servidor: hasta `startsAt - plazo` INCLUSIVE es dentro de
@@ -27,9 +27,12 @@ export function cancellationAvailability(
     | 'cancellationDeadlineMinutes'
     | 'lateCancellationClientAllowed'
     | 'lateCancellationReasonRequired'
+    | 'selfCancellationAvailable'
   >,
   nowMs: number,
 ): CancellationAvailability {
+  // DEC-197: el negocio apagó la cancelación por cuenta del cliente o este agotó su tope.
+  if (!appointment.selfCancellationAvailable) return { mode: 'unavailable', reason: 'not-allowed' }
   const startsAtMs = Date.parse(appointment.startsAt)
   if (nowMs >= startsAtMs) return { mode: 'unavailable', reason: 'started' }
 

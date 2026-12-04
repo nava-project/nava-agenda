@@ -103,6 +103,12 @@ func (h *UpdateBookingPolicyHandler) ServeHTTP(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	if !req.ClientRescheduleLimit.Present || !req.ClientCancellationLimit.Present || req.ClientCancellationAllowed == nil {
+		httpserver.WriteProblem(w, httpserver.Translate(
+			apperr.Invalid("faltan clientRescheduleLimit, clientCancellationAllowed o clientCancellationLimit"), requestID))
+		return
+	}
+
 	// Normalización, validación de rango/coherencia y persistencia atómica
 	// viven en shops.BookingPolicyService: este handler no repite ninguna
 	// regla de negocio (nava-docs/agenda/03-desarrollo/estandar-backend-go.md §4).
@@ -113,6 +119,9 @@ func (h *UpdateBookingPolicyHandler) ServeHTTP(w http.ResponseWriter, r *http.Re
 		CancellationDeadlineMinutes:    req.CancellationDeadlineMinutes,
 		LateCancellationClientAllowed:  req.LateCancellationClientAllowed,
 		LateCancellationReasonRequired: req.LateCancellationReasonRequired,
+		ClientRescheduleLimit:          req.ClientRescheduleLimit.Value,
+		ClientCancellationAllowed:      *req.ClientCancellationAllowed,
+		ClientCancellationLimit:        req.ClientCancellationLimit.Value,
 		ExpectedVersionToken:           versionToken,
 	})
 	if err != nil {
@@ -136,6 +145,9 @@ func newBookingPolicyResponse(p shops.BookingPolicy) BookingPolicyResponse {
 		CancellationDeadlineMinutes:    p.CancellationDeadlineMinutes,
 		LateCancellationClientAllowed:  p.LateCancellationClientAllowed,
 		LateCancellationReasonRequired: p.LateCancellationReasonRequired,
+		ClientRescheduleLimit:          p.ClientRescheduleLimit,
+		ClientCancellationAllowed:      p.ClientCancellationAllowed,
+		ClientCancellationLimit:        p.ClientCancellationLimit,
 		VersionToken:                   p.VersionToken,
 	}
 }

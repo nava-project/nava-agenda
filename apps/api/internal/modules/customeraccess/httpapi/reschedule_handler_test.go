@@ -50,7 +50,7 @@ func rescheduleService(r *fakeRescheduler, found bool) *customeraccess.Service {
 		targetFound: found,
 		target:      customeraccess.CancellationTarget{BusinessID: "shop-1", AppointmentID: "appt-1", Timezone: "America/Bogota"},
 	}
-	return customeraccess.NewService(repo, customeraccess.WithRescheduler(r, func(done int) int { return 2 - done }))
+	return customeraccess.NewService(repo, customeraccess.WithRescheduler(r, func(done int, _ *int) *int { left := 2 - done; return &left }))
 }
 
 func rescheduleRequest(body string, headers map[string]string) *http.Request {

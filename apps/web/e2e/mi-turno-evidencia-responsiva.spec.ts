@@ -65,6 +65,7 @@ const APPOINTMENT_VIEW = {
   businessContactEmail: null,
   businessContactPhone: null,
   rescheduleRemaining: 2,
+  selfCancellationAvailable: true,
   vocabulary: INITIAL_VOCABULARY,
 }
 

@@ -67,6 +67,7 @@ const APPOINTMENT_VIEW = {
   canReview: false,
   review: null,
   rescheduleRemaining: 2,
+  selfCancellationAvailable: true,
 }
 
 const ONE_APPOINTMENT = {

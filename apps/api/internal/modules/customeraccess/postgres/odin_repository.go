@@ -26,7 +26,14 @@ const candidateSelect = `
 	         WHERE h.business_id = a.business_id
 	           AND h.appointment_id = a.id
 	           AND h.event_type = 'appointment_rescheduled'
-	           AND h.actor_type = 'customer')
+	           AND h.actor_type = 'customer'),
+	       bs.client_reschedule_limit, bs.client_cancellation_allowed, bs.client_cancellation_limit,
+	       (SELECT count(*)
+	          FROM appointment x
+	         WHERE x.business_id = a.business_id
+	           AND x.customer_id = a.customer_id
+	           AND x.status = 'cancelled_by_customer'
+	           AND x.resolved_at > now() - make_interval(days => 30))
 	  FROM appointment a
 	  JOIN customer c   ON c.business_id = a.business_id AND c.id = a.customer_id
 	  JOIN professional br    ON br.business_id = a.business_id AND br.id = a.professional_id
@@ -44,7 +51,9 @@ func scanCandidates(ctx context.Context, q database.Queries, query string, args 
 	for rows.Next() {
 		var c customeraccess.AppointmentCandidate
 		if err := rows.Scan(&c.ID, &c.StartsAt, &c.ServiceName, &c.ProfessionalName,
-			&c.DeadlineMinutes, &c.LateCancelAllowed, &c.CustomerReschedules); err != nil {
+			&c.DeadlineMinutes, &c.LateCancelAllowed, &c.CustomerReschedules,
+			&c.SelfService.RescheduleLimit, &c.SelfService.CancellationAllowed,
+			&c.SelfService.CancellationLimit, &c.SelfService.RecentCancellations); err != nil {
 			return nil, fmt.Errorf("scan candidate: %w", err)
 		}
 		out = append(out, c)

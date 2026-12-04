@@ -46,6 +46,7 @@ const APPOINTMENT_VIEW = {
   canReview: false,
   review: null,
   rescheduleRemaining: 2,
+  selfCancellationAvailable: true,
 }
 
 // Cinco días hábiles con horas cada media hora en la mañana y la tarde.

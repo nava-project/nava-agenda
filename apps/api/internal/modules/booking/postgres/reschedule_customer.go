@@ -49,6 +49,14 @@ func countCustomerReschedules(ctx context.Context, q database.Queries, businessI
 	return count, err
 }
 
+// readRescheduleLimit lee el tope de reprogramaciones por turno del negocio (DEC-197), dentro de
+// la misma transacción que bloquea la cita; nil = sin tope.
+func readRescheduleLimit(ctx context.Context, q database.Queries, businessID string) (*int, error) {
+	var limit *int
+	err := q.QueryRow(ctx, `SELECT client_reschedule_limit FROM business WHERE id = $1`, businessID).Scan(&limit)
+	return limit, err
+}
+
 // CustomerRescheduleState implementa la lectura previa de HU-104: sin
 // bloqueo, solo para responder pronto y pedir las franjas.
 func (r *Repository) CustomerRescheduleState(ctx context.Context, businessID, appointmentID string) (booking.CustomerRescheduleState, bool, error) {
@@ -65,12 +73,12 @@ func (r *Repository) CustomerRescheduleState(ctx context.Context, businessID, ap
 		var status string
 		err := q.QueryRow(ctx, `
 			SELECT a.professional_id, a.duration_minutes_snapshot, a.starts_at, a.ends_at, a.status,
-			       b.cancellation_deadline_minutes
+			       b.cancellation_deadline_minutes, b.client_reschedule_limit
 			  FROM appointment a
 			  JOIN business b ON b.id = a.business_id
 			 WHERE a.business_id = $1 AND a.id = $2`,
 			businessID, appointmentID,
-		).Scan(&state.ProfessionalID, &state.DurationMinutes, &state.StartsAt, &state.EndsAt, &status, &state.DeadlineMinutes)
+		).Scan(&state.ProfessionalID, &state.DurationMinutes, &state.StartsAt, &state.EndsAt, &status, &state.DeadlineMinutes, &state.RescheduleLimit)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -144,9 +152,13 @@ func (r *Repository) RescheduleByCustomer(
 			return errVersionConflict()
 		}
 
-		policy, err := readCancellationPolicy(ctx, q, businessID)
+		policy, err := readCancellationPolicy(ctx, q, businessID, current.customerID)
 		if err != nil {
 			return fmt.Errorf("read cancellation policy: %w", err)
+		}
+		limit, err := readRescheduleLimit(ctx, q, businessID)
+		if err != nil {
+			return fmt.Errorf("read reschedule limit: %w", err)
 		}
 		if err := (booking.CustomerReschedulePolicy{DeadlineMinutes: policy.DeadlineMinutes}).Evaluate(current.startsAt, input.Now); err != nil {
 			return err
@@ -155,7 +167,7 @@ func (r *Repository) RescheduleByCustomer(
 		if err != nil {
 			return fmt.Errorf("count customer reschedules: %w", err)
 		}
-		if err := booking.EvaluateCustomerRescheduleCount(done); err != nil {
+		if err := booking.EvaluateCustomerRescheduleCount(done, limit); err != nil {
 			return err
 		}
 

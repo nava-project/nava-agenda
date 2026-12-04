@@ -38,8 +38,8 @@ func (f *fakeOdinRepo) VerifyRef(context.Context, customeraccess.VerifyRefReques
 
 func refService(repo *fakeOdinRepo, sender *discardSender, whatsapp bool) *customeraccess.RefService {
 	policy := customeraccess.ChangePolicy{
-		CanCancel:     func(time.Time, time.Time, int, bool) bool { return true },
-		CanReschedule: func(time.Time, time.Time, int, int) bool { return false },
+		CanCancel:     func(time.Time, time.Time, int, bool, customeraccess.SelfService) bool { return true },
+		CanReschedule: func(time.Time, time.Time, int, int, *int) bool { return false },
 	}
 	return customeraccess.NewRefService(repo, sender, customeraccess.CryptoCodeGenerator{}, fixedClock{},
 		[]byte("secreto-de-prueba"), policy, whatsapp, nil).WithSynchronousDelivery()

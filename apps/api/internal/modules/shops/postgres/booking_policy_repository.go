@@ -49,14 +49,16 @@ func (r *BookingPolicyRepository) Get(ctx context.Context, businessID string) (s
 		err := q.QueryRow(ctx,
 			`SELECT min_advance_minutes, max_advance_days, slot_grid_minutes,
 			        cancellation_deadline_minutes, late_cancellation_client_allowed,
-			        late_cancellation_reason_required, updated_at
+			        late_cancellation_reason_required, client_reschedule_limit,
+			        client_cancellation_allowed, client_cancellation_limit, updated_at
 			   FROM business
 			  WHERE id = $1`,
 			businessID,
 		).Scan(
 			&p.MinAdvanceMinutes, &p.MaxAdvanceDays, &p.SlotGridMinutes,
 			&p.CancellationDeadlineMinutes, &p.LateCancellationClientAllowed,
-			&p.LateCancellationReasonRequired, &updatedAt,
+			&p.LateCancellationReasonRequired, &p.ClientRescheduleLimit,
+			&p.ClientCancellationAllowed, &p.ClientCancellationLimit, &updatedAt,
 		)
 		switch {
 		case err == nil:
@@ -117,19 +119,25 @@ func (r *BookingPolicyRepository) Update(ctx context.Context, businessID string,
 			        slot_grid_minutes = $4,
 			        cancellation_deadline_minutes = $5,
 			        late_cancellation_client_allowed = $6,
-			        late_cancellation_reason_required = $7
+			        late_cancellation_reason_required = $7,
+			        client_reschedule_limit = $8,
+			        client_cancellation_allowed = $9,
+			        client_cancellation_limit = $10
 			  WHERE id = $1
 			RETURNING min_advance_minutes, max_advance_days, slot_grid_minutes,
 			          cancellation_deadline_minutes, late_cancellation_client_allowed,
-			          late_cancellation_reason_required, updated_at`,
+			          late_cancellation_reason_required, client_reschedule_limit,
+			          client_cancellation_allowed, client_cancellation_limit, updated_at`,
 			businessID,
 			input.MinAdvanceMinutes, input.MaxAdvanceDays, input.SlotGridMinutes,
 			input.CancellationDeadlineMinutes, input.LateCancellationClientAllowed,
 			input.LateCancellationReasonRequired,
+			input.ClientRescheduleLimit, input.ClientCancellationAllowed, input.ClientCancellationLimit,
 		).Scan(
 			&p.MinAdvanceMinutes, &p.MaxAdvanceDays, &p.SlotGridMinutes,
 			&p.CancellationDeadlineMinutes, &p.LateCancellationClientAllowed,
-			&p.LateCancellationReasonRequired, &newUpdatedAt,
+			&p.LateCancellationReasonRequired, &p.ClientRescheduleLimit,
+			&p.ClientCancellationAllowed, &p.ClientCancellationLimit, &newUpdatedAt,
 		)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {

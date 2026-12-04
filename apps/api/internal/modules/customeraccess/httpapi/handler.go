@@ -74,6 +74,7 @@ func newCustomerAppointmentResponse(v customeraccess.AppointmentView) CustomerAp
 		CanReview:                      v.CanReview,
 		Review:                         review,
 		RescheduleRemaining:            v.RescheduleRemaining,
+		SelfCancellationAvailable:      v.SelfCancellationAvailable,
 		BusinessName:                   v.BusinessName,
 		Timezone:                       v.Timezone,
 		AttendeeName:                   v.AttendeeName,

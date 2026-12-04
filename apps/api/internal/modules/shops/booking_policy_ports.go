@@ -13,6 +13,9 @@ type BookingPolicyUpdateInput struct {
 	CancellationDeadlineMinutes    int
 	LateCancellationClientAllowed  bool
 	LateCancellationReasonRequired bool
+	ClientRescheduleLimit          *int
+	ClientCancellationAllowed      bool
+	ClientCancellationLimit        *int
 	ExpectedVersionToken           string
 }
 

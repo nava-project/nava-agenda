@@ -52,6 +52,7 @@ function successData() {
     canReview: false,
     review: null,
     rescheduleRemaining: 2,
+    selfCancellationAvailable: true,
   }
 }
 
@@ -835,5 +836,28 @@ describe('CustomerAppointmentPage · entrada a «Cambiar la hora» (HU-104)', ()
       expect(wrapper.find('#appointment-cancel-title').exists()).toBe(false)
       wrapper.unmount()
     })
+  })
+})
+
+describe('CustomerAppointmentPage · autogestión cerrada (DEC-197)', () => {
+  it('dice una sola vez que no se puede cancelar y ofrece el contacto tocable', async () => {
+    getMock.mockResolvedValueOnce({
+      data: { ...successData(), selfCancellationAvailable: false },
+      error: undefined,
+      response: okResponse(),
+    })
+    const wrapper = mountPage({ token: 'token-en-claro' })
+    await flushPromises()
+
+    expect(wrapper.text()).not.toContain('Puedes cancelar hasta')
+    expect(wrapper.text().match(/Contacta directamente/g)).toHaveLength(1)
+    expect(wrapper.get('#appointment-cancel-title').text()).toBe('¿Necesitas cancelar?')
+    expect(wrapper.text()).not.toContain('Cancelar turno')
+    const hrefs = wrapper.findAll('.appointment-cancel__contact a').map((a) => a.attributes('href'))
+    expect(hrefs).toEqual([
+      'https://wa.me/573001234567',
+      'tel:+573001234567',
+      'mailto:contacto@barberia-ejemplo.test',
+    ])
   })
 })

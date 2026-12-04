@@ -59,6 +59,7 @@ function appointmentData(over: Record<string, unknown> = {}) {
     canReview: false,
     review: null,
     rescheduleRemaining: 2,
+    selfCancellationAvailable: true,
     ...over,
   }
 }
@@ -260,7 +261,7 @@ describe('CustomerReschedulePage', () => {
 
   it.each([
     ['reschedule-window-closed', 'Ya no puedes cambiar la hora por tu cuenta'],
-    ['reschedule-limit-reached', 'Ya usaste los cambios de este turno'],
+    ['reschedule-limit-reached', 'Ya no puedes cambiar la hora por tu cuenta'],
   ])('el rechazo %s del servidor prevalece y ofrece el contacto', async (code, headline) => {
     mockLoad()
     respondPost(422, problem(422, code))
@@ -278,7 +279,7 @@ describe('CustomerReschedulePage', () => {
   it.each([
     [{ cancellationDeadlineMinutes: 180 }, 'Ya no puedes cambiar la hora por tu cuenta'],
     [{ cancellationDeadlineMinutes: 0 }, 'Ya no puedes cambiar la hora por tu cuenta'],
-    [{ rescheduleRemaining: 0 }, 'Ya usaste los cambios de este turno'],
+    [{ rescheduleRemaining: 0 }, 'Ya no puedes cambiar la hora por tu cuenta'],
     [{ status: 'cancelled_by_customer' }, 'Este turno ya no se puede mover'],
   ])('sin cambio posible (%o) no muestra el selector', async (appointment, headline) => {
     mockLoad({ appointment })

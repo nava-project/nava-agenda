@@ -11,6 +11,7 @@ package postgres_test
 
 import (
 	"context"
+	"reflect"
 	"testing"
 
 	"nava-agenda/internal/modules/shops"
@@ -23,6 +24,8 @@ const (
 	bookingPolicyShopUno = "00930001-0093-0093-0093-009300010001"
 	bookingPolicyShopDos = "00930002-0093-0093-0093-009300020002"
 )
+
+var twoReschedules = 2 // DEC-197: valor inicial de los negocios
 
 func TestBookingPolicyGet_Defaults_MatchesDEC083(t *testing.T) {
 	db := setupTestDB(t)
@@ -40,8 +43,15 @@ func TestBookingPolicyGet_Defaults_MatchesDEC083(t *testing.T) {
 		CancellationDeadlineMinutes: 20, LateCancellationClientAllowed: true,
 		LateCancellationReasonRequired: true,
 	}
+	// DEC-197: los negocios existentes conservan las 2 reprogramaciones y la cancelación encendida,
+	// sin tope por cliente.
+	if policy.ClientRescheduleLimit == nil || *policy.ClientRescheduleLimit != 2 ||
+		!policy.ClientCancellationAllowed || policy.ClientCancellationLimit != nil {
+		t.Fatalf("defaults de autogestión inesperados: %+v", policy)
+	}
 	got := policy
 	got.VersionToken = "" // comparado aparte: no es un default, es derivado de updated_at.
+	got.ClientRescheduleLimit, got.ClientCancellationAllowed = nil, false
 	if got != want {
 		t.Fatalf("expected defaults %+v, got %+v", want, got)
 	}
@@ -80,7 +90,7 @@ func TestBookingPolicyUpdate_ValidVersionToken_PersistsAndRoundTrips(t *testing.
 	result, err := repo.Update(context.Background(), bookingPolicyShopUno, shops.BookingPolicyUpdateInput{
 		MinAdvanceMinutes: 90, MaxAdvanceDays: 5, SlotGridMinutes: 30,
 		CancellationDeadlineMinutes: 60, LateCancellationClientAllowed: false,
-		LateCancellationReasonRequired: false, ExpectedVersionToken: before.VersionToken,
+		LateCancellationReasonRequired: false, ClientRescheduleLimit: &twoReschedules, ClientCancellationAllowed: true, ExpectedVersionToken: before.VersionToken,
 	})
 	if err != nil {
 		t.Fatalf("Update: %v", err)
@@ -101,7 +111,7 @@ func TestBookingPolicyUpdate_ValidVersionToken_PersistsAndRoundTrips(t *testing.
 	if err != nil || !found {
 		t.Fatalf("Get (after): found=%v err=%v", found, err)
 	}
-	if after != result.Policy {
+	if !reflect.DeepEqual(after, result.Policy) {
 		t.Fatalf("expected the re-read policy to match the update result, got %+v vs %+v", after, result.Policy)
 	}
 
@@ -113,7 +123,7 @@ func TestBookingPolicyUpdate_ValidVersionToken_PersistsAndRoundTrips(t *testing.
 	if _, err := repo.Update(context.Background(), bookingPolicyShopUno, shops.BookingPolicyUpdateInput{
 		MinAdvanceMinutes: 60, MaxAdvanceDays: 3, SlotGridMinutes: 15,
 		CancellationDeadlineMinutes: 20, LateCancellationClientAllowed: true,
-		LateCancellationReasonRequired: true, ExpectedVersionToken: after.VersionToken,
+		LateCancellationReasonRequired: true, ClientRescheduleLimit: &twoReschedules, ClientCancellationAllowed: true, ExpectedVersionToken: after.VersionToken,
 	}); err != nil {
 		t.Fatalf("Update (restore defaults): %v", err)
 	}
@@ -136,7 +146,7 @@ func TestBookingPolicyUpdate_StaleVersionToken_ReturnsVersionConflictWithoutWrit
 	fresh, err := repo.Update(context.Background(), bookingPolicyShopDos, shops.BookingPolicyUpdateInput{
 		MinAdvanceMinutes: 45, MaxAdvanceDays: 7, SlotGridMinutes: 7, // paso que DEC-083 rechazaba y DEC-133 admite.
 		CancellationDeadlineMinutes: 30, LateCancellationClientAllowed: true,
-		LateCancellationReasonRequired: true, ExpectedVersionToken: staleRead.VersionToken,
+		LateCancellationReasonRequired: true, ClientRescheduleLimit: &twoReschedules, ClientCancellationAllowed: true, ExpectedVersionToken: staleRead.VersionToken,
 	})
 	if err != nil || fresh.Outcome != shops.BookingPolicyUpdateOutcomeUpdated {
 		t.Fatalf("Update (intermediate write): outcome=%v err=%v", fresh.Outcome, err)
@@ -145,7 +155,7 @@ func TestBookingPolicyUpdate_StaleVersionToken_ReturnsVersionConflictWithoutWrit
 	result, err := repo.Update(context.Background(), bookingPolicyShopDos, shops.BookingPolicyUpdateInput{
 		MinAdvanceMinutes: 999, MaxAdvanceDays: 999, SlotGridMinutes: 5,
 		CancellationDeadlineMinutes: 999, LateCancellationClientAllowed: true,
-		LateCancellationReasonRequired: true, ExpectedVersionToken: staleRead.VersionToken,
+		LateCancellationReasonRequired: true, ClientRescheduleLimit: &twoReschedules, ClientCancellationAllowed: true, ExpectedVersionToken: staleRead.VersionToken,
 	})
 	if err != nil {
 		t.Fatalf("Update (stale): %v", err)
@@ -166,7 +176,7 @@ func TestBookingPolicyUpdate_StaleVersionToken_ReturnsVersionConflictWithoutWrit
 	if _, err := repo.Update(context.Background(), bookingPolicyShopDos, shops.BookingPolicyUpdateInput{
 		MinAdvanceMinutes: 60, MaxAdvanceDays: 3, SlotGridMinutes: 15,
 		CancellationDeadlineMinutes: 20, LateCancellationClientAllowed: true,
-		LateCancellationReasonRequired: true, ExpectedVersionToken: current.VersionToken,
+		LateCancellationReasonRequired: true, ClientRescheduleLimit: &twoReschedules, ClientCancellationAllowed: true, ExpectedVersionToken: current.VersionToken,
 	}); err != nil {
 		t.Fatalf("Update (restore defaults): %v", err)
 	}
@@ -181,7 +191,7 @@ func TestBookingPolicyUpdate_UnknownBusiness_ReturnsNotFound(t *testing.T) {
 	result, err := repo.Update(context.Background(), "99999999-9999-9999-9999-999999999999", shops.BookingPolicyUpdateInput{
 		MinAdvanceMinutes: 60, MaxAdvanceDays: 3, SlotGridMinutes: 15,
 		CancellationDeadlineMinutes: 20, LateCancellationClientAllowed: true,
-		LateCancellationReasonRequired: true, ExpectedVersionToken: "cualquier-token",
+		LateCancellationReasonRequired: true, ClientRescheduleLimit: &twoReschedules, ClientCancellationAllowed: true, ExpectedVersionToken: "cualquier-token",
 	})
 	if err != nil {
 		t.Fatalf("Update: %v", err)
@@ -210,7 +220,7 @@ func TestBookingPolicyGetAndUpdate_TenantAIsolatedFromTenantB(t *testing.T) {
 	result, err := repo.Update(context.Background(), bookingPolicyShopUno, shops.BookingPolicyUpdateInput{
 		MinAdvanceMinutes: 120, MaxAdvanceDays: 10, SlotGridMinutes: 60,
 		CancellationDeadlineMinutes: 120, LateCancellationClientAllowed: false,
-		LateCancellationReasonRequired: false, ExpectedVersionToken: unoBefore.VersionToken,
+		LateCancellationReasonRequired: false, ClientRescheduleLimit: &twoReschedules, ClientCancellationAllowed: true, ExpectedVersionToken: unoBefore.VersionToken,
 	})
 	if err != nil || result.Outcome != shops.BookingPolicyUpdateOutcomeUpdated {
 		t.Fatalf("Update(shopUno): outcome=%v err=%v", result.Outcome, err)
@@ -220,7 +230,7 @@ func TestBookingPolicyGetAndUpdate_TenantAIsolatedFromTenantB(t *testing.T) {
 	if err != nil || !found {
 		t.Fatalf("Get(shopDos, after): found=%v err=%v", found, err)
 	}
-	if dosAfter != dosBefore {
+	if !reflect.DeepEqual(dosAfter, dosBefore) {
 		t.Fatalf("RN-TEN-01: updating shopUno changed shopDos's policy: before=%+v after=%+v", dosBefore, dosAfter)
 	}
 
@@ -228,7 +238,7 @@ func TestBookingPolicyGetAndUpdate_TenantAIsolatedFromTenantB(t *testing.T) {
 	if _, err := repo.Update(context.Background(), bookingPolicyShopUno, shops.BookingPolicyUpdateInput{
 		MinAdvanceMinutes: 60, MaxAdvanceDays: 3, SlotGridMinutes: 15,
 		CancellationDeadlineMinutes: 20, LateCancellationClientAllowed: true,
-		LateCancellationReasonRequired: true, ExpectedVersionToken: result.Policy.VersionToken,
+		LateCancellationReasonRequired: true, ClientRescheduleLimit: &twoReschedules, ClientCancellationAllowed: true, ExpectedVersionToken: result.Policy.VersionToken,
 	}); err != nil {
 		t.Fatalf("Update (restore shopUno defaults): %v", err)
 	}
@@ -252,7 +262,7 @@ func TestBookingPolicyUpdate_InvalidValueBypassingService_HitsCheckConstraint(t 
 	_, err = repo.Update(context.Background(), bookingPolicyShopUno, shops.BookingPolicyUpdateInput{
 		MinAdvanceMinutes: 60, MaxAdvanceDays: 3, SlotGridMinutes: 61, // fuera del rango 1..60 de DEC-133.
 		CancellationDeadlineMinutes: 20, LateCancellationClientAllowed: true,
-		LateCancellationReasonRequired: true, ExpectedVersionToken: current.VersionToken,
+		LateCancellationReasonRequired: true, ClientRescheduleLimit: &twoReschedules, ClientCancellationAllowed: true, ExpectedVersionToken: current.VersionToken,
 	})
 	if err == nil {
 		t.Fatal("expected the database CHECK constraint to reject slotGridMinutes=61")

@@ -58,6 +58,8 @@ func TestServiceGetAppointmentByTokenHashesBeforeCallingRepository(t *testing.T)
 	if err != nil {
 		t.Fatalf("GetAppointmentByToken: %v", err)
 	}
+	// Sin la regla inyectada la cancelación propia se ofrece, como antes de DEC-197.
+	view.SelfCancellationAvailable = true
 	if got != view {
 		t.Fatalf("view = %+v, want %+v", got, view)
 	}
@@ -225,5 +227,49 @@ func TestServiceCancelAppointmentRepositoryFailureIsInternal(t *testing.T) {
 	appErr, ok := apperr.As(err)
 	if !ok || appErr.Kind != apperr.KindInternal {
 		t.Fatalf("esperaba Internal, obtuvo %v", err)
+	}
+}
+
+// DEC-197: «Mi turno» se entera de los topes del negocio por la regla única de booking que inyecta
+// cmd/api; sin tope de reprogramaciones no hay «quedan» (nil).
+func TestServiceGetAppointmentByToken_AppliesSelfServiceRules(t *testing.T) {
+	two := 2
+	blocked := func(allowed bool, limit *int, recent int) bool { return !allowed || (limit != nil && recent >= *limit) }
+	remaining := func(done int, limit *int) *int {
+		if limit == nil {
+			return nil
+		}
+		left := *limit - done
+		return &left
+	}
+	cases := []struct {
+		name          string
+		self          customeraccess.SelfService
+		wantAvailable bool
+		wantRemaining *int
+	}{
+		{"sin topes", customeraccess.SelfService{CancellationAllowed: true}, true, nil},
+		{"cancelar apagado", customeraccess.SelfService{}, false, nil},
+		{"tope de cancelaciones agotado", customeraccess.SelfService{CancellationAllowed: true, CancellationLimit: &two, RecentCancellations: 2}, false, nil},
+		{"quedan reprogramaciones", customeraccess.SelfService{CancellationAllowed: true, RescheduleLimit: &two}, true, &two},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &fakeRepository{view: customeraccess.AppointmentView{SelfService: tc.self}, found: true}
+			svc := customeraccess.NewService(repo,
+				customeraccess.WithSelfCancellationRule(blocked),
+				customeraccess.WithRescheduler(nil, remaining))
+			got, err := svc.GetAppointmentByToken(context.Background(), "token-en-claro")
+			if err != nil {
+				t.Fatalf("GetAppointmentByToken: %v", err)
+			}
+			if got.SelfCancellationAvailable != tc.wantAvailable {
+				t.Fatalf("SelfCancellationAvailable = %v, quiero %v", got.SelfCancellationAvailable, tc.wantAvailable)
+			}
+			if (got.RescheduleRemaining == nil) != (tc.wantRemaining == nil) ||
+				(tc.wantRemaining != nil && *got.RescheduleRemaining != *tc.wantRemaining) {
+				t.Fatalf("RescheduleRemaining = %v, quiero %v", got.RescheduleRemaining, tc.wantRemaining)
+			}
+		})
 	}
 }

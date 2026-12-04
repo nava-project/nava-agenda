@@ -50,7 +50,10 @@ const validBookingPolicyBody = `{
 	"slotGridMinutes": 15,
 	"cancellationDeadlineMinutes": 20,
 	"lateCancellationClientAllowed": true,
-	"lateCancellationReasonRequired": true
+	"lateCancellationReasonRequired": true,
+	"clientRescheduleLimit": 2,
+	"clientCancellationAllowed": true,
+	"clientCancellationLimit": null
 }`
 
 func requestWithPrincipalAndIfMatch(method, target string, body []byte, ifMatch string) *http.Request {
@@ -167,7 +170,7 @@ func TestUpdateBookingPolicyHandler_UnknownField_ReturnsInvalidRequest(t *testin
 	repo := &fakeBookingPolicyRepository{}
 	h := httpapi.NewUpdateBookingPolicyHandler(shops.NewBookingPolicyService(repo))
 
-	body := []byte(`{"minAdvanceMinutes":60,"maxAdvanceDays":3,"slotGridMinutes":15,"cancellationDeadlineMinutes":20,"lateCancellationClientAllowed":true,"lateCancellationReasonRequired":true,"businessId":"22222222-2222-2222-2222-222222222222"}`)
+	body := []byte(`{"minAdvanceMinutes":60,"maxAdvanceDays":3,"slotGridMinutes":15,"cancellationDeadlineMinutes":20,"lateCancellationClientAllowed":true,"lateCancellationReasonRequired":true,"clientRescheduleLimit":2,"clientCancellationAllowed":true,"clientCancellationLimit":null,"businessId":"22222222-2222-2222-2222-222222222222"}`)
 	req := requestWithPrincipalAndIfMatch(http.MethodPut, "/api/v1/private/settings/booking-policy", body, "tok-1")
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -198,7 +201,7 @@ func TestUpdateBookingPolicyHandler_FieldOutOfRange_ReturnsUnprocessableEntity(t
 	repo := &fakeBookingPolicyRepository{}
 	h := httpapi.NewUpdateBookingPolicyHandler(shops.NewBookingPolicyService(repo))
 
-	body := []byte(`{"minAdvanceMinutes":9999,"maxAdvanceDays":3,"slotGridMinutes":15,"cancellationDeadlineMinutes":20,"lateCancellationClientAllowed":true,"lateCancellationReasonRequired":true}`)
+	body := []byte(`{"minAdvanceMinutes":9999,"maxAdvanceDays":3,"slotGridMinutes":15,"cancellationDeadlineMinutes":20,"lateCancellationClientAllowed":true,"lateCancellationReasonRequired":true,"clientRescheduleLimit":2,"clientCancellationAllowed":true,"clientCancellationLimit":null}`)
 	req := requestWithPrincipalAndIfMatch(http.MethodPut, "/api/v1/private/settings/booking-policy", body, "tok-1")
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -215,7 +218,7 @@ func TestUpdateBookingPolicyHandler_IncoherentPolicy_ReturnsUnprocessableEntity(
 	repo := &fakeBookingPolicyRepository{}
 	h := httpapi.NewUpdateBookingPolicyHandler(shops.NewBookingPolicyService(repo))
 
-	body := []byte(`{"minAdvanceMinutes":60,"maxAdvanceDays":3,"slotGridMinutes":15,"cancellationDeadlineMinutes":20,"lateCancellationClientAllowed":false,"lateCancellationReasonRequired":true}`)
+	body := []byte(`{"minAdvanceMinutes":60,"maxAdvanceDays":3,"slotGridMinutes":15,"cancellationDeadlineMinutes":20,"lateCancellationClientAllowed":false,"lateCancellationReasonRequired":true,"clientRescheduleLimit":2,"clientCancellationAllowed":true,"clientCancellationLimit":null}`)
 	req := requestWithPrincipalAndIfMatch(http.MethodPut, "/api/v1/private/settings/booking-policy", body, "tok-1")
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -253,4 +256,92 @@ func TestUpdateBookingPolicyHandler_MissingPrincipalInContext_ReturnsSafe500(t *
 	if len(repo.updateCalls) != 0 {
 		t.Fatal("expected Repository.Update to never be invoked without a principal in context")
 	}
+}
+
+// --- Autogestión del cliente (DEC-197) ---------------------------------------
+
+func putBookingPolicy(t *testing.T, body string) (*httptest.ResponseRecorder, *fakeBookingPolicyRepository) {
+	t.Helper()
+	repo := &fakeBookingPolicyRepository{updateResult: shops.BookingPolicyUpdateResult{Outcome: shops.BookingPolicyUpdateOutcomeUpdated}}
+	h := httpapi.NewUpdateBookingPolicyHandler(shops.NewBookingPolicyService(repo))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, requestWithPrincipalAndIfMatch(http.MethodPut, "/api/v1/private/settings/booking-policy", []byte(body), "tok-1"))
+	return rec, repo
+}
+
+const policyBodyStart = `{"minAdvanceMinutes":60,"maxAdvanceDays":3,"slotGridMinutes":15,"cancellationDeadlineMinutes":20,"lateCancellationClientAllowed":true,"lateCancellationReasonRequired":true`
+
+// Un cliente web viejo que no envía los tres campos no debe apagar la cancelación ni quitar el tope
+// sin querer: la ausencia se rechaza, solo `null` significa «sin tope».
+func TestUpdateBookingPolicyHandler_MissingSelfServiceFields_AreRejectedNotDefaulted(t *testing.T) {
+	for name, body := range map[string]string{
+		"ninguno":              policyBodyStart + `}`,
+		"sin interruptor":      policyBodyStart + `,"clientRescheduleLimit":2,"clientCancellationLimit":null}`,
+		"sin tope reagendas":   policyBodyStart + `,"clientCancellationAllowed":true,"clientCancellationLimit":null}`,
+		"sin tope cancelación": policyBodyStart + `,"clientRescheduleLimit":2,"clientCancellationAllowed":true}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			rec, repo := putBookingPolicy(t, body)
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("expected 400, got %d: %s", rec.Code, rec.Body.String())
+			}
+			if len(repo.updateCalls) != 0 {
+				t.Fatal("una solicitud incompleta no debe escribir")
+			}
+		})
+	}
+}
+
+func TestUpdateBookingPolicyHandler_SelfServiceValues_ReachTheRepository(t *testing.T) {
+	cases := map[string]struct {
+		body                string
+		wantReschedule      *int
+		wantAllowed         bool
+		wantCancellationCap *int
+	}{
+		"sin tope":         {policyBodyStart + `,"clientRescheduleLimit":null,"clientCancellationAllowed":true,"clientCancellationLimit":null}`, nil, true, nil},
+		"reagendar cero":   {policyBodyStart + `,"clientRescheduleLimit":0,"clientCancellationAllowed":true,"clientCancellationLimit":3}`, ptr(0), true, ptr(3)},
+		"cancelar apagado": {policyBodyStart + `,"clientRescheduleLimit":5,"clientCancellationAllowed":false,"clientCancellationLimit":null}`, ptr(5), false, nil},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			rec, repo := putBookingPolicy(t, tc.body)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+			}
+			got := repo.updateCalls[0].input
+			if !equalLimit(got.ClientRescheduleLimit, tc.wantReschedule) || got.ClientCancellationAllowed != tc.wantAllowed ||
+				!equalLimit(got.ClientCancellationLimit, tc.wantCancellationCap) {
+				t.Fatalf("input = %+v", got)
+			}
+		})
+	}
+}
+
+func TestUpdateBookingPolicyHandler_SelfServiceOutOfRange_ReturnsUnprocessableEntity(t *testing.T) {
+	for name, body := range map[string]string{
+		"reagendar negativo":   policyBodyStart + `,"clientRescheduleLimit":-1,"clientCancellationAllowed":true,"clientCancellationLimit":null}`,
+		"reagendar sobre tope": policyBodyStart + `,"clientRescheduleLimit":21,"clientCancellationAllowed":true,"clientCancellationLimit":null}`,
+		"cancelar cero":        policyBodyStart + `,"clientRescheduleLimit":2,"clientCancellationAllowed":true,"clientCancellationLimit":0}`,
+		"cancelar sobre tope":  policyBodyStart + `,"clientRescheduleLimit":2,"clientCancellationAllowed":true,"clientCancellationLimit":21}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			rec, repo := putBookingPolicy(t, body)
+			if rec.Code != http.StatusUnprocessableEntity {
+				t.Fatalf("expected 422, got %d: %s", rec.Code, rec.Body.String())
+			}
+			if len(repo.updateCalls) != 0 {
+				t.Fatal("un valor fuera de rango no debe escribir")
+			}
+		})
+	}
+}
+
+func ptr(n int) *int { return &n }
+
+func equalLimit(a, b *int) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
 }

@@ -23,6 +23,8 @@ import { toFormValues, type BookingPolicyFormValues } from '../model/bookingPoli
 import {
   validateAdvanceWithinWindow,
   validateCancellationDeadlineMinutes,
+  validateClientCancellationLimit,
+  validateClientRescheduleLimit,
   validateLateCancellationCoherence,
   validateMaxAdvanceDays,
   validateMinAdvanceMinutes,
@@ -50,6 +52,9 @@ const form = reactive<BookingPolicyFormValues>({
   cancellationDeadlineMinutes: 20,
   lateCancellationClientAllowed: true,
   lateCancellationReasonRequired: true,
+  clientRescheduleLimit: 2,
+  clientCancellationAllowed: true,
+  clientCancellationLimit: null,
 })
 // Último valor confirmado por el servidor: contra él se mide qué cambió y a él
 // vuelve «Descartar».
@@ -64,7 +69,9 @@ type FieldErrors = Partial<
     | 'maxAdvanceDays'
     | 'slotGridMinutes'
     | 'cancellationDeadlineMinutes'
-    | 'lateCancellation',
+    | 'lateCancellation'
+    | 'clientRescheduleLimit'
+    | 'clientCancellationLimit',
     string
   >
 >
@@ -116,6 +123,13 @@ function runValidation(): FieldErrors {
     form.lateCancellationReasonRequired,
   )
   if (coherenceError) errors.lateCancellation = coherenceError
+  const rescheduleLimitError = validateClientRescheduleLimit(form.clientRescheduleLimit)
+  if (rescheduleLimitError) errors.clientRescheduleLimit = rescheduleLimitError
+  // Con el interruptor apagado el tope no se usa: no se valida lo que no se ve.
+  const cancellationLimitError = form.clientCancellationAllowed
+    ? validateClientCancellationLimit(form.clientCancellationLimit)
+    : undefined
+  if (cancellationLimitError) errors.clientCancellationLimit = cancellationLimitError
   return errors
 }
 
@@ -142,6 +156,20 @@ function capSlotGridField(event: Event) {
   }
 }
 
+// Un límite vacío es «sin límite» (null), no 0: el cero significa «no se permite» (DEC-197).
+function onLimitFieldInput(
+  field: 'clientRescheduleLimit' | 'clientCancellationLimit',
+  value: string | number,
+) {
+  form[field] = value === '' || value === null ? null : Number(value)
+  if (attemptedSubmit.value) fieldErrors.value = runValidation()
+}
+
+function onClientCancellationAllowedInput(value: boolean) {
+  form.clientCancellationAllowed = value
+  if (attemptedSubmit.value) fieldErrors.value = runValidation()
+}
+
 function onLateCancellationClientAllowedInput(value: boolean) {
   form.lateCancellationClientAllowed = value
   if (attemptedSubmit.value) fieldErrors.value = runValidation()
@@ -164,9 +192,19 @@ const cancellationDirty = computed(
     form.lateCancellationClientAllowed !== savedForm.value.lateCancellationClientAllowed ||
     form.lateCancellationReasonRequired !== savedForm.value.lateCancellationReasonRequired,
 )
-const dirty = computed(() => windowDirty.value || cancellationDirty.value)
+const selfServiceDirty = computed(
+  () =>
+    form.clientRescheduleLimit !== savedForm.value.clientRescheduleLimit ||
+    form.clientCancellationAllowed !== savedForm.value.clientCancellationAllowed ||
+    form.clientCancellationLimit !== savedForm.value.clientCancellationLimit,
+)
+const dirty = computed(() => windowDirty.value || cancellationDirty.value || selfServiceDirty.value)
 const dirtySummary = computed(() =>
-  [windowDirty.value && 'Ventana de reserva', cancellationDirty.value && 'Cancelación']
+  [
+    windowDirty.value && 'Ventana de reserva',
+    cancellationDirty.value && 'Cancelación',
+    selfServiceDirty.value && 'Autogestión del cliente',
+  ]
     .filter(Boolean)
     .join(' · '),
 )
@@ -450,6 +488,56 @@ function onReloadAfterConflict() {
                 {{ fieldErrors.lateCancellation }}
               </p>
             </fieldset>
+          </SettingsPanel>
+
+          <!-- Autogestión del cliente (DEC-197) -->
+          <SettingsPanel
+            id="reserva-autogestion"
+            title="Autogestión del cliente"
+            description="Cuánto puede resolver el cliente por su cuenta antes de tener que contactarte."
+            scope="shop"
+            :scope-label="`Para ${v.allTheBusiness}`"
+          >
+            <BaseInput
+              :model-value="form.clientRescheduleLimit ?? ''"
+              type="number"
+              name="clientRescheduleLimit"
+              label="Cambios de hora por turno"
+              hint="Cuántas veces puede el cliente cambiar la hora de un mismo turno. Vacío: sin límite. 0: no puede cambiarla."
+              :min="0"
+              :max="20"
+              :disabled="saveStatus === 'saving'"
+              :error="fieldErrors.clientRescheduleLimit"
+              @update:model-value="(value) => onLimitFieldInput('clientRescheduleLimit', value)"
+            />
+
+            <fieldset class="policy-fieldset">
+              <legend class="policy-field__label">Cancelación por cuenta del cliente</legend>
+              <SwitchField
+                :model-value="form.clientCancellationAllowed"
+                label="El cliente puede cancelar por su cuenta"
+                :disabled="saveStatus === 'saving'"
+                @update:model-value="onClientCancellationAllowedInput"
+              />
+              <p v-if="!form.clientCancellationAllowed" class="policy-field__hint">
+                Apagado, el cliente no ve la opción de cancelar: se le indica que contacte a
+                {{ v.toTheBusiness }}.
+              </p>
+            </fieldset>
+
+            <BaseInput
+              v-if="form.clientCancellationAllowed"
+              :model-value="form.clientCancellationLimit ?? ''"
+              type="number"
+              name="clientCancellationLimit"
+              label="Cancelaciones por cliente en 30 días"
+              hint="Máximo de veces que un mismo cliente puede cancelar en los últimos 30 días, a tiempo o tarde. Vacío: sin límite."
+              :min="1"
+              :max="20"
+              :disabled="saveStatus === 'saving'"
+              :error="fieldErrors.clientCancellationLimit"
+              @update:model-value="(value) => onLimitFieldInput('clientCancellationLimit', value)"
+            />
           </SettingsPanel>
 
           <div class="booking-policy-page__save">

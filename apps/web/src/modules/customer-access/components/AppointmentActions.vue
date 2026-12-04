@@ -107,13 +107,18 @@ const reschedule = computed(() => {
       available: true as const,
       href: `/mi-turno/${encodeURIComponent(props.token)}/reprogramar`,
       hint:
-        availability.remaining === 1
-          ? 'Elige otro día u hora. Te queda 1 cambio.'
-          : `Elige otro día u hora. Puedes cambiarla hasta ${availability.remaining} veces.`,
+        availability.remaining === null
+          ? 'Elige otro día u hora.'
+          : availability.remaining === 1
+            ? 'Elige otro día u hora. Te queda 1 cambio.'
+            : `Elige otro día u hora. Puedes cambiarla hasta ${availability.remaining} veces.`,
     }
   }
   if (availability.reason === 'limit-reached') {
-    return { available: false as const, hint: 'Ya usaste los cambios de hora de este turno.' }
+    return {
+      available: false as const,
+      hint: `No puedes cambiar la hora de este turno por tu cuenta. Contacta directamente ${v.value.toTheBusiness}.`,
+    }
   }
   return {
     available: false as const,
@@ -133,6 +138,9 @@ const cancelHint = computed(() => {
         ? 'Ya pasó el plazo sin costo: puedes cancelar indicando el motivo.'
         : 'Ya pasó el plazo sin costo, pero aún puedes cancelar.'
     default:
+      if (availability.reason === 'not-allowed') {
+        return `No puedes cancelar este turno desde aquí. Contacta directamente ${v.value.toTheBusiness}.`
+      }
       return `Ya no se puede cancelar desde aquí. Contacta directamente ${v.value.toTheBusiness}.`
   }
 })

@@ -6,7 +6,7 @@
 // por delante, y el rechazo del servidor (que siempre prevalece sobre la pista local
 // de `cancellationAvailability`, que usa el reloj del dispositivo).
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { BaseAlert, PhoneDisplay, SunDiamond } from '@/shared/ui'
+import { BaseAlert, SunDiamond } from '@/shared/ui'
 import type { Vocabulary } from '@/shared/model'
 import {
   CANCELLATION_REASON_MAX_LENGTH,
@@ -63,7 +63,16 @@ const unavailableText = computed(() => {
   if (hint.value.mode === 'unavailable' && hint.value.reason === 'started') {
     return `Tu turno ya empezó, así que no puedes cancelarlo desde aquí. Contacta directamente ${props.vocabulary.toTheBusiness}.`
   }
+  if (hint.value.mode === 'unavailable' && hint.value.reason === 'not-allowed') {
+    return `${props.vocabulary.ThisBusiness} no permite cancelar este turno por tu cuenta. Contacta directamente ${props.vocabulary.toTheBusiness} para cancelar.`
+  }
   return `El plazo para cancelar por tu cuenta ya venció. Contacta directamente ${props.vocabulary.toTheBusiness} para cancelar.`
+})
+
+// wa.me exige el número solo con dígitos (E.164 sin «+»); sin dígitos suficientes no hay enlace.
+const whatsAppHref = computed(() => {
+  const digits = (props.appointment.businessContactPhone ?? '').replace(/\D/g, '')
+  return digits.length >= 8 ? `https://wa.me/${digits}` : null
 })
 
 const hasContact = computed(
@@ -122,28 +131,38 @@ function onSubmit() {
   <!-- v2 (DEC-188): bloque sobrio. «Cancelar turno» es secundaria (contorno) y la
        confirmación es la única acción roja; nada usa el color del negocio. -->
   <section class="mt-section appointment-cancel" aria-labelledby="appointment-cancel-title">
+    <!-- Si no se puede cancelar por cuenta propia, el título no promete una acción que no existe. -->
     <h2 id="appointment-cancel-title" ref="title" :tabindex="startOpen ? -1 : undefined">
-      Cancelar turno
+      {{ unavailable ? '¿Necesitas cancelar?' : 'Cancelar turno' }}
     </h2>
 
     <template v-if="unavailable">
       <BaseAlert variant="warning" role="status">
         {{ unavailableText }}
       </BaseAlert>
-      <p v-if="hasContact" class="mt-section__lead">
-        Contacto:
-        <a v-if="appointment.businessContactPhone" :href="`tel:${appointment.businessContactPhone}`"
-          ><PhoneDisplay :value="appointment.businessContactPhone"
-        /></a>
-        <template v-if="appointment.businessContactPhone && appointment.businessContactEmail">
-          ·
-        </template>
+      <!-- Contacto tocable: WhatsApp (el teléfono del negocio), llamar y correo. -->
+      <div v-if="hasContact" class="mt-section__actions appointment-cancel__contact">
+        <a
+          v-if="whatsAppHref"
+          class="mt-button"
+          :href="whatsAppHref"
+          target="_blank"
+          rel="noopener noreferrer"
+          >Escribir por WhatsApp</a
+        >
+        <a
+          v-if="appointment.businessContactPhone"
+          class="mt-button"
+          :href="`tel:${appointment.businessContactPhone}`"
+          >Llamar</a
+        >
         <a
           v-if="appointment.businessContactEmail"
+          class="mt-button"
           :href="`mailto:${appointment.businessContactEmail}`"
-          >{{ appointment.businessContactEmail }}</a
+          >Escribir por correo</a
         >
-      </p>
+      </div>
       <p v-else class="mt-section__lead">Escríbele por el mismo medio por el que reservaste.</p>
     </template>
 
