@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -58,6 +59,8 @@ func (r *Repository) ResolveAppointmentByTokenHash(ctx context.Context, tokenHas
 		reviewRating    *int
 		reviewComment   *string
 		reviewCreatedAt *time.Time
+		slug            *string
+		logoVersion     *time.Time
 	)
 	viewFound := false
 	err = r.db.InTenantTx(ctx, businessID, func(ctx context.Context, q database.Queries) error {
@@ -69,7 +72,8 @@ func (r *Repository) ResolveAppointmentByTokenHash(ctx context.Context, tokenHas
 			        bs.late_cancellation_reason_required,
 			        bs.business_term, bs.business_term_gender,
 			        bs.professional_term, bs.professional_term_plural, bs.professional_term_gender,
-			        bs.brand_accent,
+			        bs.brand_accent, bs.public_slug,
+			        (SELECT l.updated_at FROM business_logo l WHERE l.business_id = bs.id),
 			        rv.rating, rv.comment, rv.created_at,
 			        bs.contact_email, bs.contact_phone, ap.id, ap.updated_at,
 			        (SELECT count(*)
@@ -96,7 +100,7 @@ func (r *Repository) ResolveAppointmentByTokenHash(ctx context.Context, tokenHas
 			&view.Vocabulary.BusinessTerm, &view.Vocabulary.BusinessTermGender,
 			&view.Vocabulary.ProfessionalTerm, &view.Vocabulary.ProfessionalTermPlural,
 			&view.Vocabulary.ProfessionalTermGender,
-			&view.BrandAccent,
+			&view.BrandAccent, &slug, &logoVersion,
 			&reviewRating, &reviewComment, &reviewCreatedAt,
 			&view.BusinessContactEmail, &view.BusinessContactPhone, &view.AppointmentID, &view.UpdatedAt,
 			&view.CustomerReschedules,
@@ -104,6 +108,10 @@ func (r *Repository) ResolveAppointmentByTokenHash(ctx context.Context, tokenHas
 		switch {
 		case err == nil:
 			viewFound = true
+			if slug != nil && logoVersion != nil {
+				path := publicLogoPath(*slug, *logoVersion)
+				view.LogoPath = &path
+			}
 			if reviewRating != nil && reviewCreatedAt != nil {
 				view.Review = &customeraccess.ReviewView{Rating: *reviewRating, Comment: reviewComment, CreatedAt: *reviewCreatedAt}
 			}
@@ -171,4 +179,11 @@ func (r *Repository) ResolveCancellationTarget(ctx context.Context, tokenHash st
 		return customeraccess.CancellationTarget{}, false, fmt.Errorf("customeraccess/postgres: read cancellation target: %w", err)
 	}
 	return target, targetFound, nil
+}
+
+// publicLogoPath arma la ruta pública del logo (DEC-195), con la versión como parámetro `v`
+// para que la caché del navegador nunca sirva uno anterior. El slug es [a-z0-9-] por
+// business_public_slug_ck, así que no necesita escape.
+func publicLogoPath(slug string, version time.Time) string {
+	return "/api/v1/public/businesses/" + slug + "/logo?v=" + url.QueryEscape(version.UTC().Format(time.RFC3339Nano))
 }

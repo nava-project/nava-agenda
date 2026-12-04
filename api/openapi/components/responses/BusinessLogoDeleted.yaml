@@ -1,0 +1,7 @@
+# Respuesta 204 de DELETE /private/settings/brand/logo (DEC-195). Sin cuerpo.
+description: >
+  El negocio ya no tiene logo y vuelve a mostrar su nombre. Quitar un logo que no existe
+  también responde `204`: la operación es idempotente.
+headers:
+  X-Request-Id:
+    $ref: '../headers/XRequestId.yaml'

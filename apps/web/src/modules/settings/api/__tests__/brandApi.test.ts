@@ -46,7 +46,7 @@ describe('brandApi.fetchBrand', () => {
   it('maps a 200 body to a success outcome and asks the right path', async () => {
     getMock.mockResolvedValueOnce(ok(body))
 
-    expect(await fetchBrand()).toEqual({ kind: 'success', brand, location })
+    expect(await fetchBrand()).toEqual({ kind: 'success', brand, location, logoUpdatedAt: null })
     expect(getMock).toHaveBeenCalledWith('/private/settings/brand')
   })
 
@@ -63,13 +63,14 @@ describe('brandApi.fetchBrand', () => {
       kind: 'success',
       brand: { ...brand, panelProfile: 'solo' },
       location,
+      logoUpdatedAt: null,
     })
   })
 
   it('falls back to the full panel when the profile is one this client does not know', async () => {
     getMock.mockResolvedValueOnce(ok({ ...body, panelProfile: 'team' }))
 
-    expect(await fetchBrand()).toEqual({ kind: 'success', brand, location })
+    expect(await fetchBrand()).toEqual({ kind: 'success', brand, location, logoUpdatedAt: null })
   })
 
   it('reads a business without address as null coordinates, never as empty text', async () => {
@@ -82,7 +83,12 @@ describe('brandApi.fetchBrand', () => {
     }
     getMock.mockResolvedValueOnce(ok({ ...brand, ...empty }))
 
-    expect(await fetchBrand()).toEqual({ kind: 'success', brand, location: empty })
+    expect(await fetchBrand()).toEqual({
+      kind: 'success',
+      brand,
+      location: empty,
+      logoUpdatedAt: null,
+    })
   })
 
   it.each([401, 404, 500])('maps a %s to unexpected-error (401 is handled globally)', async (s) => {
@@ -124,6 +130,7 @@ describe('brandApi.saveBrand', () => {
       kind: 'success',
       brand: { ...brand, businessTerm: 'salón de belleza' },
       location,
+      logoUpdatedAt: null,
     })
   })
 

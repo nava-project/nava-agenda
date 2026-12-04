@@ -215,3 +215,27 @@ func (s *Service) PublicProfessionalPhoto(ctx context.Context, rawSlug string, r
 func errPublicProfessionalPhotoNotFound() error {
 	return apperr.NotFound("no existe una fotografía pública con ese identificador")
 }
+
+// PublicBusinessLogo devuelve el logo de un negocio (DEC-195). Un slug inválido,
+// desconocido o un negocio sin logo producen el MISMO apperr.NotFound.
+func (s *Service) PublicBusinessLogo(ctx context.Context, rawSlug string) (PublicBusinessLogo, error) {
+	if err := ctx.Err(); err != nil {
+		return PublicBusinessLogo{}, apperr.Internal(fmt.Errorf("publicbooking: contexto cancelado antes de leer el logo público: %w", err))
+	}
+	slug := strings.TrimSpace(rawSlug)
+	if slug == "" || len(slug) > MaxSlugLength {
+		return PublicBusinessLogo{}, errPublicBusinessLogoNotFound()
+	}
+	logo, found, err := s.repo.GetPublicBusinessLogo(ctx, slug)
+	if err != nil {
+		return PublicBusinessLogo{}, apperr.Internal(fmt.Errorf("publicbooking: leer logo público: %w", err))
+	}
+	if !found {
+		return PublicBusinessLogo{}, errPublicBusinessLogoNotFound()
+	}
+	return logo, nil
+}
+
+func errPublicBusinessLogoNotFound() error {
+	return apperr.NotFound("no existe un logo público con ese identificador")
+}

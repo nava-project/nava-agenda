@@ -5,6 +5,19 @@ Ver [`nava-docs/agenda/06-api/estandar-openapi.md`](https://github.com/nava-proj
 sección 18 para qué cuenta como cambio compatible o incompatible.
 
 
+## 3.3.0 · 2026-12-04
+
+### Agregado
+
+- Logo del negocio, issue #878, `DEC-195`: `PUT`, `GET` y `DELETE /private/settings/brand/logo` y
+  `GET /public/businesses/{slug}/logo`. Compatible (sección 18): operaciones nuevas.
+- `logoUpdatedAt` (nullable) en `BrandResponse` y en `PublicBusinessProfile`: la versión del logo.
+  Compatible: campo de respuesta nuevo.
+- `logoUrl` (nullable) en `CustomerAppointmentResponse` (`GET /customer/appointments/{token}`): la
+  ruta pública del logo para «Mi turno». Compatible: campo de respuesta nuevo.
+- `logoUpdatedAt` (nullable) en `business` de `SessionContextResponse` (`GET /private/auth/session`):
+  para que la cabecera del panel muestre el logo. Compatible: campo de respuesta nuevo.
+
 ## 3.2.0 · 2026-12-04
 
 ### Agregado

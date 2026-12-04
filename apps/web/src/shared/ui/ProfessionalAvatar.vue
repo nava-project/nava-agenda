@@ -146,7 +146,10 @@ const showPendant = computed(
   display: block;
   width: 100%;
   height: 100%;
+  /* La foto se recorta para llenar el marco, centrada (DEC-195): nunca se estira ni se
+     deja con franjas. */
   object-fit: cover;
+  object-position: center;
   border-radius: 1px;
 }
 

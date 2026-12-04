@@ -442,7 +442,7 @@ const failedRequestId = computed(() =>
             <ProfessionalAvatar
               :full-name="professionals[0]!.fullName"
               :photo-url="publicProfessionalPhotoUrl(props.slug, professionals[0]!)"
-              size="closed"
+              size="portrait"
             />
             <span
               >Te atiende <strong>{{ professionals[0]!.fullName }}</strong></span
@@ -490,7 +490,7 @@ const failedRequestId = computed(() =>
               <ProfessionalAvatar
                 :full-name="professional.fullName"
                 :photo-url="publicProfessionalPhotoUrl(props.slug, professional)"
-                size="closed"
+                size="row"
               />
               {{ professional.fullName }}
             </button>

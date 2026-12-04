@@ -23,9 +23,16 @@ properties:
       name:
         type: string
         description: Nombre del negocio activo.
+      logoUpdatedAt:
+        type: [string, 'null']
+        format: date-time
+        description: >
+          Versión del logo del negocio (`DEC-195`); `null` si no tiene. Con ella el panel pide
+          `GET /private/settings/brand/logo?v=…` para pintar su cabecera.
     required:
       - id
       - name
+      - logoUpdatedAt
   expiresAt:
     type: string
     format: date-time

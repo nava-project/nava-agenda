@@ -31,6 +31,9 @@ type BusinessProfile struct {
 	// Configuración (DEC-110); la reserva pública la usa para pintar su enlace
 	// (DEC-171). Siempre es una clave de business_brand_accent_ck.
 	BrandAccent string
+	// LogoUpdatedAt es la versión del logo del negocio (DEC-195); nil si no tiene. La
+	// reserva pública arma con ella la URL del logo.
+	LogoUpdatedAt *time.Time
 	// GooglePlaceID es la ficha de Google del negocio (DEC-129, HU-101), nil
 	// sin ficha. Es solo para el servidor: el perfil público nunca lo expone, el
 	// navegador recibe únicamente lo que Google devuelve ya recortado.
@@ -264,6 +267,14 @@ type PublicProfessionalServicesListResult struct {
 // mismo contenido que `professional_photo`, entregado solo si el profesional es
 // elegible en la reserva pública.
 type PublicProfessionalPhoto struct {
+	ContentType string
+	Data        []byte
+	UpdatedAt   time.Time
+}
+
+// PublicBusinessLogo es el logo público de un negocio (DEC-195): el mismo contenido que
+// `business_logo`.
+type PublicBusinessLogo struct {
 	ContentType string
 	Data        []byte
 	UpdatedAt   time.Time

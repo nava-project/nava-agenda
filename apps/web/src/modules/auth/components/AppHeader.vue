@@ -12,12 +12,19 @@
 // y "Nuevo turno" usa el acento latón reservado para foco destacado; la
 // lógica de cierre de sesión vive en `useLogout` (compartida con el menú
 // "Más" del dock en móvil, ver AppNav.vue).
-import { NavaWordmark } from '@/shared/ui'
+import { computed } from 'vue'
+import { BusinessBrand, PoweredByNava } from '@/shared/ui'
+import { privateBusinessLogoUrl } from '@/shared/api/businessLogoUrl'
 import { useLogout } from '../model/logout'
 
-defineProps<{
+// DEC-195: el protagonista de la cabecera es el negocio (logo y nombre grandes); Nava Agenda
+// queda como firma pequeña y discreta.
+const props = defineProps<{
   businessName: string
+  /** Versión del logo del negocio; null si no tiene. */
+  businessLogoUpdatedAt?: string | null
 }>()
+const logoUrl = computed(() => privateBusinessLogoUrl(props.businessLogoUpdatedAt))
 
 const { loggingOut, logout: onLogout } = useLogout()
 </script>
@@ -25,8 +32,7 @@ const { loggingOut, logout: onLogout } = useLogout()
 <template>
   <header class="app-header">
     <div class="app-header__identity">
-      <NavaWordmark variant="inverted" />
-      <p class="app-header__business" data-testid="business-name">{{ businessName }}</p>
+      <BusinessBrand :name="businessName" :logo-url="logoUrl" inverted />
     </div>
     <!-- El atlas de /panel no dibuja un botón con relleno en la barra, pero
          "no elimines... logout... existentes solo porque un PNG estático no
@@ -34,9 +40,12 @@ const { loggingOut, logout: onLogout } = useLogout()
          menos intrusiva posible" (autorización del propietario, 2026-09-03):
          texto discreto en vez del botón con filete anterior, siempre visible
          para cualquier persona con mouse, no solo al enfocar con teclado. -->
-    <button type="button" class="app-header__logout" :disabled="loggingOut" @click="onLogout">
-      Cerrar sesión
-    </button>
+    <div class="app-header__end">
+      <PoweredByNava inverted class="app-header__powered" />
+      <button type="button" class="app-header__logout" :disabled="loggingOut" @click="onLogout">
+        Cerrar sesión
+      </button>
+    </div>
   </header>
 </template>
 
@@ -58,26 +67,22 @@ const { loggingOut, logout: onLogout } = useLogout()
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 14px;
+  color: var(--color-on-strong);
 }
 
-.app-header__identity :deep(.nava-wordmark) {
-  font-size: 34px;
+.app-header__end {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-4);
 }
 
-.app-header__business {
-  /* El negocio, separado de la firma por un filete vertical y centrado con ella
-     (antes caía como subíndice bajo la línea base del logo). */
-  padding-left: 14px;
-  margin: 0;
-  overflow: hidden;
-  line-height: 24px;
-  border-left: 1px solid var(--color-border-subtle);
-  font-size: var(--font-size-body);
-  font-weight: 400;
-  color: var(--color-on-strong-muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* La firma de la plataforma baja a lo discreto: en móvil se oculta para dejar el ancho al
+   negocio; el cierre de sesión se conserva siempre. */
+@media (max-width: 640px) {
+  .app-header__powered {
+    display: none;
+  }
 }
 
 /* Texto discreto, no un botón con filete: pesa menos que "Nuevo turno" de
@@ -139,38 +144,9 @@ const { loggingOut, logout: onLogout } = useLogout()
     min-height: 59px;
     padding: 16px 20px;
   }
-
-  .app-header__business {
-    font-size: var(--font-size-body-sm);
-  }
-
-  /* En tableta y teléfono la firma a 34 px tapaba «Cerrar sesión» y a 320 px
-     desbordaba la pantalla (DEC-188, entrega 4a): baja a 22 px y el negocio va
-     debajo, sin dejar de verse (CA-012-04). */
-  .app-header__identity {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 2px;
-  }
-
-  .app-header__identity :deep(.nava-wordmark) {
-    font-size: 22px;
-  }
-
-  .app-header__business {
-    max-width: 100%;
-    padding-left: 0;
-    border-left: 0;
-  }
 }
 
-/* A 320–399 px la firma a 22 px aún se montaba sobre «Cerrar sesión» (la
-   firma no se encoge): baja a 18 px y el botón cede su relleno lateral. */
 @media (max-width: 399px) {
-  .app-header__identity :deep(.nava-wordmark) {
-    font-size: 18px;
-  }
-
   .app-header__logout {
     padding: 0 var(--space-1);
   }

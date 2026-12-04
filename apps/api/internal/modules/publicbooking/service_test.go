@@ -76,6 +76,10 @@ func (f *fakeRepository) ListPublicProfessionals(_ context.Context, slug string,
 	return f.professionalsResult, f.professionalsFound, f.professionalsErr
 }
 
+func (f *fakeRepository) GetPublicBusinessLogo(context.Context, string) (publicbooking.PublicBusinessLogo, bool, error) {
+	return publicbooking.PublicBusinessLogo{}, false, nil
+}
+
 func (f *fakeRepository) GetPublicProfessionalPhoto(_ context.Context, slug string, professionalID string) (publicbooking.PublicProfessionalPhoto, bool, error) {
 	f.photoCalls = append(f.photoCalls, photoCall{slug: slug, professionalID: professionalID})
 	return f.photoResult, f.photoFound, f.photoErr

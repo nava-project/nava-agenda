@@ -50,6 +50,11 @@ export const sessionBusinessName = computed(() =>
   state.bootstrap.status === 'authenticated' ? state.bootstrap.businessName : '',
 )
 
+/** Versión del logo del negocio de la sesión, o `null`: la cabecera del panel (DEC-195). */
+export const sessionBusinessLogoUpdatedAt = computed(() =>
+  state.bootstrap.status === 'authenticated' ? state.bootstrap.businessLogoUpdatedAt : null,
+)
+
 function setChecking(): void {
   state.bootstrap = { status: 'checking' }
 }
@@ -118,6 +123,16 @@ export async function ensureBootstrapped(): Promise<void> {
 export function updateBusinessName(name: string): void {
   if (state.bootstrap.status !== 'authenticated') return
   state.bootstrap = { ...state.bootstrap, businessName: name }
+}
+
+/**
+ * Actualiza la versión del logo del negocio del contexto ya autenticado: la cabecera lo
+ * refleja sin recargar. Se llama SOLO después de que el servidor confirma la subida o el
+ * borrado (DEC-195), igual criterio que `updateBusinessName`.
+ */
+export function updateBusinessLogo(logoUpdatedAt: string | null): void {
+  if (state.bootstrap.status !== 'authenticated') return
+  state.bootstrap = { ...state.bootstrap, businessLogoUpdatedAt: logoUpdatedAt }
 }
 
 /** Usada por LoginPage tras un acceso exitoso (DEC-060 no amplía

@@ -378,3 +378,36 @@ func TestBusinessName_UnknownID_ReturnsError(t *testing.T) {
 		t.Fatal("expected an error for an unknown business id, got nil")
 	}
 }
+
+// TestBusinessLogoVersion_IsPerTenantAndNilWithoutLogo: la versión del logo (DEC-195) es la
+// de cada negocio, y un negocio sin logo recibe nil.
+func TestBusinessLogoVersion_IsPerTenantAndNilWithoutLogo(t *testing.T) {
+	db := setupTestDB(t)
+	defer db.Close()
+	repo := authpostgres.New(db)
+	ctx := context.Background()
+
+	t.Cleanup(func() {
+		_ = db.InTenantTx(ctx, database.BusinessID(shopA), func(ctx context.Context, q database.Queries) error {
+			_, err := q.Exec(ctx, `DELETE FROM business_logo WHERE business_id = $1`, shopA)
+			return err
+		})
+	})
+	if err := db.InTenantTx(ctx, database.BusinessID(shopA), func(ctx context.Context, q database.Queries) error {
+		_, err := q.Exec(ctx,
+			`INSERT INTO business_logo (business_id, content_type, image) VALUES ($1, 'image/png', '\x89')
+			 ON CONFLICT (business_id) DO NOTHING`, shopA)
+		return err
+	}); err != nil {
+		t.Fatalf("seed logo: %v", err)
+	}
+
+	a, err := repo.BusinessLogoVersion(ctx, shopA)
+	if err != nil || a == nil {
+		t.Fatalf("shopA debe tener versión: %v err=%v", a, err)
+	}
+	b, err := repo.BusinessLogoVersion(ctx, shopB)
+	if err != nil || b != nil {
+		t.Fatalf("shopB no tiene logo y debe recibir nil: %v err=%v", b, err)
+	}
+}

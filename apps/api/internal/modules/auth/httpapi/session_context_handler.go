@@ -50,8 +50,9 @@ func (h *SessionContextHandler) ServeHTTP(w http.ResponseWriter, r *http.Request
 	w.WriteHeader(http.StatusOK)
 	_ = json.NewEncoder(w).Encode(SessionContextResponse{
 		Business: BusinessSummary{
-			ID:   sessionContext.BusinessID,
-			Name: sessionContext.BusinessName,
+			ID:            sessionContext.BusinessID,
+			Name:          sessionContext.BusinessName,
+			LogoUpdatedAt: sessionContext.LogoUpdatedAt,
 		},
 		ExpiresAt: sessionContext.ExpiresAt,
 	})

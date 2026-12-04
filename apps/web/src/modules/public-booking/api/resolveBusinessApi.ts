@@ -48,6 +48,7 @@ export async function resolveBusiness(slug: string): Promise<ResolveBusinessOutc
           // DEC-171: una clave que este cliente no conoce (servidor más nuevo) cae
           // en latón, nunca en un color sin contraste comprobado.
           brandAccent: isBrandAccentKey(data.brandAccent) ? data.brandAccent : DEFAULT_BRAND_ACCENT,
+          logoUpdatedAt: data.logoUpdatedAt ?? null,
           // DEC-182: un servidor anterior al horario no trae estos campos; un día
           // que este cliente no reconoce se descarta en vez de pintarse mal.
           openingHours: (data.openingHours ?? []).filter((seg): seg is OpeningSegment =>

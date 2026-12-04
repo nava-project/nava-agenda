@@ -1,0 +1,26 @@
+# Respuesta 200 de GET /private/settings/brand/logo (DEC-195): los bytes del logo con ETag.
+description: Logo del negocio (JPEG o PNG).
+headers:
+  X-Request-Id:
+    $ref: '../headers/XRequestId.yaml'
+  ETag:
+    description: Validador de la versión de la imagen, derivado de `logoUpdatedAt`.
+    schema:
+      type: string
+      examples:
+        - '"1790769600000000"'
+  Cache-Control:
+    description: '`private, max-age=3600`.'
+    schema:
+      type: string
+      examples:
+        - private, max-age=3600
+content:
+  image/jpeg:
+    schema:
+      type: string
+      format: binary
+  image/png:
+    schema:
+      type: string
+      format: binary

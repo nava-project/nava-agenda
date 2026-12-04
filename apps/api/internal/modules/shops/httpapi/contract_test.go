@@ -350,6 +350,9 @@ func TestContract_BrandSchemas_MatchDTOFields(t *testing.T) {
 	response := loadYAML[schemaDoc](t, "api/openapi/components/schemas/BrandResponse.yaml")
 	responseFields := append(append([]string{}, brandFields...), panelProfileField)
 	responseFields = append(responseFields, locationResponseFields...)
+	// La versión del logo (DEC-195) solo viaja en la respuesta: el logo se sube por su propio
+	// recurso, no por el PATCH de la marca.
+	responseFields = append(responseFields, "logoUpdatedAt")
 	requireProps(t, response, responseFields)
 	for _, field := range locationResponseFields {
 		if !containsString(response.Required, field) {

@@ -40,6 +40,7 @@ const authenticated: SessionContextOutcome = {
   kind: 'authenticated',
   businessId: 'shop-1',
   businessName: 'Barbería de prueba',
+  businessLogoUpdatedAt: null,
   expiresAt: new Date(Date.now() + 60_000).toISOString(),
 }
 

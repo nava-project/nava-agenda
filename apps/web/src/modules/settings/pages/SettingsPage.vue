@@ -64,7 +64,7 @@ import {
   LocationPicker,
   PhoneField,
 } from '@/shared/ui'
-import { updateBusinessName } from '@/modules/auth'
+import { updateBusinessLogo, updateBusinessName } from '@/modules/auth'
 import { fetchBrand, saveBrand } from '../api/brandApi'
 import { fetchBusinessSettings, saveBusinessSettings } from '../api/settingsApi'
 import { toFormValues, type BusinessSettingsFormValues } from '../model/businessSettings'
@@ -95,6 +95,7 @@ import {
   validateName,
   validateTimezone,
 } from '../validation/settingsValidation'
+import BusinessLogoField from '../components/BusinessLogoField.vue'
 import OptionGroup from '../components/OptionGroup.vue'
 import LoginOtpPanel from '../components/LoginOtpPanel.vue'
 import ReminderPanel from '../components/ReminderPanel.vue'
@@ -125,6 +126,13 @@ const shop = reactive<BusinessSettingsFormValues>({
   contactPhone: '',
 })
 const brand = reactive<BrandSettings>({ ...DEFAULT_BRAND })
+// Versión del logo guardado (DEC-195); el logo se sube al instante, fuera del «Guardar cambios».
+const logoUpdatedAt = ref<string | null>(null)
+// El servidor ya confirmó la subida o el borrado: la cabecera del panel lo refleja sin recargar.
+function onLogoChanged(value: string | null) {
+  logoUpdatedAt.value = value
+  updateBusinessLogo(value)
+}
 // El teléfono de contacto se escribe en dos casillas (país y número nacional),
 // igual que en la reserva pública, pero `shop.contactPhone` sigue siendo el
 // único valor: un E.164 completo, o '' si no hay teléfono. Las casillas son su
@@ -190,6 +198,7 @@ async function load() {
     if (shopOutcome.kind === 'success' && brandOutcome.kind === 'success') {
       Object.assign(shop, toFormValues(shopOutcome.settings))
       Object.assign(brand, brandOutcome.brand)
+      logoUpdatedAt.value = brandOutcome.logoUpdatedAt
       savedShop.value = { ...shop }
       savedBrand.value = { ...brandOutcome.brand }
       Object.assign(location, draftFromSaved(brandOutcome.location))
@@ -826,7 +835,7 @@ const previewClass = computed(() => ({ 'settings-page__preview--changed': brandD
           <SettingsPanel
             id="configuracion-marca"
             title="Marca"
-            description="El nombre y el color con los que tu equipo reconoce el panel."
+            description="El nombre, el logo y el color con los que tu equipo y tus clientes reconocen el negocio."
             scope="shop"
             :scope-label="`Para ${v.theBusiness}`"
           >
@@ -841,6 +850,13 @@ const previewClass = computed(() => ({ 'settings-page__preview--changed': brandD
               :error="fieldErrors.name"
               :class="{ 'settings-input--filled': !!shop.name }"
               @update:model-value="(value) => onShopInput('name', value)"
+            />
+
+            <BusinessLogoField
+              :logo-updated-at="logoUpdatedAt"
+              :business-name="shop.name"
+              :disabled="saving"
+              @update:logo-updated-at="onLogoChanged"
             />
 
             <div class="settings-field">

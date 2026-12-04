@@ -51,7 +51,24 @@ describe('sessionContextApi.fetchSessionContext (cliente tipado)', () => {
       kind: 'authenticated',
       businessId: 'shop-1',
       businessName: 'Barbería de prueba',
+      businessLogoUpdatedAt: null,
       expiresAt: '2026-09-12T12:00:00Z',
+    })
+  })
+
+  it('carries the logo version of the business (DEC-195)', async () => {
+    getMock.mockResolvedValueOnce(
+      ok({
+        business: {
+          id: 'shop-1',
+          name: 'Barbería de prueba',
+          logoUpdatedAt: '2026-12-04T15:00:00Z',
+        },
+        expiresAt: '2026-09-12T12:00:00Z',
+      }),
+    )
+    expect(await fetchSessionContext()).toMatchObject({
+      businessLogoUpdatedAt: '2026-12-04T15:00:00Z',
     })
   })
 

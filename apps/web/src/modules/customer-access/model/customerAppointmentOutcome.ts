@@ -80,6 +80,8 @@ export interface CustomerAppointment {
   vocabulary: VocabularyTerms
   /** Color de acento del negocio (DEC-110, DEC-194). */
   brandAccent: BrandAccentKey
+  /** Ruta pública del logo del negocio (DEC-195); `null` si no tiene. */
+  logoUrl: string | null
   /** «Calificar» solo se ofrece con el turno completado y sin reseña (HU-100, CA-100-01). */
   canReview: boolean
   /** La reseña que el cliente ya dejó sobre este turno, o `null`. */

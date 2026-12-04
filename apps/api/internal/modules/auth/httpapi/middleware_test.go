@@ -57,6 +57,10 @@ func (s *spySessionRepo) BusinessName(context.Context, string) (string, error) {
 	return s.businessName, s.businessNameErr
 }
 
+func (s *spySessionRepo) BusinessLogoVersion(context.Context, string) (*time.Time, error) {
+	return nil, nil
+}
+
 func newSessionMiddleware(t *testing.T, repo *spySessionRepo) *httpapi.SessionMiddleware {
 	t.Helper()
 	svc := auth.NewSessionService(repo, stubClock{now: time.Date(2026, 8, 13, 0, 0, 0, 0, time.UTC)})

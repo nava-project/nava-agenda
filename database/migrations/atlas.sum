@@ -1,4 +1,4 @@
-h1:pOK2awpePntva84kKiXwDYOeZajtKaCotGUHpnCZoHk=
+h1:ux8d8tZ0nfH1c1O3izfvxFdeKWrRk8VzCXWw/V1UvwE=
 20260807170000_create_tenant_foundation.sql h1:9KyewD/Xqtm6MjQ7MkTora3f47kjPOobGVfE2q66AUI=
 20260807170100_create_idempotency_record.sql h1:he0jfwTn3otdzgu/qHhFo7Z4ra9+1AL/mT2db82DOrU=
 20260811145252_harden_roles_and_definer_functions.sql h1:KhiZKVpFfL81T+f/73nMkVD0ndVWsCdM4ShqMHZfZ/g=
@@ -54,3 +54,4 @@ h1:pOK2awpePntva84kKiXwDYOeZajtKaCotGUHpnCZoHk=
 20261125090000_appointment_no_show_cut.sql h1:Y2rO5R8vXaz24Apf3vpZ+sbv5YD/xIcf41RlONgD7A0=
 20261125150000_grant_occupied_until_to_owner.sql h1:XzAazKipIzgExv/fXCPh/qnC75NxSlzWMgfo+agepug=
 20261204090000_notice_context_brand_accent.sql h1:tv6V63LOJGOAMCzMXzQdRmpXroEXxzp5g0UT3WlhMDo=
+20261204120000_create_business_logo.sql h1:qGiUBiB2YrPJ8eQtuR/iZSP9RNGMtWujhqRRZhkMAFY=

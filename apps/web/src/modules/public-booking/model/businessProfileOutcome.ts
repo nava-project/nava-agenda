@@ -35,6 +35,8 @@ export interface PublicBusinessProfile {
   offersHomeService: boolean
   /** Color de marca que el negocio eligió en Configuración (DEC-171). */
   brandAccent: BrandAccentKey
+  /** Versión del logo del negocio (DEC-195); `null` si no tiene. */
+  logoUpdatedAt: string | null
   /**
    * Horario de atención del local (DEC-182, HU-107). Vacío: el negocio no lo
    * configuró y la reserva no pinta ningún horario.

@@ -1,0 +1,30 @@
+# Respuesta 200 de GET /public/businesses/{slug}/logo (DEC-195): los bytes del logo público.
+description: Logo del negocio (JPEG o PNG).
+headers:
+  X-Request-Id:
+    $ref: '../headers/XRequestId.yaml'
+  ETag:
+    description: >
+      Validador de la versión de la imagen, derivado de `logoUpdatedAt`. El navegador lo
+      devuelve en `If-None-Match` y recibe `304` mientras no cambie.
+    schema:
+      type: string
+      examples:
+        - '"1790769600000000"'
+  Cache-Control:
+    description: >
+      `public, max-age=3600`: es la marca pública del negocio, no un dato personal. El cliente
+      versiona la URL con `logoUpdatedAt`, así que un logo nuevo no se sirve de una copia vieja.
+    schema:
+      type: string
+      examples:
+        - public, max-age=3600
+content:
+  image/jpeg:
+    schema:
+      type: string
+      format: binary
+  image/png:
+    schema:
+      type: string
+      format: binary

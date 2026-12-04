@@ -57,6 +57,7 @@ const profile = {
   location: null,
   offersHomeService: false,
   brandAccent: 'brass',
+  logoUpdatedAt: null,
   openingHours: [],
   closedOnHolidays: false,
   today: null,

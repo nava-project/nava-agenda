@@ -66,6 +66,10 @@ type Repository interface {
 	// solo se sirve la imagen de quien la reserva pública ya muestra.
 	// professionalID ya llegó validado como forma de UUID por Service.
 	GetPublicProfessionalPhoto(ctx context.Context, slug string, professionalID string) (photo PublicProfessionalPhoto, found bool, err error)
+
+	// GetPublicBusinessLogo resuelve slug como ResolveBySlug y lee el logo del negocio
+	// (DEC-195). found=false cubre slug desconocido y negocio sin logo.
+	GetPublicBusinessLogo(ctx context.Context, slug string) (logo PublicBusinessLogo, found bool, err error)
 }
 
 // AvailabilityRepository es el puerto de persistencia adicional que

@@ -37,12 +37,23 @@ export const DEFAULT_LOCATION: LocationSettings = {
 }
 
 export type FetchBrandOutcome =
-  | { kind: 'success'; brand: BrandSettings; location: LocationSettings }
+  | {
+      kind: 'success'
+      brand: BrandSettings
+      location: LocationSettings
+      /** Versión del logo del negocio (DEC-195); null si no tiene. */
+      logoUpdatedAt: string | null
+    }
   | { kind: 'network-error' }
   | { kind: 'unexpected-error' }
 
 export type SaveBrandOutcome =
-  | { kind: 'success'; brand: BrandSettings; location: LocationSettings }
+  | {
+      kind: 'success'
+      brand: BrandSettings
+      location: LocationSettings
+      logoUpdatedAt: string | null
+    }
   | { kind: 'validation-error' }
   /** El servidor no pudo ubicar la dirección enviada (422): no se guardó nada. */
   | { kind: 'location-error' }

@@ -17,7 +17,9 @@ export { authRoutes, privateShellChildRoutes, privateShellRoute } from './routes
 export { installSessionHandling } from './bootstrap/installSessionHandling'
 export {
   sessionBusinessId,
+  sessionBusinessLogoUpdatedAt,
   sessionBusinessName,
   sessionStatus,
+  updateBusinessLogo,
   updateBusinessName,
 } from './model/sessionStore'

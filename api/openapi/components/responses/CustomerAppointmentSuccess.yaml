@@ -40,6 +40,7 @@ content:
             professionalTermPlural: profesionales
             professionalTermGender: masculine
           brandAccent: brass
+          logoUrl: null
           canReview: false
           review: null
           rescheduleRemaining: 2
@@ -68,6 +69,7 @@ content:
             professionalTermPlural: profesionales
             professionalTermGender: masculine
           brandAccent: brass
+          logoUrl: null
           canReview: true
           review: null
           rescheduleRemaining: 2

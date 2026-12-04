@@ -54,14 +54,43 @@ describe('AppHeader', () => {
     expect(wrapper.get('[data-testid="business-name"]').text()).toBe('Barbería El Corte')
   })
 
-  it('shows the NAVA wordmark; the global "Nuevo turno" shortcut moved out of the header (issue #189)', async () => {
+  it('shows the business as the protagonist and Nava Agenda only as a small signature (DEC-195); no global "Nuevo turno" shortcut (issue #189)', async () => {
     // El atlas panel-agenda-eventos no dibuja ninguna acción en la barra de
     // marca; "Nuevo turno" ya vive como acción real de la propia pantalla
     // (DailyAgendaPage.vue), así que repetirla aquí duplicaba la misma
     // acción primaria en la misma vista.
     const { wrapper } = await mountHeader()
-    expect(wrapper.text()).toContain('NAVA')
+    expect(wrapper.get('[data-testid="powered-by-nava"]').text()).toContain('Potenciado por')
+    expect(wrapper.text()).not.toContain('NAVA')
     expect(wrapper.find('a[href="/panel/nuevo-turno"]').exists()).toBe(false)
+  })
+
+  it('shows the business logo instead of the name when it has one, with the name as alt text', async () => {
+    const router = buildRouter()
+    await router.push({ name: 'panel' })
+    await router.isReady()
+    const wrapper = mount(AppHeader, {
+      props: { businessName: 'Vibras', businessLogoUpdatedAt: '2026-12-04T15:00:00Z' },
+      global: { plugins: [router] },
+    })
+    const img = wrapper.get('[data-testid="business-logo"]')
+    expect(img.attributes('src')).toBe(
+      '/api/v1/private/settings/brand/logo?v=2026-12-04T15%3A00%3A00Z',
+    )
+    expect(wrapper.get('[data-testid="business-name"]').text()).toBe('Vibras')
+  })
+
+  it('falls back to the name when the logo image fails to load', async () => {
+    const router = buildRouter()
+    await router.push({ name: 'panel' })
+    await router.isReady()
+    const wrapper = mount(AppHeader, {
+      props: { businessName: 'Vibras', businessLogoUpdatedAt: '2026-12-04T15:00:00Z' },
+      global: { plugins: [router] },
+    })
+    await wrapper.get('[data-testid="business-logo"]').trigger('error')
+    expect(wrapper.find('[data-testid="business-logo"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="business-name"]').text()).toBe('Vibras')
   })
 
   it('logs out, revokes the server session and navigates to acceso (CA-012-07)', async () => {

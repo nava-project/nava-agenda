@@ -446,6 +446,7 @@ const requestId = computed(() =>
   <PublicFrame
     :business-name="appointment?.businessName ?? ''"
     :brand-accent="appointment?.brandAccent ?? null"
+    :logo-url="appointment?.logoUrl ?? null"
     caption="Cambiar la hora"
   >
     <BookingStateScreen
