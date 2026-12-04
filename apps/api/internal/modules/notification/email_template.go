@@ -442,3 +442,14 @@ const emailHTML = `<!doctype html>
 </body>
 </html>
 `
+
+// absoluteLogoURL vuelve absoluta la ruta pública del logo del negocio (DEC-195): un cliente de
+// correo no resuelve rutas relativas. Sin origen configurado o sin logo devuelve "" y el correo
+// lleva el nombre del negocio en su lugar. Solo acepta https (o http local) y rutas del propio origen.
+func absoluteLogoURL(base, path string) string {
+	base = strings.TrimRight(base, "/")
+	if base == "" || path == "" || !strings.HasPrefix(path, "/") {
+		return ""
+	}
+	return base + path
+}

@@ -97,6 +97,8 @@ type RefChallengeOutcome struct {
 	BusinessName string
 	// BrandAccent es la clave de color del negocio para el correo (DEC-194).
 	BrandAccent string
+	// LogoPath es la ruta pública del logo del negocio para el correo (DEC-195); vacía sin logo.
+	LogoPath string
 }
 
 // VerifyRefRequest es lo que el repositorio necesita para verificar el código de
@@ -303,17 +305,17 @@ func (s *RefService) RequestCode(ctx context.Context, slug, rawPhone, ref, purpo
 		return RefChallengeAccepted{}, errAppointmentNotAvailable()
 	}
 
-	s.dispatch(contact, outcome.BusinessName, outcome.BrandAccent, code)
+	s.dispatch(contact, outcome.BusinessName, outcome.BrandAccent, outcome.LogoPath, code)
 	return RefChallengeAccepted{AccessRef: accessRef, ExpiresAt: expiresAt, Purpose: purpose}, nil
 }
 
 // dispatch entrega el código en segundo plano con un contexto propio. Un fallo solo
 // deja constancia del canal: el cliente puede pedir otro desde Odin.
-func (s *RefService) dispatch(contact Contact, businessName, brandAccent, code string) {
+func (s *RefService) dispatch(contact Contact, businessName, brandAccent, logoPath, code string) {
 	s.deliver(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
-		if err := s.sender.SendCode(ctx, string(contact.Channel), contact.Value, businessName, brandAccent, code); err != nil && s.logger != nil {
+		if err := s.sender.SendCode(ctx, string(contact.Channel), contact.Value, businessName, brandAccent, logoPath, code); err != nil && s.logger != nil {
 			s.logger.Error("customeraccess.ref_code.delivery_failed", slog.String("channel", string(contact.Channel)))
 		}
 	})

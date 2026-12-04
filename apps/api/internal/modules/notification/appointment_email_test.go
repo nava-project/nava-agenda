@@ -64,7 +64,7 @@ func TestTicketRows_LongValuesGoBelowTheirLabelAndEmptyOnesVanish(t *testing.T) 
 
 func TestConfirmationEmail_TicketCarriesTheAppointment(t *testing.T) {
 	loc, _ := time.LoadLocation("America/Bogota")
-	c := confirmationEmail("Barbería Centro", "", "Corte", "Laura", "Ana",
+	c := confirmationEmail("Barbería Centro", "", "", "Corte", "Laura", "Ana",
 		time.Date(2027, 1, 6, 16, 30, 0, 0, loc), 45, "", true, "https://agenda.nava.test/mi-turno/x")
 	html, err := c.HTML()
 	if err != nil {
@@ -89,7 +89,7 @@ func TestConfirmationEmail_TicketCarriesTheAppointment(t *testing.T) {
 
 func TestChangeNoticeEmail_CancelledIsStruckAndSaysItInWords(t *testing.T) {
 	loc, _ := time.LoadLocation("America/Bogota")
-	_, c, err := changeNoticeEmail(changeNoticeCancelled, "Barbería Centro", "", "Corte", "Laura", "Ana",
+	_, c, err := changeNoticeEmail(changeNoticeCancelled, "Barbería Centro", "", "", "Corte", "Laura", "Ana",
 		time.Date(2027, 1, 6, 16, 30, 0, 0, loc), "")
 	if err != nil {
 		t.Fatal(err)
@@ -115,11 +115,11 @@ func TestChangeNoticeEmail_CancelledIsStruckAndSaysItInWords(t *testing.T) {
 func TestChangeNoticeEmail_ReminderTitleUsesTheRelativeWhen(t *testing.T) {
 	loc, _ := time.LoadLocation("America/Bogota")
 	at := time.Date(2027, 1, 6, 16, 30, 0, 0, loc)
-	_, c, _ := changeNoticeEmail(changeNoticeReminder, "B", "", "S", "P", "A", at, "hoy a las 4:30 p. m.")
+	_, c, _ := changeNoticeEmail(changeNoticeReminder, "B", "", "", "S", "P", "A", at, "hoy a las 4:30 p. m.")
 	if c.Title != "Tu turno es hoy a las 4:30\u00a0p.\u00a0m." {
 		t.Errorf("título = %q", c.Title)
 	}
-	_, c, _ = changeNoticeEmail(changeNoticeReminder, "B", "", "S", "P", "A", at, "")
+	_, c, _ = changeNoticeEmail(changeNoticeReminder, "B", "", "", "S", "P", "A", at, "")
 	if c.Title != "Tu turno es muy pronto" {
 		t.Errorf("sin «cuándo», título = %q", c.Title)
 	}

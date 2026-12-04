@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -50,17 +51,19 @@ func (r *WorkerRepository) ClaimNotices(ctx context.Context, limit, leaseSeconds
 // NoticeContext implementa appointmentnotice.Store.NoticeContext.
 func (r *WorkerRepository) NoticeContext(ctx context.Context, noticeID, claimToken string) (appointmentnotice.Context, bool, error) {
 	var c appointmentnotice.Context
+	var slug *string
+	var logoVersion *time.Time
 	found := false
 	err := r.db.CallSecurityDefinerRow(ctx,
 		`SELECT kind, appointment_status, starts_at, appointment_state_at, coalesce(customer_email, ''),
 		        attendee_name, service_name, business_name, business_timezone, already_covered, notice_state_at,
-		        coalesce(customer_phone, ''), professional_name, brand_accent
+		        coalesce(customer_phone, ''), professional_name, brand_accent, public_slug, logo_updated_at
 		   FROM notice_context($1::uuid, $2::uuid)`,
 		[]any{noticeID, claimToken},
 		func(row pgx.Row) error {
 			err := row.Scan(&c.Kind, &c.AppointmentStatus, &c.StartsAt, &c.StateAt, &c.CustomerEmail,
 				&c.AttendeeName, &c.ServiceName, &c.BusinessName, &c.Timezone, &c.AlreadyCovered, &c.NoticeStateAt,
-				&c.CustomerPhone, &c.ProfessionalName, &c.BrandAccent)
+				&c.CustomerPhone, &c.ProfessionalName, &c.BrandAccent, &slug, &logoVersion)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return nil // la reclamación ya no es vigente
 			}
@@ -68,6 +71,9 @@ func (r *WorkerRepository) NoticeContext(ctx context.Context, noticeID, claimTok
 				return err
 			}
 			found = true
+			if slug != nil && logoVersion != nil {
+				c.LogoPath = "/api/v1/public/businesses/" + *slug + "/logo?v=" + url.QueryEscape(logoVersion.UTC().Format(time.RFC3339Nano))
+			}
 			return nil
 		})
 	if err != nil {

@@ -27,6 +27,8 @@ type ResendEmailConfig struct {
 	APIKey      string
 	FromAddress string
 	Subject     string
+	// PublicWebBaseURL es el origen público: con él la ruta del logo del negocio se vuelve absoluta.
+	PublicWebBaseURL string
 }
 
 // ResendEmailSender implementa [EmailSender] contra la API REST de Resend.

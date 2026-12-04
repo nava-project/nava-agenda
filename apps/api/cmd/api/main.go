@@ -885,8 +885,9 @@ func selectCustomerAccessCodeSender(cfg config.Config, logger *slog.Logger) cust
 		}, nil)
 	}
 	return notification.NewCustomerAccessCodeSender(notification.ResendEmailConfig{
-		APIKey:      cfg.ResendAPIKey,
-		FromAddress: cfg.ResendFromAddress,
+		APIKey:           cfg.ResendAPIKey,
+		FromAddress:      cfg.ResendFromAddress,
+		PublicWebBaseURL: cfg.PublicWebBaseURL,
 	}, whatsappPort, nil)
 }
 
@@ -921,8 +922,9 @@ func selectRecoverySender(cfg config.Config, logger *slog.Logger) auth.RecoveryC
 func selectConfirmationEmailSender(cfg config.Config, logger *slog.Logger) publicbooking.ConfirmationEmailPort {
 	if cfg.ResendAPIKey != "" && cfg.ResendFromAddress != "" {
 		return notification.NewResendConfirmationEmailSender(notification.ResendConfirmationEmailConfig{
-			APIKey:      cfg.ResendAPIKey,
-			FromAddress: cfg.ResendFromAddress,
+			APIKey:           cfg.ResendAPIKey,
+			FromAddress:      cfg.ResendFromAddress,
+			PublicWebBaseURL: cfg.PublicWebBaseURL,
 		}, nil)
 	}
 	return notification.NewLoggingConfirmationEmailSender(logger)

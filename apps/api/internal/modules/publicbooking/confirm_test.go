@@ -127,7 +127,7 @@ type fakeConfirmationEmailPort struct {
 
 func (f *fakeConfirmationEmailPort) SendConfirmation(
 	_ context.Context,
-	email, businessName, _, serviceName, professionalName, attendeeName string,
+	email, businessName, _, _, serviceName, professionalName, attendeeName string,
 	startsAt time.Time, durationMinutes int,
 	address string, atHome bool,
 	accessLink string,
