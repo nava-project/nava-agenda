@@ -79,6 +79,11 @@ interface Props {
   ceremony?: boolean | 'short'
   /** El borrador que se llena a la vista: siluetas con su alto en lo que falta. */
   filling?: boolean
+  /**
+   * La silueta de espera de «Mi turno», antes de saber de qué negocio es: toda en grises
+   * neutros, sin la regla (ni sus horas) y sin el color de marca por omisión (#885).
+   */
+  skeleton?: boolean
   /** Nombre accesible de la tarjeta. */
   label?: string
 }
@@ -95,6 +100,7 @@ const props = withDefaults(defineProps<Props>(), {
   marks: null,
   ceremony: false,
   filling: false,
+  skeleton: false,
   label: 'Tu turno',
 })
 
@@ -149,6 +155,7 @@ const rulerMarks = computed(
         'appointment-ticket--ceremony': ceremony === true,
         'appointment-ticket--ceremony-short': ceremony === 'short',
         'appointment-ticket--filling': filling,
+        'appointment-ticket--skeleton': skeleton,
       },
     ]"
     :aria-label="label"
@@ -217,8 +224,9 @@ const rulerMarks = computed(
 
     <!-- La envoltura recorta la cortina que, en la ceremonia, descubre la
          regla de izquierda a derecha (solo transform). -->
+    <div v-if="skeleton" class="appointment-ticket__ruler-skeleton" aria-hidden="true" />
     <div
-      v-if="shownRuler"
+      v-else-if="shownRuler"
       class="appointment-ticket__ruler-wrap"
       :class="{ 'appointment-ticket__ruler-wrap--blank': !ruler }"
     >
@@ -385,6 +393,21 @@ const rulerMarks = computed(
   height: 6px;
   background-color: currentColor;
   transform: rotate(45deg);
+}
+
+.appointment-ticket--skeleton {
+  /* Sin color de marca todavía: grises del fondo, que no destellan otro color antes del real. */
+  --color-brass-line: var(--color-border-subtle);
+  --color-brass-body: var(--color-border-subtle);
+  --color-brass-text: var(--color-text-secondary);
+  --ticket-seal: var(--color-text-secondary);
+}
+
+.appointment-ticket__ruler-skeleton {
+  height: 28px;
+  margin: 12px 22px 8px;
+  background-color: var(--color-border-subtle);
+  border-radius: 3px;
 }
 
 .appointment-ticket__ruler-wrap {

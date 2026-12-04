@@ -351,7 +351,7 @@ function addToCalendar() {
   >
     <!-- Mientras llega el turno, la silueta de su tarjeta: nunca una pantalla en blanco. -->
     <main v-if="screenState.status === 'loading'" class="bk-page mt" aria-busy="true">
-      <p class="mt__meta" role="status">Buscando tu turno…</p>
+      <p class="mt__meta mt__meta--wait" role="status">Buscando tu turno…</p>
       <h1 class="bk-title mt__title">Tu turno</h1>
       <div aria-hidden="true">
         <AppointmentTicket
@@ -359,6 +359,7 @@ function addToCalendar() {
           state="draft"
           state-label="Un momento"
           filling
+          skeleton
           label="Cargando tu turno"
           business-name=""
           service-name=""

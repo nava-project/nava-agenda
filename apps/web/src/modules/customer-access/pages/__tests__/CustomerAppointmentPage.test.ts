@@ -84,6 +84,9 @@ describe('CustomerAppointmentPage', () => {
     expect(wrapper.text()).toContain('Buscando tu turno')
     // Nunca una pantalla en blanco: la silueta de la tarjeta ocupa su sitio (#885).
     expect(wrapper.find('.appointment-ticket--filling').exists()).toBe(true)
+    // Neutra: ni regla con horas inventadas ni color de marca antes de saber de qué negocio es.
+    expect(wrapper.find('.appointment-ticket--skeleton').exists()).toBe(true)
+    expect(wrapper.find('.day-ruler').exists()).toBe(false)
 
     resolveRequest({ data: undefined, error: undefined, response: errorResponse(500) })
     await flushPromises()

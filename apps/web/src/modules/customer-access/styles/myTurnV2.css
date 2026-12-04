@@ -834,3 +834,8 @@
     transform: rotate(45deg) scale(0.4);
   }
 }
+
+/* Esperando el turno todavía no hay color de la barbería: texto neutro, sin acento. */
+.mt__meta--wait {
+  color: var(--color-text-secondary);
+}
