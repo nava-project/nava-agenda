@@ -840,7 +840,7 @@ describe('CustomerAppointmentPage · entrada a «Cambiar la hora» (HU-104)', ()
 })
 
 describe('CustomerAppointmentPage · autogestión cerrada (DEC-197)', () => {
-  it('no describe plazos de cancelación que el cliente no puede usar', async () => {
+  it('dice una sola vez que no se puede cancelar y ofrece el contacto tocable', async () => {
     getMock.mockResolvedValueOnce({
       data: { ...successData(), selfCancellationAvailable: false },
       error: undefined,
@@ -849,7 +849,15 @@ describe('CustomerAppointmentPage · autogestión cerrada (DEC-197)', () => {
     const wrapper = mountPage({ token: 'token-en-claro' })
     await flushPromises()
 
-    expect(wrapper.text()).toContain('Para cancelar este turno, contacta directamente')
     expect(wrapper.text()).not.toContain('Puedes cancelar hasta')
+    expect(wrapper.text().match(/Contacta directamente/g)).toHaveLength(1)
+    expect(wrapper.get('#appointment-cancel-title').text()).toBe('¿Necesitas cancelar?')
+    expect(wrapper.text()).not.toContain('Cancelar turno')
+    const hrefs = wrapper.findAll('.appointment-cancel__contact a').map((a) => a.attributes('href'))
+    expect(hrefs).toEqual([
+      'https://wa.me/573001234567',
+      'tel:+573001234567',
+      'mailto:contacto@barberia-ejemplo.test',
+    ])
   })
 })

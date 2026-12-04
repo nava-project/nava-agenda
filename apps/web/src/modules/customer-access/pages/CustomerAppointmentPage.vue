@@ -300,11 +300,6 @@ const isConfirmed = computed(
 const cancellationPolicyLabel = computed(() => {
   if (screenState.value.status !== 'success') return ''
   const { appointment } = screenState.value
-  // DEC-197: si el negocio no deja cancelar por cuenta propia (o el tope ya se agotó), la política
-  // de plazos no aplica a este cliente y describirla sería prometer lo que no puede hacer.
-  if (!appointment.selfCancellationAvailable) {
-    return `Para cancelar este turno, contacta directamente ${v.value.toTheBusiness}.`
-  }
   if (!appointment.lateCancellationClientAllowed) {
     return `Puedes cancelar sin costo hasta ${minutesInWords(appointment.cancellationDeadlineMinutes)} antes de tu turno. Pasado ese plazo, contacta directamente ${v.value.toTheBusiness}.`
   }
@@ -420,7 +415,14 @@ function addToCalendar() {
 
       <div v-if="screenState.appointment.status === 'confirmed'" ref="cancelSlot" class="mt-block">
         <!-- La política solo orienta mientras el turno sigue confirmado. -->
-        <p class="mt-block__policy" role="status">{{ cancellationPolicyLabel }}</p>
+        <!-- Sin autogestión (DEC-197) el bloque de abajo ya lo dice una vez, con el contacto. -->
+        <p
+          v-if="screenState.appointment.selfCancellationAvailable"
+          class="mt-block__policy"
+          role="status"
+        >
+          {{ cancellationPolicyLabel }}
+        </p>
         <AppointmentCancellation
           :appointment="screenState.appointment"
           :vocabulary="v"

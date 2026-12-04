@@ -143,11 +143,10 @@ describe('AppointmentCancellation', () => {
     expect(wrapper.find('button').exists()).toBe(false)
     expect(wrapper.text()).toContain('El plazo para cancelar por tu cuenta ya venció')
     expect(wrapper.text()).toContain('a la barbería')
-    const phone = wrapper.get('a[href="tel:+573001234567"]')
-    // El teléfono se lee formateado, como en la entrada de la reserva (#812).
-    expect(phone.find('.phone-display__dial').text()).toBe('+57')
-    expect(phone.find('.phone-display__number').text()).toBe('300 123 4567')
-    expect(phone.text()).not.toContain('+573001234567')
+    // Contacto tocable (DEC-197): WhatsApp, llamar y correo; el título no promete cancelar.
+    expect(wrapper.get('#appointment-cancel-title').text()).toBe('¿Necesitas cancelar?')
+    expect(wrapper.get('a[href="https://wa.me/573001234567"]').text()).toContain('WhatsApp')
+    expect(wrapper.get('a[href="tel:+573001234567"]').text()).toBe('Llamar')
     expect(wrapper.find('a[href="mailto:contacto@barberia-ejemplo.test"]').exists()).toBe(true)
     wrapper.unmount()
   })
