@@ -10,10 +10,10 @@ import (
 	"nava-agenda/internal/platform/idempotency"
 )
 
-// CustomerRescheduleLimit es el máximo de reprogramaciones hechas por el
-// propio cliente sobre un mismo turno (DEC-178, punto 3). Las del profesional no
-// cuentan: él no necesita este freno porque decide sobre su propia agenda.
-const CustomerRescheduleLimit = 2
+// DefaultCustomerRescheduleLimit es el valor inicial del límite de reprogramaciones por turno de
+// un negocio (DEC-178, punto 3; desde DEC-197 lo fija cada negocio). Las del profesional no cuentan:
+// él no necesita este freno porque decide sobre su propia agenda.
+const DefaultCustomerRescheduleLimit = 2
 
 // CustomerReschedulePolicy es el plazo con el que el cliente puede mover su
 // turno (DEC-178, punto 2): el mismo `cancellation_deadline_minutes` de la
@@ -39,22 +39,26 @@ func (p CustomerReschedulePolicy) Evaluate(startsAt, now time.Time) error {
 	return nil
 }
 
-// EvaluateCustomerRescheduleCount rechaza una reprogramación más cuando el
-// cliente ya hizo las que admite el turno (DEC-178, punto 3).
-func EvaluateCustomerRescheduleCount(done int) error {
-	if done >= CustomerRescheduleLimit {
+// EvaluateCustomerRescheduleCount rechaza una reprogramación más cuando el cliente ya hizo las
+// que admite el negocio (DEC-197): limit nil = sin tope, 0 = no puede cambiar la hora por su cuenta.
+func EvaluateCustomerRescheduleCount(done int, limit *int) error {
+	if limit != nil && done >= *limit {
 		return errRescheduleLimitReached()
 	}
 	return nil
 }
 
-// CustomerRescheduleRemaining traduce las reprogramaciones ya hechas por el
-// cliente a las que le quedan, nunca negativas.
-func CustomerRescheduleRemaining(done int) int {
-	if done >= CustomerRescheduleLimit {
-		return 0
+// CustomerRescheduleRemaining traduce las reprogramaciones ya hechas por el cliente a las que le
+// quedan, nunca negativas; nil significa que el negocio no puso tope.
+func CustomerRescheduleRemaining(done int, limit *int) *int {
+	if limit == nil {
+		return nil
 	}
-	return CustomerRescheduleLimit - done
+	remaining := *limit - done
+	if remaining < 0 {
+		remaining = 0
+	}
+	return &remaining
 }
 
 func errRescheduleWindowClosed() error {
@@ -62,7 +66,7 @@ func errRescheduleWindowClosed() error {
 }
 
 func errRescheduleLimitReached() error {
-	return apperr.RescheduleLimitReached("ya cambiaste la hora de este turno las veces permitidas; contacta al negocio")
+	return apperr.RescheduleLimitReached("este negocio no permite más cambios de hora por tu cuenta en este turno; contacta al negocio")
 }
 
 func errRescheduleSlotUnavailable() error {
@@ -94,6 +98,8 @@ type CustomerRescheduleState struct {
 	Status              Status
 	DeadlineMinutes     int
 	CustomerReschedules int
+	// RescheduleLimit es el tope del negocio (DEC-197); nil = sin tope.
+	RescheduleLimit *int
 }
 
 // RescheduleAppointmentByCustomerInput es la entrada validada que llega al
@@ -198,7 +204,7 @@ func (s *RescheduleAppointmentByCustomerService) RescheduleAppointmentByCustomer
 	if err := (CustomerReschedulePolicy{DeadlineMinutes: state.DeadlineMinutes}).Evaluate(state.StartsAt, now); err != nil {
 		return RescheduleByCustomerResult{}, err
 	}
-	if err := EvaluateCustomerRescheduleCount(state.CustomerReschedules); err != nil {
+	if err := EvaluateCustomerRescheduleCount(state.CustomerReschedules, state.RescheduleLimit); err != nil {
 		return RescheduleByCustomerResult{}, err
 	}
 

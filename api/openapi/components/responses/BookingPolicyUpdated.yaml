@@ -19,4 +19,7 @@ content:
           cancellationDeadlineMinutes: 60
           lateCancellationClientAllowed: false
           lateCancellationReasonRequired: false
+          clientRescheduleLimit: 1
+          clientCancellationAllowed: true
+          clientCancellationLimit: 3
           versionToken: 8Aa2Ee8Dd3Gg1Ff7Ss4Hh6Rr0Yc5Zb8Pq1v2x1Kq9n3

@@ -347,3 +347,78 @@ func assertAppKind(t *testing.T, err error, kind apperr.Kind) {
 		t.Fatalf("esperaba %s, obtuvo %v", kind, err)
 	}
 }
+
+// --- Tope por negocio (DEC-197) -------------------------------------------------
+
+func (f customerRescheduleFixture) setLimit(t *testing.T, shop database.BusinessID, limit *int) {
+	t.Helper()
+	set := func(v *int) {
+		err := f.db.InTenantTx(context.Background(), shop, func(ctx context.Context, q database.Queries) error {
+			_, err := q.Exec(ctx, `UPDATE business SET client_reschedule_limit = $2 WHERE id = $1`, shop, v)
+			return err
+		})
+		if err != nil {
+			t.Fatalf("setLimit: %v", err)
+		}
+	}
+	set(limit)
+	two := 2
+	t.Cleanup(func() { set(&two) }) // el valor inicial, para no contaminar otras pruebas
+}
+
+// Tope 0: el cliente no puede cambiar la hora ni la primera vez, y no se toca nada.
+func TestRescheduleByCustomer_BusinessLimitZero_NeverAllows(t *testing.T) {
+	f := newCustomerRescheduleFixture(t)
+	f.setLimit(t, shopQ, intRef(0))
+	now := f.start.Add(-48 * time.Hour)
+
+	_, err := f.reschedule(t, shopQ, f.input(t, f.start.Add(2*time.Hour), now), "zero")
+	assertAppKind(t, err, apperr.KindRescheduleLimitReached)
+	if r := f.row(t); r.customerEvents != 0 || !r.startsAt.Equal(f.start) {
+		t.Fatalf("un rechazo no cambia nada: %+v", r)
+	}
+	state, _, err := f.repo.CustomerRescheduleState(context.Background(), string(shopQ), f.appointment)
+	if err != nil || state.RescheduleLimit == nil || *state.RescheduleLimit != 0 {
+		t.Fatalf("el estado debe traer el tope 0: %+v err=%v", state, err)
+	}
+}
+
+// Tope N: se aceptan exactamente N y la siguiente se rechaza.
+func TestRescheduleByCustomer_BusinessLimitN_AllowsExactlyN(t *testing.T) {
+	f := newCustomerRescheduleFixture(t)
+	f.setLimit(t, shopQ, intRef(1))
+	now := f.start.Add(-48 * time.Hour)
+
+	if _, err := f.reschedule(t, shopQ, f.input(t, f.start.Add(2*time.Hour), now), "one"); err != nil {
+		t.Fatalf("la primera con tope 1 debía proceder: %v", err)
+	}
+	_, err := f.reschedule(t, shopQ, f.input(t, f.start.Add(3*time.Hour), now), "two")
+	assertAppKind(t, err, apperr.KindRescheduleLimitReached)
+}
+
+// Tope vacío: sin límite; con más de las 2 de antes sigue procediendo.
+func TestRescheduleByCustomer_BusinessLimitNull_IsUnlimited(t *testing.T) {
+	f := newCustomerRescheduleFixture(t)
+	f.setLimit(t, shopQ, nil)
+	now := f.start.Add(-48 * time.Hour)
+
+	for i, offset := range []time.Duration{2 * time.Hour, 3 * time.Hour, 4 * time.Hour, 5 * time.Hour} {
+		if _, err := f.reschedule(t, shopQ, f.input(t, f.start.Add(offset), now), "u"+string(rune('0'+i))); err != nil {
+			t.Fatalf("reprogramación %d sin tope: %v", i+1, err)
+		}
+	}
+	if r := f.row(t); r.customerEvents != 4 {
+		t.Fatalf("row = %+v", r)
+	}
+}
+
+// El tope es de cada negocio: el de otro negocio no cambia el de Q (que sigue en 2).
+func TestRescheduleByCustomer_BusinessLimit_IsIsolatedPerBusiness(t *testing.T) {
+	f := newCustomerRescheduleFixture(t)
+	f.setLimit(t, shopR, intRef(0))
+	now := f.start.Add(-48 * time.Hour)
+
+	if _, err := f.reschedule(t, shopQ, f.input(t, f.start.Add(2*time.Hour), now), "iso"); err != nil {
+		t.Fatalf("el tope de R no debe afectar a Q: %v", err)
+	}
+}

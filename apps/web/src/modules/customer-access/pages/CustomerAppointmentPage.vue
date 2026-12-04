@@ -300,6 +300,11 @@ const isConfirmed = computed(
 const cancellationPolicyLabel = computed(() => {
   if (screenState.value.status !== 'success') return ''
   const { appointment } = screenState.value
+  // DEC-197: si el negocio no deja cancelar por cuenta propia (o el tope ya se agotó), la política
+  // de plazos no aplica a este cliente y describirla sería prometer lo que no puede hacer.
+  if (!appointment.selfCancellationAvailable) {
+    return `Para cancelar este turno, contacta directamente ${v.value.toTheBusiness}.`
+  }
   if (!appointment.lateCancellationClientAllowed) {
     return `Puedes cancelar sin costo hasta ${minutesInWords(appointment.cancellationDeadlineMinutes)} antes de tu turno. Pasado ese plazo, contacta directamente ${v.value.toTheBusiness}.`
   }

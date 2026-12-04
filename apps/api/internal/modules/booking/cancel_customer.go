@@ -26,6 +26,29 @@ type CustomerCancellationPolicy struct {
 	DeadlineMinutes    int
 	LateClientAllowed  bool
 	LateReasonRequired bool
+
+	// Autogestión del cliente (DEC-197). SelfCancelDisabled es el interruptor apagado
+	// (el valor cero deja la cancelación encendida, como antes); ClientLimit es el tope de
+	// cancelaciones propias del cliente en CustomerCancellationWindowDays (nil = sin tope) y
+	// RecentByCustomer las que ya hizo en esa ventana.
+	SelfCancelDisabled bool
+	ClientLimit        *int
+	RecentByCustomer   int
+}
+
+// CustomerCancellationWindowDays es la ventana móvil, en días, del límite de cancelaciones
+// por cliente (DEC-197).
+const CustomerCancellationWindowDays = 30
+
+// CustomerSelfCancellationBlocked dice si la política del negocio ya no deja que este cliente
+// cancele por su cuenta: el interruptor está apagado, o hizo `recent` cancelaciones propias en
+// la ventana y el tope `limit` (nil = sin tope) ya se agotó. Es el único lugar donde se decide;
+// la cancelación, «Mi turno» y Odin lo usan.
+func CustomerSelfCancellationBlocked(allowed bool, limit *int, recent int) bool {
+	if !allowed {
+		return true
+	}
+	return limit != nil && recent >= *limit
 }
 
 // Evaluate decide si el cliente puede cancelar un turno que empieza en
@@ -46,6 +69,9 @@ type CustomerCancellationPolicy struct {
 //
 // reason ya viene recortado; vacío significa «sin motivo».
 func (p CustomerCancellationPolicy) Evaluate(startsAt, now time.Time, reason string) error {
+	if CustomerSelfCancellationBlocked(!p.SelfCancelDisabled, p.ClientLimit, p.RecentByCustomer) {
+		return errCancellationSelfServiceBlocked()
+	}
 	if !now.Before(startsAt) {
 		return errCancellationWindowClosed()
 	}
@@ -65,6 +91,12 @@ func (p CustomerCancellationPolicy) Evaluate(startsAt, now time.Time, reason str
 
 func errCancellationWindowClosed() error {
 	return apperr.CancellationWindowClosed("el plazo para cancelar por tu cuenta ya venció; contacta al negocio")
+}
+
+// errCancellationSelfServiceBlocked reutiliza el problema de plazo cerrado: para el cliente es lo
+// mismo («esto lo gestiona el negocio»), y su interfaz ya lo trata como «contacta al negocio».
+func errCancellationSelfServiceBlocked() error {
+	return apperr.CancellationWindowClosed("este negocio no permite cancelar por tu cuenta en este momento; contacta al negocio")
 }
 
 func errCancellationReasonRequired() error {

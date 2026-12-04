@@ -2,6 +2,7 @@ package postgres_test
 
 import (
 	"context"
+	"reflect"
 	"testing"
 
 	"nava-agenda/internal/modules/shops"
@@ -114,7 +115,7 @@ func TestBrandUpdate_DoesNotTouchOtherSettingsOfTheSameRow(t *testing.T) {
 	// El token de versión cambia a propósito (comparte updated_at, documentado);
 	// los seis campos de la política no.
 	policyBefore.VersionToken, policyAfter.VersionToken = "", ""
-	if policyBefore != policyAfter {
+	if !reflect.DeepEqual(policyBefore, policyAfter) {
 		t.Fatalf("HU-093 columns changed: before %+v after %+v", policyBefore, policyAfter)
 	}
 }

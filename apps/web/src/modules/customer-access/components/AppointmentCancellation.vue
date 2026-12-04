@@ -63,6 +63,9 @@ const unavailableText = computed(() => {
   if (hint.value.mode === 'unavailable' && hint.value.reason === 'started') {
     return `Tu turno ya empezó, así que no puedes cancelarlo desde aquí. Contacta directamente ${props.vocabulary.toTheBusiness}.`
   }
+  if (hint.value.mode === 'unavailable' && hint.value.reason === 'not-allowed') {
+    return `Este negocio no permite cancelar por tu cuenta este turno. Contacta directamente ${props.vocabulary.toTheBusiness} para cancelar.`
+  }
   return `El plazo para cancelar por tu cuenta ya venció. Contacta directamente ${props.vocabulary.toTheBusiness} para cancelar.`
 })
 

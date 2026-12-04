@@ -158,6 +158,9 @@
                 cancellationDeadlineMinutes: 60
                 lateCancellationClientAllowed: false
                 lateCancellationReasonRequired: false
+                clientRescheduleLimit: 1
+                clientCancellationAllowed: true
+                clientCancellationLimit: 3
     responses:
       "200":
         $ref: '../components/responses/BookingPolicyUpdated.yaml'

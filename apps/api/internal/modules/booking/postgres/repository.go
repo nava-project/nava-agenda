@@ -1692,14 +1692,30 @@ var _ booking.CustomerCancellationRepository = (*Repository)(nil)
 // ya tiene la fila de la cita bloqueada, para que un cambio de configuración
 // concurrente no pueda quedar a medio camino (RN-CAN-02: aplica desde que se
 // confirma el cambio).
-func readCancellationPolicy(ctx context.Context, q database.Queries, businessID string) (booking.CustomerCancellationPolicy, error) {
-	var p booking.CustomerCancellationPolicy
+//
+// customerID es el dueño de la cita: el tope de cancelaciones propias (DEC-197) se cuenta por
+// cliente. Cuentan las del propio cliente (estado `cancelled_by_customer`), a tiempo o tardías,
+// resueltas en los últimos CustomerCancellationWindowDays días; las del profesional no. La
+// cancelación que se evalúa todavía no se ha escrito, así que no se cuenta a sí misma.
+func readCancellationPolicy(ctx context.Context, q database.Queries, businessID, customerID string) (booking.CustomerCancellationPolicy, error) {
+	var (
+		p       booking.CustomerCancellationPolicy
+		allowed bool
+	)
 	err := q.QueryRow(ctx, `
-		SELECT cancellation_deadline_minutes, late_cancellation_client_allowed, late_cancellation_reason_required
-		  FROM business
-		 WHERE id = $1`,
-		businessID,
-	).Scan(&p.DeadlineMinutes, &p.LateClientAllowed, &p.LateReasonRequired)
+		SELECT b.cancellation_deadline_minutes, b.late_cancellation_client_allowed, b.late_cancellation_reason_required,
+		       b.client_cancellation_allowed, b.client_cancellation_limit,
+		       (SELECT count(*)
+		          FROM appointment c
+		         WHERE c.business_id = b.id
+		           AND c.customer_id = $2
+		           AND c.status = 'cancelled_by_customer'
+		           AND c.resolved_at > now() - make_interval(days => $3))
+		  FROM business b
+		 WHERE b.id = $1`,
+		businessID, customerID, booking.CustomerCancellationWindowDays,
+	).Scan(&p.DeadlineMinutes, &p.LateClientAllowed, &p.LateReasonRequired, &allowed, &p.ClientLimit, &p.RecentByCustomer)
+	p.SelfCancelDisabled = !allowed
 	return p, err
 }
 
@@ -1802,7 +1818,7 @@ func (r *Repository) CancelByCustomer(
 			if booking.EncodeVersionToken(current.id, current.updatedAt) != input.ExpectedVersionToken {
 				return errVersionConflict()
 			}
-			policy, err := readCancellationPolicy(ctx, q, businessID)
+			policy, err := readCancellationPolicy(ctx, q, businessID, current.customerID)
 			if err != nil {
 				return fmt.Errorf("read cancellation policy: %w", err)
 			}

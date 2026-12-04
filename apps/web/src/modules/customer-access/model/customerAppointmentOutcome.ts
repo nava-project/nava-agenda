@@ -86,8 +86,10 @@ export interface CustomerAppointment {
   canReview: boolean
   /** La reseña que el cliente ya dejó sobre este turno, o `null`. */
   review: CustomerReview | null
-  /** Veces que el cliente todavía puede cambiar la hora por su cuenta (HU-104, DEC-178). */
-  rescheduleRemaining: number
+  /** Veces que el cliente todavía puede cambiar la hora por su cuenta (HU-104, DEC-197): `null` = sin tope. */
+  rescheduleRemaining: number | null
+  /** Falso si el negocio apagó la cancelación por cuenta del cliente o este agotó su tope (DEC-197). */
+  selfCancellationAvailable: boolean
 }
 
 /** Resultado discriminado de resolver un token de acceso contra el API

@@ -19,12 +19,15 @@ import (
 
 func realPolicy() customeraccess.ChangePolicy {
 	return customeraccess.ChangePolicy{
-		CanCancel: func(startsAt, now time.Time, deadline int, late bool) bool {
-			return booking.CustomerCancellationPolicy{DeadlineMinutes: deadline, LateClientAllowed: late}.Evaluate(startsAt, now, "") == nil
+		CanCancel: func(startsAt, now time.Time, deadline int, late bool, self customeraccess.SelfService) bool {
+			return booking.CustomerCancellationPolicy{
+				DeadlineMinutes: deadline, LateClientAllowed: late,
+				SelfCancelDisabled: !self.CancellationAllowed, ClientLimit: self.CancellationLimit, RecentByCustomer: self.RecentCancellations,
+			}.Evaluate(startsAt, now, "") == nil
 		},
-		CanReschedule: func(startsAt, now time.Time, deadline, done int) bool {
+		CanReschedule: func(startsAt, now time.Time, deadline, done int, limit *int) bool {
 			return booking.CustomerReschedulePolicy{DeadlineMinutes: deadline}.Evaluate(startsAt, now) == nil &&
-				booking.EvaluateCustomerRescheduleCount(done) == nil
+				booking.EvaluateCustomerRescheduleCount(done, limit) == nil
 		},
 	}
 }
@@ -87,8 +90,8 @@ func TestRef_Lookup_ListsOnlyThePhonesUpcomingConfirmedAppointments(t *testing.T
 
 func TestRef_Lookup_FlagsFollowThePolicy(t *testing.T) {
 	policy := customeraccess.ChangePolicy{
-		CanCancel:     func(time.Time, time.Time, int, bool) bool { return true },
-		CanReschedule: func(time.Time, time.Time, int, int) bool { return false },
+		CanCancel:     func(time.Time, time.Time, int, bool, customeraccess.SelfService) bool { return true },
+		CanReschedule: func(time.Time, time.Time, int, int, *int) bool { return false },
 	}
 	f := newRefFixtureWith(t, policy, true)
 	email, phone := freshContact(t)
@@ -193,8 +196,8 @@ func TestRef_GeneralCode_DoesNotVerifyThroughAReference(t *testing.T) {
 func TestRef_AppointmentOfAnotherPhoneOrAnIneligiblePurposeIsNotAvailable(t *testing.T) {
 	ctx := context.Background()
 	f := newRefFixtureWith(t, customeraccess.ChangePolicy{
-		CanCancel:     func(time.Time, time.Time, int, bool) bool { return false },
-		CanReschedule: func(time.Time, time.Time, int, int) bool { return true },
+		CanCancel:     func(time.Time, time.Time, int, bool, customeraccess.SelfService) bool { return false },
+		CanReschedule: func(time.Time, time.Time, int, int, *int) bool { return true },
 	}, true)
 	email, phone := freshContact(t)
 	bookFor(t, f.db, email, phone, 5)
@@ -245,10 +248,10 @@ func TestRef_Manage_IsTheDefaultAndTravelsToTheVerification(t *testing.T) {
 // igual que los demás cuando no admite ninguna.
 func TestRef_Manage_NeedsAtLeastOneAction(t *testing.T) {
 	ctx := context.Background()
-	never := func(time.Time, time.Time, int, bool) bool { return false }
+	never := func(time.Time, time.Time, int, bool, customeraccess.SelfService) bool { return false }
 	onlyReschedule := newRefFixtureWith(t, customeraccess.ChangePolicy{
 		CanCancel:     never,
-		CanReschedule: func(time.Time, time.Time, int, int) bool { return true },
+		CanReschedule: func(time.Time, time.Time, int, int, *int) bool { return true },
 	}, true)
 	email, phone := freshContact(t)
 	bookFor(t, onlyReschedule.db, email, phone, 5)
@@ -259,7 +262,7 @@ func TestRef_Manage_NeedsAtLeastOneAction(t *testing.T) {
 
 	neither := newRefFixtureWith(t, customeraccess.ChangePolicy{
 		CanCancel:     never,
-		CanReschedule: func(time.Time, time.Time, int, int) bool { return false },
+		CanReschedule: func(time.Time, time.Time, int, int, *int) bool { return false },
 	}, true)
 	email, phone = freshContact(t)
 	bookFor(t, neither.db, email, phone, 5)

@@ -53,12 +53,28 @@ type AppointmentView struct {
 	// límite que fija booking, y solo se calcula si la reprogramación está
 	// configurada en el servicio.
 	CustomerReschedules int
-	RescheduleRemaining int
+	// RescheduleRemaining es nil cuando el negocio no puso tope (DEC-197).
+	RescheduleRemaining *int
+
+	// SelfService son los límites de autogestión del negocio (DEC-197) y lo que el cliente ya
+	// gastó; SelfCancellationAvailable es lo que de ellos se deduce para «Mi turno».
+	SelfService               SelfService
+	SelfCancellationAvailable bool
 
 	// CanReview es verdadero solo con el turno `completed` y sin reseña (HU-100,
 	// CA-100-01); Review trae la que el cliente ya dejó, si existe.
 	CanReview bool
 	Review    *ReviewView
+}
+
+// SelfService son los límites de autogestión que fija cada negocio (DEC-197) con lo que el
+// cliente ya consumió. Los límites nulos son «sin tope»; RecentCancellations son las
+// cancelaciones propias del cliente en los últimos 30 días.
+type SelfService struct {
+	RescheduleLimit     *int
+	CancellationAllowed bool
+	CancellationLimit   *int
+	RecentCancellations int
 }
 
 // ReviewView es la reseña que el cliente dejó sobre su turno (HU-100): solo

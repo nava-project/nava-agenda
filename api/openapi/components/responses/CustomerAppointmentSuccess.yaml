@@ -44,6 +44,7 @@ content:
           canReview: false
           review: null
           rescheduleRemaining: 2
+          selfCancellationAvailable: true
       turnoCompletadoSinReseña:
         summary: Turno completado; el cliente aún puede calificar (HU-100)
         value:
@@ -73,3 +74,4 @@ content:
           canReview: true
           review: null
           rescheduleRemaining: 2
+          selfCancellationAvailable: true

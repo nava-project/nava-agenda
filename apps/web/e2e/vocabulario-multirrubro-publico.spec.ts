@@ -149,6 +149,7 @@ for (const viewport of viewports) {
           businessContactEmail: null,
           businessContactPhone: null,
           rescheduleRemaining: 2,
+          selfCancellationAvailable: true,
           vocabulary: nails,
         }),
       ),

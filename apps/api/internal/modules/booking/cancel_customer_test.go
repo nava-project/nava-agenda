@@ -127,3 +127,48 @@ func TestCancelAppointmentByCustomer_PassesTrimmedReasonAndInjectedClock(t *test
 		t.Fatalf("entrada inesperada al repositorio: %+v (shop %q)", repo.last, repo.lastShop)
 	}
 }
+
+// DEC-197: interruptor y tope por cliente. Con el interruptor apagado o el tope agotado el rechazo
+// llega antes que el plazo y antes que el motivo; con el valor cero de la política (sin tocar nada)
+// la cancelación sigue como antes.
+func TestCustomerCancellationPolicy_SelfServiceLimits(t *testing.T) {
+	startsAt := time.Date(2026, 12, 10, 15, 0, 0, 0, time.UTC)
+	now := startsAt.Add(-2 * time.Hour)
+	two := 2
+
+	cases := []struct {
+		name   string
+		policy booking.CustomerCancellationPolicy
+		ok     bool
+	}{
+		{"valor cero: como antes", booking.CustomerCancellationPolicy{DeadlineMinutes: 20}, true},
+		{"interruptor apagado", booking.CustomerCancellationPolicy{DeadlineMinutes: 20, SelfCancelDisabled: true}, false},
+		{"tope 2 con 1 hecha", booking.CustomerCancellationPolicy{DeadlineMinutes: 20, ClientLimit: &two, RecentByCustomer: 1}, true},
+		{"tope 2 con 2 hechas", booking.CustomerCancellationPolicy{DeadlineMinutes: 20, ClientLimit: &two, RecentByCustomer: 2}, false},
+		{"sin tope con muchas hechas", booking.CustomerCancellationPolicy{DeadlineMinutes: 20, RecentByCustomer: 40}, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := tc.policy.Evaluate(startsAt, now, "")
+			if tc.ok && err != nil {
+				t.Fatalf("esperaba proceder, obtuvo %v", err)
+			}
+			if !tc.ok {
+				assertKind(t, err, apperr.KindCancellationWindowClosed)
+			}
+		})
+	}
+}
+
+func TestCustomerSelfCancellationBlocked(t *testing.T) {
+	one := 1
+	if booking.CustomerSelfCancellationBlocked(true, nil, 99) {
+		t.Fatal("sin tope nunca se bloquea por cantidad")
+	}
+	if !booking.CustomerSelfCancellationBlocked(false, nil, 0) {
+		t.Fatal("apagado siempre bloquea")
+	}
+	if booking.CustomerSelfCancellationBlocked(true, &one, 0) || !booking.CustomerSelfCancellationBlocked(true, &one, 1) {
+		t.Fatal("el tope 1 deja la primera y bloquea la segunda")
+	}
+}

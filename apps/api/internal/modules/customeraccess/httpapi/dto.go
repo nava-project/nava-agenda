@@ -43,7 +43,13 @@ type CustomerAppointmentResponse struct {
 	// RescheduleRemaining (HU-104, DEC-178) son las veces que el cliente
 	// todavía puede cambiar la hora de este turno. El plazo se deduce de
 	// startsAt y cancellationDeadlineMinutes, el mismo de la cancelación.
-	RescheduleRemaining int `json:"rescheduleRemaining"`
+	// Es null cuando el negocio no puso tope (DEC-197).
+	RescheduleRemaining *int `json:"rescheduleRemaining"`
+
+	// SelfCancellationAvailable (DEC-197) es falso cuando el negocio apagó la cancelación por
+	// cuenta del cliente o este ya agotó su tope en 30 días: la interfaz no ofrece cancelar y
+	// remite al contacto del negocio.
+	SelfCancellationAvailable bool `json:"selfCancellationAvailable"`
 }
 
 // CustomerReviewResponse es la forma de CustomerReview.yaml: lo que el cliente

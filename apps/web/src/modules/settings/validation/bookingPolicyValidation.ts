@@ -79,3 +79,32 @@ export function validateAdvanceWithinWindow(
   }
   return undefined
 }
+
+// DEC-197: mismos rangos que los CHECK de business_client_*_limit_ck. `null` es «sin límite».
+export const CLIENT_RESCHEDULE_LIMIT_FLOOR = 0
+export const CLIENT_CANCELLATION_LIMIT_FLOOR = 1
+export const CLIENT_SELF_SERVICE_LIMIT_CEIL = 20
+
+export function validateClientRescheduleLimit(value: number | null): string | undefined {
+  if (value === null) return undefined
+  if (
+    !Number.isInteger(value) ||
+    value < CLIENT_RESCHEDULE_LIMIT_FLOOR ||
+    value > CLIENT_SELF_SERVICE_LIMIT_CEIL
+  ) {
+    return `Escribe un número entero entre ${CLIENT_RESCHEDULE_LIMIT_FLOOR} y ${CLIENT_SELF_SERVICE_LIMIT_CEIL}, o déjalo vacío para no poner límite.`
+  }
+  return undefined
+}
+
+export function validateClientCancellationLimit(value: number | null): string | undefined {
+  if (value === null) return undefined
+  if (
+    !Number.isInteger(value) ||
+    value < CLIENT_CANCELLATION_LIMIT_FLOOR ||
+    value > CLIENT_SELF_SERVICE_LIMIT_CEIL
+  ) {
+    return `Escribe un número entero entre ${CLIENT_CANCELLATION_LIMIT_FLOOR} y ${CLIENT_SELF_SERVICE_LIMIT_CEIL}, o déjalo vacío para no poner límite. Para que no cancele, apaga el interruptor.`
+  }
+  return undefined
+}

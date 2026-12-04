@@ -235,6 +235,7 @@ const deadlineLabel = computed(() => {
 const remainingLabel = computed(() => {
   const a = availability.value
   if (!a || a.mode !== 'available') return ''
+  if (a.remaining === null) return ''
   return a.remaining === 1 ? 'Te queda 1 cambio' : `Te quedan ${a.remaining} cambios`
 })
 
@@ -254,8 +255,8 @@ const unavailableCopy = computed(() => {
       }
     case 'limit-reached':
       return {
-        headline: 'Ya usaste los cambios de este turno',
-        body: `Cada turno se puede mover por tu cuenta hasta 2 veces. Para otro cambio, escribe ${v.value.toTheBusiness}.`,
+        headline: 'Ya no puedes cambiar la hora por tu cuenta',
+        body: `Este negocio no permite más cambios de hora por tu cuenta en este turno. Para otro cambio, escribe ${v.value.toTheBusiness}.`,
       }
   }
   return null
@@ -339,7 +340,10 @@ async function confirmChange() {
           ...state.appointment,
           startsAt: outcome.startsAt,
           endsAt: outcome.endsAt,
-          rescheduleRemaining: Math.max(0, state.appointment.rescheduleRemaining - 1),
+          rescheduleRemaining:
+            state.appointment.rescheduleRemaining === null
+              ? null
+              : Math.max(0, state.appointment.rescheduleRemaining - 1),
         },
       }
       await nextTick()
@@ -490,7 +494,10 @@ const requestId = computed(() =>
       </AppointmentTicket>
 
       <p class="mt-block__policy mt-swap__fine">
-        <template v-if="doneSummary.remaining > 0"
+        <template v-if="doneSummary.remaining === null"
+          >Si lo necesitas, puedes volver a cambiarla.</template
+        >
+        <template v-else-if="doneSummary.remaining > 0"
           >Si lo necesitas, puedes cambiarla
           {{
             doneSummary.remaining === 1 ? 'una vez más' : `${doneSummary.remaining} veces más`
@@ -542,7 +549,7 @@ const requestId = computed(() =>
           </AppointmentTicket>
 
           <ul v-if="availability?.mode === 'available'" class="mt-swap__facts">
-            <li>{{ remainingLabel }}</li>
+            <li v-if="remainingLabel">{{ remainingLabel }}</li>
             <li>Puedes cambiarla hasta las {{ deadlineLabel }}</li>
           </ul>
         </aside>

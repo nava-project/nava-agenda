@@ -52,6 +52,7 @@ function successData() {
     canReview: false,
     review: null,
     rescheduleRemaining: 2,
+    selfCancellationAvailable: true,
   }
 }
 
@@ -835,5 +836,20 @@ describe('CustomerAppointmentPage · entrada a «Cambiar la hora» (HU-104)', ()
       expect(wrapper.find('#appointment-cancel-title').exists()).toBe(false)
       wrapper.unmount()
     })
+  })
+})
+
+describe('CustomerAppointmentPage · autogestión cerrada (DEC-197)', () => {
+  it('no describe plazos de cancelación que el cliente no puede usar', async () => {
+    getMock.mockResolvedValueOnce({
+      data: { ...successData(), selfCancellationAvailable: false },
+      error: undefined,
+      response: okResponse(),
+    })
+    const wrapper = mountPage({ token: 'token-en-claro' })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Para cancelar este turno, contacta directamente')
+    expect(wrapper.text()).not.toContain('Puedes cancelar hasta')
   })
 })

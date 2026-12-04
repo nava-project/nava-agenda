@@ -21,7 +21,8 @@ type Service struct {
 	versionToken        VersionTokenEncoder
 	appointmentCan      AppointmentCanceller
 	rescheduler         AppointmentRescheduler
-	rescheduleRemaining func(done int) int
+	rescheduleRemaining func(done int, limit *int) *int
+	selfCancelBlocked   func(allowed bool, limit *int, recent int) bool
 }
 
 // VersionTokenEncoder produce el token opaco de versión del turno (If-Match de
@@ -47,11 +48,17 @@ func WithCanceller(c AppointmentCanceller) Option {
 // traduce las reprogramaciones ya hechas a las que quedan; lo inyecta cmd/api
 // con booking.CustomerRescheduleRemaining para que el límite viva en un solo
 // sitio.
-func WithRescheduler(r AppointmentRescheduler, remaining func(done int) int) Option {
+func WithRescheduler(r AppointmentRescheduler, remaining func(done int, limit *int) *int) Option {
 	return func(s *Service) {
 		s.rescheduler = r
 		s.rescheduleRemaining = remaining
 	}
+}
+
+// WithSelfCancellationRule inyecta la regla única de booking que dice si el cliente ya no puede
+// cancelar por su cuenta (DEC-197), para que «Mi turno» y la cancelación decidan igual.
+func WithSelfCancellationRule(blocked func(allowed bool, limit *int, recent int) bool) Option {
+	return func(s *Service) { s.selfCancelBlocked = blocked }
 }
 
 // NewService construye el servicio de acceso del cliente.
@@ -101,7 +108,12 @@ func (s *Service) GetAppointmentByToken(ctx context.Context, tokenRaw string) (A
 		view.VersionToken = s.versionToken(view.AppointmentID, view.UpdatedAt)
 	}
 	if s.rescheduleRemaining != nil {
-		view.RescheduleRemaining = s.rescheduleRemaining(view.CustomerReschedules)
+		view.RescheduleRemaining = s.rescheduleRemaining(view.CustomerReschedules, view.SelfService.RescheduleLimit)
+	}
+	view.SelfCancellationAvailable = true
+	if s.selfCancelBlocked != nil {
+		self := view.SelfService
+		view.SelfCancellationAvailable = !s.selfCancelBlocked(self.CancellationAllowed, self.CancellationLimit, self.RecentCancellations)
 	}
 	return view, nil
 }

@@ -57,6 +57,7 @@ const APPOINTMENT_VIEW = {
   canReview: false,
   review: null,
   rescheduleRemaining: 2,
+  selfCancellationAvailable: true,
 }
 
 async function mockTargetAppointment(page: Page) {

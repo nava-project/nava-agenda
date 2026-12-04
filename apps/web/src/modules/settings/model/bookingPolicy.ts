@@ -8,6 +8,10 @@ export interface BookingPolicy {
   cancellationDeadlineMinutes: number
   lateCancellationClientAllowed: boolean
   lateCancellationReasonRequired: boolean
+  // Autogestión del cliente (DEC-197): null = sin límite.
+  clientRescheduleLimit: number | null
+  clientCancellationAllowed: boolean
+  clientCancellationLimit: number | null
   versionToken: string
 }
 
@@ -21,6 +25,9 @@ export interface BookingPolicyFormValues {
   cancellationDeadlineMinutes: number
   lateCancellationClientAllowed: boolean
   lateCancellationReasonRequired: boolean
+  clientRescheduleLimit: number | null
+  clientCancellationAllowed: boolean
+  clientCancellationLimit: number | null
 }
 
 export function toFormValues(policy: BookingPolicy): BookingPolicyFormValues {
@@ -31,6 +38,9 @@ export function toFormValues(policy: BookingPolicy): BookingPolicyFormValues {
     cancellationDeadlineMinutes: policy.cancellationDeadlineMinutes,
     lateCancellationClientAllowed: policy.lateCancellationClientAllowed,
     lateCancellationReasonRequired: policy.lateCancellationReasonRequired,
+    clientRescheduleLimit: policy.clientRescheduleLimit,
+    clientCancellationAllowed: policy.clientCancellationAllowed,
+    clientCancellationLimit: policy.clientCancellationLimit,
   }
 }
 

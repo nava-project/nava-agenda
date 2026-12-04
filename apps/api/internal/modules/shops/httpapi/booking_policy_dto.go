@@ -1,18 +1,24 @@
 package httpapi
 
+import "encoding/json"
+
 // BookingPolicyResponse es la representación canónica de la política
 // pública de reserva y cancelación (HU-093, CA-093-01): los seis campos de
 // configuración más VersionToken, el único dato de concurrencia expuesto,
 // opaco (shops.EncodeBookingPolicyVersionToken). Misma forma para GET y
 // para la respuesta 200 de PUT.
 type BookingPolicyResponse struct {
-	MinAdvanceMinutes              int    `json:"minAdvanceMinutes"`
-	MaxAdvanceDays                 int    `json:"maxAdvanceDays"`
-	SlotGridMinutes                int    `json:"slotGridMinutes"`
-	CancellationDeadlineMinutes    int    `json:"cancellationDeadlineMinutes"`
-	LateCancellationClientAllowed  bool   `json:"lateCancellationClientAllowed"`
-	LateCancellationReasonRequired bool   `json:"lateCancellationReasonRequired"`
-	VersionToken                   string `json:"versionToken"`
+	MinAdvanceMinutes              int  `json:"minAdvanceMinutes"`
+	MaxAdvanceDays                 int  `json:"maxAdvanceDays"`
+	SlotGridMinutes                int  `json:"slotGridMinutes"`
+	CancellationDeadlineMinutes    int  `json:"cancellationDeadlineMinutes"`
+	LateCancellationClientAllowed  bool `json:"lateCancellationClientAllowed"`
+	LateCancellationReasonRequired bool `json:"lateCancellationReasonRequired"`
+	// Autogestión del cliente (DEC-197): null = sin límite.
+	ClientRescheduleLimit     *int   `json:"clientRescheduleLimit"`
+	ClientCancellationAllowed bool   `json:"clientCancellationAllowed"`
+	ClientCancellationLimit   *int   `json:"clientCancellationLimit"`
+	VersionToken              string `json:"versionToken"`
 }
 
 // UpdateBookingPolicyRequest es el cuerpo de
@@ -30,6 +36,33 @@ type UpdateBookingPolicyRequest struct {
 	CancellationDeadlineMinutes    int  `json:"cancellationDeadlineMinutes"`
 	LateCancellationClientAllowed  bool `json:"lateCancellationClientAllowed"`
 	LateCancellationReasonRequired bool `json:"lateCancellationReasonRequired"`
+	// DEC-197: obligatorios aunque sean nulos. Un cliente web viejo que no los envía
+	// no debe apagar la cancelación ni quitar el tope sin querer, así que se distingue
+	// «ausente» de «null» (sin límite).
+	ClientRescheduleLimit     requiredLimit `json:"clientRescheduleLimit"`
+	ClientCancellationAllowed *bool         `json:"clientCancellationAllowed"`
+	ClientCancellationLimit   requiredLimit `json:"clientCancellationLimit"`
+}
+
+// requiredLimit es un entero nulable cuya presencia en el JSON es obligatoria:
+// `null` significa «sin límite» y la ausencia del campo es un error de contrato.
+type requiredLimit struct {
+	Present bool
+	Value   *int
+}
+
+func (l *requiredLimit) UnmarshalJSON(data []byte) error {
+	l.Present = true
+	if string(data) == "null" {
+		l.Value = nil
+		return nil
+	}
+	var n int
+	if err := json.Unmarshal(data, &n); err != nil {
+		return err
+	}
+	l.Value = &n
+	return nil
 }
 
 // ProfessionalBookingPolicyResponse es la ventana de reserva propia de un profesional

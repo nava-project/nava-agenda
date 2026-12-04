@@ -2385,7 +2385,7 @@ export interface components {
              * @description Versión del logo del negocio (`DEC-195`); `null` si no tiene. Con ella el cliente pide `GET /public/businesses/{slug}/logo?v=…`.
              */
             logoUpdatedAt: string | null;
-            /** @description Horario semanal del local (`DEC-182`), derivado desde `DEC-196` de las jornadas de los profesionales que se ofrecen en la reserva (unión de sus tramos), ordenado por día (lunes primero) y apertura, en la hora civil de `timezone`. Un día sin tramos está cerrado. Vacío significa que el negocio no lo ha configurado: no se sabe, no que cierre toda la semana. Es informativo; la disponibilidad real sale de los horarios de los profesionales. */
+            /** @description Horario semanal del local (`DEC-182`), derivado desde `DEC-196` de las jornadas de los profesionales que se ofrecen en la reserva (unión de sus tramos), ordenado por día (lunes primero) y apertura, en la hora civil de `timezone`. Un día sin tramos está cerrado. Vacío significa que ningún profesional ofrecido tiene jornadas: no se sabe, no que cierre toda la semana. Es informativo; la disponibilidad real sale de los horarios de los profesionales. */
             openingHours: components["schemas"]["OpeningHoursSegment"][];
             /** @description El local cierra los festivos colombianos (`DEC-182`): verdadero solo si todos los profesionales ofrecidos tienen activo su calendario de festivos (`DEC-196`). */
             closedOnHolidays: boolean;
@@ -2775,10 +2775,15 @@ export interface components {
             /** @description La reseña que el cliente ya dejó sobre este turno, o `null`. */
             review: components["schemas"]["CustomerReview"] | null;
             /**
-             * @description Veces que el cliente todavía puede cambiar la hora de este turno por su cuenta (`HU-104`, `DEC-178`: máximo 2 por turno; las del profesional no cuentan). El plazo es el mismo de la cancelación: hasta `startsAt - cancellationDeadlineMinutes`, y con plazo 0 nunca. La interfaz ofrece «Cambiar la hora» solo con el turno `confirmed`, dentro de plazo y con este valor mayor que 0; el servidor lo vuelve a decidir.
+             * @description Veces que el cliente todavía puede cambiar la hora de este turno por su cuenta (`HU-104`; desde `DEC-197` el tope lo fija el negocio y `null` significa sin tope; las del profesional no cuentan). El plazo es el mismo de la cancelación: hasta `startsAt - cancellationDeadlineMinutes`, y con plazo 0 nunca. La interfaz ofrece «Cambiar la hora» solo con el turno `confirmed`, dentro de plazo y con este valor distinto de 0; el servidor lo vuelve a decidir.
              * @example 2
              */
-            rescheduleRemaining: number;
+            rescheduleRemaining: number | null;
+            /**
+             * @description Falso cuando el negocio apagó la cancelación por cuenta del cliente o este ya agotó su tope de cancelaciones en 30 días (`DEC-197`). La interfaz no ofrece cancelar y remite al contacto del negocio; el servidor lo vuelve a decidir.
+             * @example true
+             */
+            selfCancellationAvailable: boolean;
         };
         /** @description Motivo de la cancelación. Obligatorio solo cuando la política vigente lo exige (cancelación fuera de plazo con `lateCancellationReasonRequired`); en cualquier otro caso es opcional y, si llega en blanco, se trata como ausente. El cuerpo completo puede omitirse. */
         CancelCustomerAppointmentRequest: {
@@ -3260,6 +3265,21 @@ export interface components {
              */
             lateCancellationReasonRequired: boolean;
             /**
+             * @description Veces que el cliente puede cambiar la hora de un mismo turno por su cuenta (`DEC-197`). `null` = sin límite, `0` = no puede. Las del profesional no cuentan. Obligatorio: la ausencia del campo se rechaza (400), solo `null` significa «sin límite».
+             * @example 2
+             */
+            clientRescheduleLimit: number | null;
+            /**
+             * @description Interruptor «El cliente puede cancelar por su cuenta». Apagado, el flujo público no ofrece cancelar y remite al contacto del negocio.
+             * @example true
+             */
+            clientCancellationAllowed: boolean;
+            /**
+             * @description Cancelaciones propias que se admiten a cada cliente en una ventana móvil de 30 días (`DEC-197`): cuentan las hechas por el cliente, a tiempo o tardías, no las del profesional. `null` = sin límite. El 0 se expresa apagando `clientCancellationAllowed`.
+             * @example null
+             */
+            clientCancellationLimit: number | null;
+            /**
              * @description Token opaco de concurrencia para la cabecera `If-Match` de la siguiente escritura. Nunca lo decodifiques: no es una codificación de ningún dato de negocio.
              * @example 3n9Kq1x2v8pQwZbJt5Yc0Rr6Hh4Ss7Ff1Gg3Dd8Ee2Aa
              */
@@ -3279,6 +3299,21 @@ export interface components {
             lateCancellationClientAllowed: boolean;
             /** @example true */
             lateCancellationReasonRequired: boolean;
+            /**
+             * @description Veces que el cliente puede cambiar la hora de un mismo turno por su cuenta (`DEC-197`). `null` = sin límite, `0` = no puede. Las del profesional no cuentan. Obligatorio: la ausencia del campo se rechaza (400), solo `null` significa «sin límite».
+             * @example 2
+             */
+            clientRescheduleLimit: number | null;
+            /**
+             * @description Interruptor «El cliente puede cancelar por su cuenta». Apagado, el flujo público no ofrece cancelar y remite al contacto del negocio.
+             * @example true
+             */
+            clientCancellationAllowed: boolean;
+            /**
+             * @description Cancelaciones propias que se admiten a cada cliente en una ventana móvil de 30 días (`DEC-197`): cuentan las hechas por el cliente, a tiempo o tardías, no las del profesional. `null` = sin límite. El 0 se expresa apagando `clientCancellationAllowed`.
+             * @example null
+             */
+            clientCancellationLimit: number | null;
         };
         /** @description Ventana de reserva pública propia de un profesional. */
         ProfessionalBookingPolicyResponse: {

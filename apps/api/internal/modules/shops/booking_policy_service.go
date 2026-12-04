@@ -51,6 +51,9 @@ type BookingPolicyInput struct {
 	CancellationDeadlineMinutes    int
 	LateCancellationClientAllowed  bool
 	LateCancellationReasonRequired bool
+	ClientRescheduleLimit          *int
+	ClientCancellationAllowed      bool
+	ClientCancellationLimit        *int
 	ExpectedVersionToken           string
 }
 
@@ -87,6 +90,12 @@ func (s *BookingPolicyService) Update(ctx context.Context, businessID string, in
 	if input.LateCancellationReasonRequired && !input.LateCancellationClientAllowed {
 		return BookingPolicy{}, errBookingPolicyIncoherentCancellationPolicy()
 	}
+	if limit := input.ClientRescheduleLimit; limit != nil && (*limit < ClientRescheduleLimitFloor || *limit > ClientSelfServiceLimitCeiling) {
+		return BookingPolicy{}, errBookingPolicyFieldOutOfRange("clientRescheduleLimit")
+	}
+	if limit := input.ClientCancellationLimit; limit != nil && (*limit < ClientCancellationLimitFloor || *limit > ClientSelfServiceLimitCeiling) {
+		return BookingPolicy{}, errBookingPolicyFieldOutOfRange("clientCancellationLimit")
+	}
 	if windowErr != nil {
 		return BookingPolicy{}, windowErr
 	}
@@ -98,6 +107,9 @@ func (s *BookingPolicyService) Update(ctx context.Context, businessID string, in
 		CancellationDeadlineMinutes:    input.CancellationDeadlineMinutes,
 		LateCancellationClientAllowed:  input.LateCancellationClientAllowed,
 		LateCancellationReasonRequired: input.LateCancellationReasonRequired,
+		ClientRescheduleLimit:          input.ClientRescheduleLimit,
+		ClientCancellationAllowed:      input.ClientCancellationAllowed,
+		ClientCancellationLimit:        input.ClientCancellationLimit,
 		ExpectedVersionToken:           input.ExpectedVersionToken,
 	})
 	if err != nil {

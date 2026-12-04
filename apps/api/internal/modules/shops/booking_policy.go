@@ -19,7 +19,11 @@ type BookingPolicy struct {
 	CancellationDeadlineMinutes    int
 	LateCancellationClientAllowed  bool
 	LateCancellationReasonRequired bool
-	VersionToken                   string
+	// Autogestión del cliente (DEC-197). Los límites son nulos cuando no hay tope.
+	ClientRescheduleLimit     *int
+	ClientCancellationAllowed bool
+	ClientCancellationLimit   *int
+	VersionToken              string
 }
 
 // Rangos permitidos de DEC-083 (resuelve DP-PUB-02): generosos alrededor de
@@ -43,6 +47,13 @@ const (
 	// con cualquier paso positivo (rejilla fija del tramo, DEC-135).
 	SlotGridMinutesFloor = 1
 	SlotGridMinutesCeil  = 60
+
+	// DEC-197: mismos rangos que los CHECK de
+	// 20261204150000_add_business_client_self_service_limits.sql. El 0 de
+	// cancelaciones no existe: se expresa apagando ClientCancellationAllowed.
+	ClientRescheduleLimitFloor    = 0
+	ClientCancellationLimitFloor  = 1
+	ClientSelfServiceLimitCeiling = 20
 )
 
 // EncodeBookingPolicyVersionToken produce el token opaco de concurrencia de

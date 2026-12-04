@@ -54,6 +54,7 @@ const APPOINTMENT_VIEW = {
   businessContactEmail: 'contacto@barberia-ejemplo.test',
   businessContactPhone: '+573001234567',
   rescheduleRemaining: 2,
+  selfCancellationAvailable: true,
   vocabulary: INITIAL_VOCABULARY,
 }
 

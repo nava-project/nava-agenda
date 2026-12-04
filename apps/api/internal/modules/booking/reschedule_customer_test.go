@@ -41,17 +41,37 @@ func TestCustomerReschedulePolicy_Evaluate(t *testing.T) {
 	}
 }
 
-// DEC-178, punto 3: máximo dos reprogramaciones del cliente.
-func TestCustomerRescheduleCount(t *testing.T) {
+func intPtr(n int) *int { return &n }
+
+// DEC-197: el tope de reprogramaciones lo fija el negocio. nil = sin tope, 0 = ninguna, N = hasta N.
+func TestCustomerRescheduleCount_LimitPerBusiness(t *testing.T) {
+	two := intPtr(2)
 	for done, want := range []int{2, 1, 0, 0} {
-		if got := booking.CustomerRescheduleRemaining(done); got != want {
-			t.Fatalf("CustomerRescheduleRemaining(%d) = %d, quiero %d", done, got, want)
+		got := booking.CustomerRescheduleRemaining(done, two)
+		if got == nil || *got != want {
+			t.Fatalf("con tope 2, CustomerRescheduleRemaining(%d) = %v, quiero %d", done, got, want)
 		}
 	}
-	if err := booking.EvaluateCustomerRescheduleCount(1); err != nil {
-		t.Fatalf("con una hecha todavía se puede: %v", err)
+	if err := booking.EvaluateCustomerRescheduleCount(1, two); err != nil {
+		t.Fatalf("con una hecha y tope 2 todavía se puede: %v", err)
 	}
-	assertKind(t, booking.EvaluateCustomerRescheduleCount(2), apperr.KindRescheduleLimitReached)
+	assertKind(t, booking.EvaluateCustomerRescheduleCount(2, two), apperr.KindRescheduleLimitReached)
+
+	// Tope 0: el cliente no puede cambiar la hora ni la primera vez.
+	assertKind(t, booking.EvaluateCustomerRescheduleCount(0, intPtr(0)), apperr.KindRescheduleLimitReached)
+	if got := booking.CustomerRescheduleRemaining(0, intPtr(0)); got == nil || *got != 0 {
+		t.Fatalf("con tope 0 no queda ninguna: %v", got)
+	}
+
+	// Sin tope: nunca se rechaza y no hay «quedan».
+	for _, done := range []int{0, 2, 50} {
+		if err := booking.EvaluateCustomerRescheduleCount(done, nil); err != nil {
+			t.Fatalf("sin tope con %d hechas debe poder: %v", done, err)
+		}
+	}
+	if got := booking.CustomerRescheduleRemaining(7, nil); got != nil {
+		t.Fatalf("sin tope no hay cantidad restante: %v", *got)
+	}
 }
 
 type fakeCustomerRescheduleRepo struct {
@@ -131,7 +151,10 @@ func TestRescheduleAppointmentByCustomer_Rejections(t *testing.T) {
 		{"inicio sin formato", func(*fakeCustomerRescheduleRepo, *fakeRescheduleSlots) {}, func(time.Time) string { return "mañana" }, apperr.KindValidation},
 		{"turno no confirmado", func(r *fakeCustomerRescheduleRepo, _ *fakeRescheduleSlots) { r.state.Status = booking.StatusCompleted }, nil, apperr.KindInvalidState},
 		{"fuera de plazo antes que la franja", func(r *fakeCustomerRescheduleRepo, _ *fakeRescheduleSlots) { r.state.DeadlineMinutes = 0 }, func(s time.Time) string { return s.Add(3 * time.Hour).Format(time.RFC3339) }, apperr.KindRescheduleWindowClosed},
-		{"límite alcanzado", func(r *fakeCustomerRescheduleRepo, _ *fakeRescheduleSlots) { r.state.CustomerReschedules = 2 }, nil, apperr.KindRescheduleLimitReached},
+		{"límite alcanzado", func(r *fakeCustomerRescheduleRepo, _ *fakeRescheduleSlots) {
+			r.state.CustomerReschedules, r.state.RescheduleLimit = 2, intPtr(2)
+		}, nil, apperr.KindRescheduleLimitReached},
+		{"el negocio no permite cambiar la hora (tope 0)", func(r *fakeCustomerRescheduleRepo, _ *fakeRescheduleSlots) { r.state.RescheduleLimit = intPtr(0) }, nil, apperr.KindRescheduleLimitReached},
 		{"turno inexistente", func(r *fakeCustomerRescheduleRepo, _ *fakeRescheduleSlots) { r.found = false }, nil, apperr.KindNotFound},
 	}
 	for _, tc := range cases {

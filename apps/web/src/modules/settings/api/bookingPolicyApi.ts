@@ -53,6 +53,9 @@ export async function saveBookingPolicy(
         cancellationDeadlineMinutes: values.cancellationDeadlineMinutes,
         lateCancellationClientAllowed: values.lateCancellationClientAllowed,
         lateCancellationReasonRequired: values.lateCancellationReasonRequired,
+        clientRescheduleLimit: values.clientRescheduleLimit,
+        clientCancellationAllowed: values.clientCancellationAllowed,
+        clientCancellationLimit: values.clientCancellationLimit,
       },
     })
 
@@ -81,6 +84,9 @@ function toPolicy(data: {
   cancellationDeadlineMinutes: number
   lateCancellationClientAllowed: boolean
   lateCancellationReasonRequired: boolean
+  clientRescheduleLimit: number | null
+  clientCancellationAllowed: boolean
+  clientCancellationLimit: number | null
   versionToken: string
 }): BookingPolicy {
   return {
@@ -90,6 +96,9 @@ function toPolicy(data: {
     cancellationDeadlineMinutes: data.cancellationDeadlineMinutes,
     lateCancellationClientAllowed: data.lateCancellationClientAllowed,
     lateCancellationReasonRequired: data.lateCancellationReasonRequired,
+    clientRescheduleLimit: data.clientRescheduleLimit,
+    clientCancellationAllowed: data.clientCancellationAllowed,
+    clientCancellationLimit: data.clientCancellationLimit,
     versionToken: data.versionToken,
   }
 }

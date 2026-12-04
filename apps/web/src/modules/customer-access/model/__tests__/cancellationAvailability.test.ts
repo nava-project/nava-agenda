@@ -13,6 +13,7 @@ function policy(over: Partial<Parameters<typeof cancellationAvailability>[0]> = 
     cancellationDeadlineMinutes: 20,
     lateCancellationClientAllowed: true,
     lateCancellationReasonRequired: true,
+    selfCancellationAvailable: true,
     ...over,
   }
 }
@@ -71,5 +72,12 @@ describe('cancellationAvailability', () => {
         farBefore,
       ),
     ).toEqual({ mode: 'unavailable', reason: 'late-not-allowed' })
+  })
+
+  // DEC-197: el negocio apagó la cancelación por cuenta del cliente o este agotó su tope.
+  it('con la autogestión cerrada no ofrece cancelar, ni dentro de plazo', () => {
+    expect(
+      cancellationAvailability(policy({ selfCancellationAvailable: false }), limitMs - 1),
+    ).toEqual({ mode: 'unavailable', reason: 'not-allowed' })
   })
 })
