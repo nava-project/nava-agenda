@@ -3,8 +3,11 @@
 type: object
 additionalProperties: false
 description: >
-  Preferencias completas de avisos de un profesional. Si algún aviso está activo, `noticeEmail`
-  es obligatorio (`422`); con todo apagado puede ir nulo o vacío.
+  Preferencias completas de avisos de un profesional. Si algún aviso está activo, el contacto del
+  canal elegido es obligatorio (`422`): `noticeEmail` con `email` o `both`, `noticePhone` con
+  `whatsapp` o `both`; con todo apagado pueden ir nulos o vacíos. `channel` y `noticePhone` solo
+  tienen efecto con `whatsappAvailable` verdadero: sin él se espera `email` y `null`, `whatsapp`,
+  `both` o un teléfono responden `422` y el servidor no toca el teléfono ni el canal guardados.
 properties:
   noticeEmail:
     type:
@@ -13,6 +16,18 @@ properties:
     maxLength: 254
     examples:
       - jhonner@ejemplo.test
+  noticePhone:
+    type:
+      - string
+      - 'null'
+    maxLength: 16
+    description: Teléfono E.164 de los avisos por WhatsApp (`+573001112233`); otro formato responde `422`.
+    examples:
+      - '+573001112233'
+  channel:
+    type: string
+    enum: [email, whatsapp, both]
+    description: Por dónde recibe los avisos.
   notifyNew:
     type: boolean
   notifyCancelled:
@@ -31,6 +46,8 @@ properties:
     description: 15, 30, 60 o 120. Otro número responde `422`.
 required:
   - noticeEmail
+  - noticePhone
+  - channel
   - notifyNew
   - notifyCancelled
   - notifyRescheduled

@@ -1,4 +1,4 @@
-// Avisos por correo a quien atiende (DEC-198) y los resultados de leerlos y guardarlos, mismo
+// Avisos a quien atiende (DEC-198, DEC-200) y los resultados de leerlos y guardarlos, mismo
 // criterio que `reminderSettingsOutcome.ts`: sin `Problem`, `status` HTTP crudo ni cabeceras.
 // Un 401 real lo intercepta `installSessionHandling`.
 
@@ -9,11 +9,31 @@ export function isNoticeLeadMinutes(value: unknown): value is NoticeLeadMinutes 
   return typeof value === 'number' && (NOTICE_LEAD_OPTIONS as readonly number[]).includes(value)
 }
 
+/** Por dónde recibe los avisos; WhatsApp solo cuando el despliegue lo ofrece. */
+export type NoticeChannel = 'email' | 'whatsapp' | 'both'
+
+export const NOTICE_CHANNEL_OPTIONS: readonly { value: NoticeChannel; label: string }[] = [
+  { value: 'email', label: 'Correo' },
+  { value: 'whatsapp', label: 'WhatsApp' },
+  { value: 'both', label: 'Ambos' },
+]
+
+export function channelUsesEmail(channel: NoticeChannel): boolean {
+  return channel !== 'whatsapp'
+}
+
+export function channelUsesWhatsApp(channel: NoticeChannel): boolean {
+  return channel !== 'email'
+}
+
 /** Los avisos de UN profesional. */
 export interface ProfessionalNotice {
   professionalId: string
   professionalName: string
   noticeEmail: string | null
+  /** Teléfono E.164, sin verificar, de los avisos por WhatsApp. */
+  noticePhone: string | null
+  channel: NoticeChannel
   notifyNew: boolean
   notifyCancelled: boolean
   notifyRescheduled: boolean
@@ -44,7 +64,7 @@ export interface NoticeTemplate {
 }
 
 export type ListNoticesOutcome =
-  | { kind: 'success'; items: ProfessionalNotice[] }
+  | { kind: 'success'; items: ProfessionalNotice[]; whatsappAvailable: boolean }
   | { kind: 'network-error' }
   | { kind: 'unexpected-error' }
 
@@ -68,7 +88,7 @@ export type SaveTemplateOutcome =
 
 const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-/** ¿Hay algún aviso activo? Entonces el correo es obligatorio. */
+/** ¿Hay algún aviso activo? Entonces el contacto del canal elegido es obligatorio. */
 export function anyNoticeEnabled(input: ProfessionalNoticeInput): boolean {
   return (
     input.notifyNew ||
@@ -85,6 +105,7 @@ export function noticeEmailError(
   who: 'single' | 'person',
   professionalName: string,
 ): string | undefined {
+  if (!channelUsesEmail(input.channel)) return undefined
   const email = (input.noticeEmail ?? '').trim()
   if (!email) {
     if (!anyNoticeEnabled(input)) return undefined
@@ -95,6 +116,26 @@ export function noticeEmailError(
   if (email.length > 254 || !EMAIL_SHAPE.test(email)) {
     return 'Escribe un correo con formato válido.'
   }
+  return undefined
+}
+
+const PHONE_SHAPE = /^\+[1-9][0-9]{7,14}$/
+
+/** Mensaje que se muestra bajo el teléfono de WhatsApp, o `undefined` si todo está bien. */
+export function noticePhoneError(
+  input: ProfessionalNoticeInput,
+  who: 'single' | 'person',
+  professionalName: string,
+): string | undefined {
+  if (!channelUsesWhatsApp(input.channel)) return undefined
+  const phone = (input.noticePhone ?? '').trim()
+  if (!phone) {
+    if (!anyNoticeEnabled(input)) return undefined
+    return who === 'single'
+      ? 'Para recibir avisos por WhatsApp falta tu teléfono.'
+      : `Para recibir avisos por WhatsApp falta el teléfono de ${professionalName}.`
+  }
+  if (!PHONE_SHAPE.test(phone)) return 'Escribe un teléfono válido, con su prefijo de país.'
   return undefined
 }
 

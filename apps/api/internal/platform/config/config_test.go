@@ -725,3 +725,36 @@ func TestLoad_OdinIntegrationRejectsAWeakOrReusedSecret(t *testing.T) {
 		})
 	}
 }
+
+func TestLoad_ProfessionalNoticeWhatsAppFlag(t *testing.T) {
+	// Apagada por omisión, con las plantillas de fábrica.
+	withEnv(t, baseLocalEnv(), func() {
+		cfg, err := config.Load()
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if cfg.ProfessionalNoticeWhatsAppEnabled {
+			t.Fatal("WhatsApp de avisos al profesional debe venir apagado por omisión")
+		}
+		if cfg.ProfessionalNoticeWhatsAppNewTemplate != "nava_aviso_pro_nuevo" || cfg.ProfessionalNoticeWhatsAppLanguage != "es_CO" ||
+			cfg.ProfessionalNoticeWhatsAppDigestTemplate != "nava_aviso_pro_resumen" {
+			t.Fatalf("plantillas de fábrica inesperadas: %+v", cfg)
+		}
+	})
+	env := baseLocalEnv()
+	env["APP_PROFESSIONAL_NOTICE_WHATSAPP_ENABLED"] = "true"
+	env["APP_PROFESSIONAL_NOTICE_WHATSAPP_TEMPLATE_NEW"] = "otro_nombre"
+	withEnv(t, env, func() {
+		cfg, err := config.Load()
+		if err != nil || !cfg.ProfessionalNoticeWhatsAppEnabled || cfg.ProfessionalNoticeWhatsAppNewTemplate != "otro_nombre" {
+			t.Fatalf("la bandera y los nombres se leen del entorno: %+v err=%v", cfg, err)
+		}
+	})
+	// Una bandera mal escrita falla el arranque en vez de quedar apagada en silencio.
+	env["APP_PROFESSIONAL_NOTICE_WHATSAPP_ENABLED"] = "si"
+	withEnv(t, env, func() {
+		if _, err := config.Load(); err == nil {
+			t.Fatal("un valor distinto de true/false debe rechazarse")
+		}
+	})
+}

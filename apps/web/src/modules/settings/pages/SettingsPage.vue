@@ -1291,13 +1291,16 @@ const previewClass = computed(() => ({ 'settings-page__preview--changed': brandD
             <LoginOtpPanel />
           </SettingsPanel>
 
-          <!-- Avisos por correo a quien atiende (DEC-198): se guardan con su propio botón, no son parte del borrador -->
+          <!-- Avisos a quien atiende por correo y WhatsApp (DEC-198, DEC-200): se guardan con su propio botón, no son parte del borrador -->
           <SettingsPanel
             id="configuracion-avisos"
             :title="`Avisos ${v.toTheProfessional}`"
-            :description="`Los correos que recibe ${v.theProfessional}: reservas, cancelaciones y cambios de hora de sus clientes, su agenda del día y un aviso antes de cada turno.`"
+            :description="`Lo que recibe ${v.theProfessional}: reservas, cancelaciones y cambios de hora de sus clientes, su agenda del día y un aviso antes de cada turno.`"
           >
-            <ProfessionalNoticesPanel :contact-email="shop.contactEmail.trim() || undefined" />
+            <ProfessionalNoticesPanel
+              :contact-email="shop.contactEmail.trim() || undefined"
+              :contact-phone="shop.contactPhone.trim() || undefined"
+            />
           </SettingsPanel>
 
           <div class="settings-page__save">

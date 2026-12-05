@@ -380,8 +380,11 @@ func buildRouter(db *database.DB, logger *slog.Logger, cfg config.Config) (*chi.
 
 	// Issue #887 (DEC-198): avisos y recordatorios por correo a quien atiende. Guardar las
 	// preferencias regenera, en la misma transacción, los avisos previos de sus turnos futuros.
+	// DEC-200: WhatsApp como segundo canal de los avisos al profesional, tras una bandera apagada
+	// por omisión; sin ella la pantalla no lo ofrece y el guardado lo rechaza.
 	professionalNoticeHandler := shopshttpapi.NewProfessionalNoticeHandler(shops.NewProfessionalNoticeService(
-		shopspostgres.NewProfessionalNoticeRepository(db, appointmentnoticepostgres.NewEnqueuer())))
+		shopspostgres.NewProfessionalNoticeRepository(db, appointmentnoticepostgres.NewEnqueuer())).
+		WithWhatsApp(cfg.ProfessionalNoticeWhatsAppEnabled))
 	private.Get("/settings/professional-notices", professionalNoticeHandler.List)
 	private.Put("/settings/professional-notices/{professionalId}", professionalNoticeHandler.Put)
 	private.Get("/settings/professional-notice-templates", professionalNoticeHandler.ListTemplates)

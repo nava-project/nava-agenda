@@ -1,4 +1,4 @@
-// Cliente de los avisos por correo a quien atiende (DEC-198):
+// Cliente de los avisos a quien atiende por correo y WhatsApp (DEC-198, DEC-200):
 // `GET /private/settings/professional-notices`,
 // `PUT /private/settings/professional-notices/{professionalId}` y las plantillas
 // `…/professional-notice-templates[/{kind}]`.
@@ -6,6 +6,7 @@ import { httpClient } from '@/shared/api/httpClient'
 import type { components } from '@/shared/api/generated/openapi'
 import {
   isNoticeLeadMinutes,
+  type NoticeChannel,
   type ListNoticesOutcome,
   type ListTemplatesOutcome,
   type NoticeKind,
@@ -21,7 +22,7 @@ type TemplateWire = components['schemas']['ProfessionalNoticeTemplate']
 
 function toNotice(wire: NoticeWire): ProfessionalNotice | null {
   if (!isNoticeLeadMinutes(wire.leadMinutes)) return null
-  return { ...wire, leadMinutes: wire.leadMinutes }
+  return { ...wire, leadMinutes: wire.leadMinutes, channel: wire.channel as NoticeChannel }
 }
 
 function toTemplate(wire: TemplateWire): NoticeTemplate {
@@ -34,7 +35,7 @@ export async function fetchProfessionalNotices(): Promise<ListNoticesOutcome> {
     if (response.ok && data) {
       const items = data.items.map(toNotice)
       if (items.every((item): item is ProfessionalNotice => item !== null)) {
-        return { kind: 'success', items }
+        return { kind: 'success', items, whatsappAvailable: data.whatsappAvailable === true }
       }
     }
     return { kind: 'unexpected-error' }

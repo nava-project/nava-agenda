@@ -1,15 +1,27 @@
 <script setup lang="ts">
-// Formulario de los avisos por correo de UN profesional (DEC-198): el correo, los tres avisos de
-// evento (lo que hace el cliente), el resumen del día y el aviso previo. Se guarda con un botón
-// y no al instante: el correo se valida antes y guardar regenera los avisos previos de sus
-// turnos. Sin correo no deja guardar con algún aviso activo, y lo dice en el campo.
+// Formulario de los avisos de UN profesional (DEC-198, DEC-200): por dónde los recibe (correo, y
+// WhatsApp cuando el despliegue lo ofrece), los tres avisos de evento (lo que hace el cliente),
+// el resumen del día y el aviso previo. Se guarda con un botón y no al instante: el contacto se
+// valida antes y guardar regenera los avisos previos de sus turnos. Sin el contacto del canal
+// elegido no deja guardar con algún aviso activo, y lo dice en el campo.
 import { computed, reactive, ref, watch } from 'vue'
-import { BaseButton, BaseInput, BaseSelect } from '@/shared/ui'
+import { BaseButton, BaseInput, BaseSelect, PhoneField } from '@/shared/ui'
+import {
+  DEFAULT_PHONE_COUNTRY,
+  composePhone,
+  nationalDigits,
+  splitInternationalPhone,
+} from '@/shared/model/phoneCountries'
 import { saveProfessionalNotice } from '../api/professionalNoticeApi'
 import {
+  NOTICE_CHANNEL_OPTIONS,
   NOTICE_LEAD_OPTIONS,
   anyNoticeEnabled,
+  channelUsesEmail,
+  channelUsesWhatsApp,
   noticeEmailError,
+  noticePhoneError,
+  type NoticeChannel,
   type NoticeLeadMinutes,
   type ProfessionalNotice,
   type ProfessionalNoticeInput,
@@ -23,12 +35,18 @@ const props = defineProps<{
   who: 'single' | 'person'
   /** Correo que se ofrece mientras no haya uno guardado (el de contacto del negocio). */
   suggestedEmail?: string
+  /** Teléfono que se ofrece al elegir WhatsApp mientras no haya uno guardado (el de contacto). */
+  suggestedPhone?: string
+  /** El despliegue puede avisar por WhatsApp (DEC-200); apagado, el formulario es solo de correo. */
+  whatsappAvailable?: boolean
 }>()
 const emit = defineEmits<{ saved: [notice: ProfessionalNotice] }>()
 
 function draftOf(notice: ProfessionalNotice): ProfessionalNoticeInput {
   return {
     noticeEmail: notice.noticeEmail ?? '',
+    noticePhone: notice.noticePhone ?? '',
+    channel: notice.channel ?? 'email',
     notifyNew: notice.notifyNew,
     notifyCancelled: notice.notifyCancelled,
     notifyRescheduled: notice.notifyRescheduled,
@@ -47,22 +65,87 @@ const draft = reactive<ProfessionalNoticeInput>(
     noticeEmail: props.notice.noticeEmail ?? props.suggestedEmail ?? null,
   }),
 )
+
+// El teléfono se escribe en dos casillas (país y número nacional), igual que en el resto de la
+// app; `draft.noticePhone` sigue siendo el único valor: un E.164 completo, o '' sin teléfono.
+const phoneCountryIso = ref(DEFAULT_PHONE_COUNTRY)
+const phoneNational = ref('')
+
+function composedPhone(): string {
+  return phoneNational.value === '' ? '' : composePhone(phoneCountryIso.value, phoneNational.value)
+}
+
+function showPhone(value: string | null | undefined) {
+  const parts = splitInternationalPhone(value ?? '')
+  if (parts) {
+    phoneCountryIso.value = parts.country
+    phoneNational.value = parts.national
+  } else {
+    phoneNational.value = nationalDigits(value ?? '')
+  }
+}
+showPhone(draft.noticePhone)
+
+function onPhoneEdited() {
+  draft.noticePhone = composedPhone()
+}
+
+function onPhoneCountry(iso: string) {
+  phoneCountryIso.value = iso
+  onPhoneEdited()
+}
+
+function onPhoneNational(value: string) {
+  phoneNational.value = value
+  onPhoneEdited()
+}
+
+// Al elegir WhatsApp sin teléfono, se ofrece el de contacto ya escrito (editable): activar es
+// confirmar, no teclear. Solo al elegir: el formulario no nace «sin guardar».
+function setChannel(channel: NoticeChannel) {
+  draft.channel = channel
+  if (channelUsesWhatsApp(channel) && !draft.noticePhone && props.suggestedPhone) {
+    draft.noticePhone = props.suggestedPhone
+    showPhone(props.suggestedPhone)
+  }
+}
+
 const saving = ref(false)
 const feedback = ref<'idle' | 'saved' | 'failed'>('idle')
 const touchedEmail = ref(false)
+const touchedPhone = ref(false)
 const attemptedSave = ref(false)
 
 watch(
   () => props.notice,
-  (next) => Object.assign(draft, draftOf(next)),
+  (next) => {
+    Object.assign(draft, draftOf(next))
+    showPhone(draft.noticePhone)
+  },
 )
 
 const saved = computed(() => draftOf(props.notice))
 const dirty = computed(() => JSON.stringify({ ...draft }) !== JSON.stringify(saved.value))
-const emailError = computed(() => noticeEmailError(draft, props.who, props.notice.professionalName))
+// Sin WhatsApp disponible el canal efectivo es el correo, aunque haya otro guardado: es lo que se
+// valida y lo que se envía.
+const effective = computed<ProfessionalNoticeInput>(() =>
+  props.whatsappAvailable ? { ...draft } : { ...draft, channel: 'email', noticePhone: '' },
+)
+const emailError = computed(() =>
+  noticeEmailError(effective.value, props.who, props.notice.professionalName),
+)
+const phoneError = computed(() =>
+  noticePhoneError(effective.value, props.who, props.notice.professionalName),
+)
 const showEmailError = computed(
   () => (touchedEmail.value || attemptedSave.value) && !!emailError.value,
 )
+const showPhoneError = computed(
+  () => (touchedPhone.value || attemptedSave.value) && !!phoneError.value,
+)
+const showEmail = computed(() => channelUsesEmail(effective.value.channel))
+const showWhatsApp = computed(() => channelUsesWhatsApp(effective.value.channel))
+const viaEmailOnly = computed(() => effective.value.channel === 'email')
 const nobodyHome = computed(() => !anyNoticeEnabled(draft))
 
 const idPrefix = `notice-${props.notice.professionalId}`
@@ -92,12 +175,13 @@ const leadValue = computed(() => String(draft.leadMinutes))
 
 async function save() {
   attemptedSave.value = true
-  if (emailError.value || saving.value) return
+  if (emailError.value || phoneError.value || saving.value) return
   saving.value = true
   feedback.value = 'idle'
   const outcome = await saveProfessionalNotice(props.notice.professionalId, {
-    ...draft,
+    ...effective.value,
     noticeEmail: (draft.noticeEmail ?? '').trim(),
+    noticePhone: props.whatsappAvailable ? (draft.noticePhone ?? '').trim() : '',
   })
   saving.value = false
   if (outcome.kind === 'success') {
@@ -111,6 +195,7 @@ async function save() {
 
 function discard() {
   Object.assign(draft, draftOf(props.notice))
+  showPhone(draft.noticePhone)
   feedback.value = 'idle'
   attemptedSave.value = false
 }
@@ -118,7 +203,28 @@ function discard() {
 
 <template>
   <form class="notice-form" novalidate :aria-busy="saving" @submit.prevent="save">
+    <fieldset v-if="whatsappAvailable" class="notice-form__group">
+      <legend class="notice-form__legend">Cómo recibe los avisos</legend>
+      <OptionGroup
+        :model-value="draft.channel"
+        :options="NOTICE_CHANNEL_OPTIONS"
+        label="Canal de los avisos"
+        class="notice-form__channel"
+        @update:model-value="setChannel"
+      >
+        <template #default="{ option, selected }">
+          <span
+            class="notice-form__lead-option"
+            :class="{ 'notice-form__lead-option--selected': selected }"
+          >
+            {{ option.label }}
+          </span>
+        </template>
+      </OptionGroup>
+    </fieldset>
+
     <BaseInput
+      v-if="showEmail"
       :id="`${idPrefix}-email`"
       :model-value="draft.noticeEmail ?? ''"
       type="email"
@@ -133,6 +239,27 @@ function discard() {
       @update:model-value="draft.noticeEmail = String($event)"
       @blur="touchedEmail = true"
     />
+
+    <div v-if="showWhatsApp" class="notice-form__phone">
+      <PhoneField
+        :country="phoneCountryIso"
+        :national="phoneNational"
+        :name="`${idPrefix}-phone`"
+        label="WhatsApp para los avisos"
+        tone="paper"
+        :error="showPhoneError ? phoneError : undefined"
+        @update:country="onPhoneCountry"
+        @update:national="onPhoneNational"
+        @blur="touchedPhone = true"
+      />
+      <p class="notice-form__note">
+        {{
+          who === 'single'
+            ? 'Aquí te llegan los avisos por WhatsApp. Los clientes no lo ven.'
+            : `Aquí le llegan los avisos por WhatsApp a ${notice.professionalName}. Los clientes no lo ven.`
+        }}
+      </p>
+    </div>
 
     <fieldset class="notice-form__group">
       <legend class="notice-form__legend">Cuando un cliente…</legend>
@@ -149,7 +276,11 @@ function discard() {
       <SwitchField
         v-model="draft.digestEnabled"
         label="Resumen del día"
-        hint="Un correo con los turnos confirmados de ese día. No se envía si no hay turnos."
+        :hint="
+          viaEmailOnly
+            ? 'Un correo con los turnos confirmados de ese día. No se envía si no hay turnos.'
+            : 'Un aviso con los turnos confirmados de ese día. No se envía si no hay turnos.'
+        "
       />
       <div v-if="draft.digestEnabled" class="notice-form__nested">
         <BaseSelect
@@ -163,7 +294,11 @@ function discard() {
       <SwitchField
         v-model="draft.leadEnabled"
         label="Aviso antes de cada turno"
-        hint="Un correo corto poco antes de que empiece cada turno."
+        :hint="
+          viaEmailOnly
+            ? 'Un correo corto poco antes de que empiece cada turno.'
+            : 'Un aviso corto poco antes de que empiece cada turno.'
+        "
       />
       <div v-if="draft.leadEnabled" class="notice-form__nested">
         <OptionGroup
@@ -186,7 +321,11 @@ function discard() {
     </fieldset>
 
     <p v-if="nobodyHome" class="notice-form__note">
-      Con todo apagado no se envía ningún correo; el correo de arriba es opcional.
+      {{
+        viaEmailOnly
+          ? 'Con todo apagado no se envía ningún correo; el correo de arriba es opcional.'
+          : 'Con todo apagado no se envía ningún aviso; el contacto de arriba es opcional.'
+      }}
     </p>
 
     <div class="notice-form__actions">
@@ -199,7 +338,7 @@ function discard() {
       <p class="notice-form__feedback" role="status" aria-live="polite">
         <template v-if="feedback === 'saved' && !dirty">Guardado.</template>
         <template v-else-if="feedback === 'failed'">
-          No pudimos guardar los avisos. Revisa el correo e inténtalo de nuevo.
+          No pudimos guardar los avisos. Revisa los datos e inténtalo de nuevo.
         </template>
       </p>
     </div>
@@ -280,6 +419,20 @@ function discard() {
   background: var(--option-selected-bg);
   border-color: var(--option-selected-border);
   box-shadow: inset 0 0 0 1px var(--option-selected-border);
+}
+
+.notice-form__channel {
+  --option-group-gap: 8px;
+
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  max-width: 420px;
+}
+
+.notice-form__phone {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .notice-form__actions {

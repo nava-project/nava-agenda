@@ -147,3 +147,44 @@ func (r *ProfessionalWorkerRepository) Finish(ctx context.Context, in appointmen
 	}
 	return ok, nil
 }
+
+// Delivery implementa appointmentnotice.ProfessionalStore.
+func (r *ProfessionalWorkerRepository) Delivery(ctx context.Context, noticeID, claimToken string) (appointmentnotice.ProfessionalDelivery, bool, error) {
+	var (
+		d     appointmentnotice.ProfessionalDelivery
+		phone *string
+	)
+	found := false
+	err := r.db.CallSecurityDefinerRow(ctx,
+		`SELECT channel, recipient_phone, email_sent, whatsapp_sent
+		   FROM professional_notice_delivery($1::uuid, $2::uuid)`,
+		[]any{noticeID, claimToken},
+		func(row pgx.Row) error {
+			err := row.Scan(&d.Channel, &phone, &d.EmailSent, &d.WhatsAppSent)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil // la reclamación ya no es vigente
+			}
+			if err != nil {
+				return err
+			}
+			found = true
+			return nil
+		})
+	if err != nil {
+		return appointmentnotice.ProfessionalDelivery{}, false, fmt.Errorf("appointmentnotice/postgres: professional notice delivery: %w", err)
+	}
+	d.RecipientPhone = deref(phone)
+	return d, found, nil
+}
+
+// ChannelSent implementa appointmentnotice.ProfessionalStore.
+func (r *ProfessionalWorkerRepository) ChannelSent(ctx context.Context, noticeID, claimToken, channel string) error {
+	err := r.db.CallSecurityDefinerRow(ctx,
+		`SELECT professional_notice_channel_sent($1::uuid, $2::uuid, $3)`,
+		[]any{noticeID, claimToken, channel},
+		func(row pgx.Row) error { var ok bool; return row.Scan(&ok) })
+	if err != nil {
+		return fmt.Errorf("appointmentnotice/postgres: professional notice channel sent: %w", err)
+	}
+	return nil
+}

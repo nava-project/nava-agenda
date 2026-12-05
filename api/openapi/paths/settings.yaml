@@ -706,10 +706,13 @@
           value: 3f1c9a52-7d4e-4b8a-9c21-5e6f7a8b9c0d
   put:
     tags: [Settings]
-    summary: Guardar los avisos por correo de un profesional
+    summary: Guardar los avisos de un profesional
     description: >
-      Reemplazo completo e idempotente (DEC-198) del correo y las preferencias de avisos del
-      profesional. Si algún aviso está activo el correo es obligatorio. En la misma transacción
+      Reemplazo completo e idempotente (DEC-198, DEC-200) del correo, el teléfono de WhatsApp, el
+      canal y las preferencias de avisos del profesional. Si algún aviso está activo, el contacto
+      del canal elegido es obligatorio (correo con `email`; teléfono con `whatsapp`; ambos con
+      `both`). Con `whatsappAvailable` falso, `whatsapp`, `both` y `noticePhone` responden `422` y
+      el servidor no toca el teléfono ni el canal guardados. En la misma transacción
       se regeneran los avisos previos de sus turnos futuros con la anticipación elegida. Un
       profesional inexistente, de otro negocio o con identificador mal formado responde el mismo
       `404`, sin escribir nada. Una cuenta de empleado solo puede cambiar los de su propio
@@ -718,7 +721,7 @@
     security:
       - SessionCookie: []
     x-business-rules: [RN-TEN-01, RN-REC-01, RN-REC-05]
-    x-decisions: [DEC-173, DEC-198]
+    x-decisions: [DEC-173, DEC-198, DEC-200]
     requestBody:
       required: true
       content:
@@ -730,6 +733,21 @@
               summary: Valores de fábrica con su correo
               value:
                 noticeEmail: jhonner@ejemplo.test
+                noticePhone: null
+                channel: email
+                notifyNew: true
+                notifyCancelled: true
+                notifyRescheduled: true
+                digestEnabled: true
+                digestTime: '07:00'
+                leadEnabled: true
+                leadMinutes: 30
+            conWhatsApp:
+              summary: Correo y WhatsApp (con `whatsappAvailable` verdadero)
+              value:
+                noticeEmail: jhonner@ejemplo.test
+                noticePhone: '+573001112233'
+                channel: both
                 notifyNew: true
                 notifyCancelled: true
                 notifyRescheduled: true

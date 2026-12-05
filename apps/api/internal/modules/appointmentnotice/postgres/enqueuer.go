@@ -99,7 +99,7 @@ func (Enqueuer) AppointmentReminderRequired(ctx context.Context, q database.Quer
 
 // Avisos al profesional (DEC-198). Cada INSERT lee la preferencia VIGENTE en esta
 // transacción (sin fila, la de fábrica: todo activo, 30 minutos) y no encola nada si el
-// profesional no tiene correo de avisos o apagó ese aviso: el worker vuelve a mirarlo al
+// profesional no tiene el contacto de su canal (correo, teléfono o alguno de los dos) o apagó ese aviso: el worker vuelve a mirarlo al
 // enviar, así que encolar de más nunca envía de más.
 //
 // El aviso previo guarda como state_at el instante del turno: si el turno cambia de hora,
@@ -117,7 +117,11 @@ SELECT a.business_id, a.professional_id, a.id, 'reminder', a.starts_at,
  WHERE a.business_id = $1
    AND (a.id = $2::uuid OR a.professional_id = $3::uuid)
    AND a.status = 'confirmed'
-   AND p.notice_email IS NOT NULL
+   AND (CASE COALESCE(s.channel, 'email')
+         WHEN 'email'    THEN p.notice_email IS NOT NULL
+         WHEN 'whatsapp' THEN p.notice_phone IS NOT NULL
+         ELSE p.notice_email IS NOT NULL OR p.notice_phone IS NOT NULL
+       END)
    AND COALESCE(s.lead_enabled, true)
    AND a.starts_at - make_interval(mins => COALESCE(s.lead_minutes, 30)) > now()
 ON CONFLICT (professional_id, appointment_id, kind) WHERE status = 'pending' AND appointment_id IS NOT NULL
@@ -131,7 +135,11 @@ SELECT a.business_id, a.professional_id, a.id, $3::text, now(), now()
   JOIN professional p ON p.business_id = a.business_id AND p.id = a.professional_id
   LEFT JOIN professional_notice_setting s ON s.professional_id = p.id
  WHERE a.business_id = $1 AND a.id = $2
-   AND p.notice_email IS NOT NULL
+   AND (CASE COALESCE(s.channel, 'email')
+         WHEN 'email'    THEN p.notice_email IS NOT NULL
+         WHEN 'whatsapp' THEN p.notice_phone IS NOT NULL
+         ELSE p.notice_email IS NOT NULL OR p.notice_phone IS NOT NULL
+       END)
    AND CASE $3::text
          WHEN 'new'         THEN COALESCE(s.notify_new, true)
          WHEN 'cancelled'   THEN COALESCE(s.notify_cancelled, true)

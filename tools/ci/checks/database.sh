@@ -69,6 +69,7 @@ suite "Suite de la cola de publicación en Google Calendar (DEC-101, DEC-102)" p
 suite "Suite de la cola de avisos al cliente (DEC-142)" psql_file database/tests/appointment_notice.sql
 suite "Suite de la cola de avisos al profesional (DEC-198)" psql_file database/tests/professional_notice.sql
 suite "Suite del registro por invitación (DEC-199)" psql_file database/tests/signup_invite.sql
+suite "Suite de WhatsApp en los avisos al profesional (DEC-200)" psql_file database/tests/professional_notice_whatsapp.sql
 suite "Suite del webhook de Meta WhatsApp (DEC-126)" psql_file database/tests/whatsapp_webhook.sql
 suite "Suite de registro y listado de profesionales HU-021" psql_file database/tests/hu021_profesionales.sql
 suite "Suite de catálogo básico de servicios HU-022" psql_file database/tests/hu022_catalogo.sql

@@ -15,6 +15,12 @@ properties:
       enum: [15, 30, 60, 120]
     minItems: 4
     maxItems: 4
+  whatsappAvailable:
+    type: boolean
+    description: >
+      Si el despliegue puede avisar por WhatsApp (DEC-200). Falso: la pantalla no ofrece ese canal y
+      el servidor rechaza `whatsapp`, `both` y `noticePhone` al guardar.
 required:
   - items
   - leadOptions
+  - whatsappAvailable
