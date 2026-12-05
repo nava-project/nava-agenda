@@ -9,8 +9,8 @@ import (
 	"nava-agenda/internal/platform/noticetext"
 )
 
-// Avisos por correo a quien atiende (DEC-198): qué avisos quiere cada profesional, a qué
-// correo, y el texto propio del negocio. El envío vive en appointmentnotice y el worker; aquí
+// Avisos a quien atiende (DEC-198, DEC-200): qué avisos quiere cada profesional, a qué correo y,
+// con la bandera encendida, a qué WhatsApp, y el texto propio del negocio. El envío vive en appointmentnotice y el worker; aquí
 // solo se leen y se guardan las preferencias.
 
 // ProfessionalNoticeLeadOptions es la lista cerrada de anticipaciones del aviso previo.
@@ -20,9 +20,13 @@ var ProfessionalNoticeLeadOptions = []int{15, 30, 60, 120}
 // valores de fábrica (todo activo, resumen a las 7:00, aviso previo de 30 minutos); no se
 // envía nada mientras NoticeEmail esté vacío.
 type ProfessionalNoticeSetting struct {
-	ProfessionalID    string
-	ProfessionalName  string
-	NoticeEmail       string
+	ProfessionalID   string
+	ProfessionalName string
+	NoticeEmail      string
+	// NoticePhone es el teléfono E.164, sin verificar, de los avisos por WhatsApp (DEC-200).
+	NoticePhone string
+	// Channel es por dónde recibe los avisos: correo, WhatsApp o ambos.
+	Channel           string
 	NotifyNew         bool
 	NotifyCancelled   bool
 	NotifyRescheduled bool
@@ -37,14 +41,26 @@ type ProfessionalNoticeSetting struct {
 func DefaultProfessionalNoticeSetting(professionalID, professionalName string) ProfessionalNoticeSetting {
 	return ProfessionalNoticeSetting{
 		ProfessionalID: professionalID, ProfessionalName: professionalName,
+		Channel:   NoticeChannelEmail,
 		NotifyNew: true, NotifyCancelled: true, NotifyRescheduled: true,
 		DigestEnabled: true, DigestTime: "07:00", LeadEnabled: true, LeadMinutes: 30,
 	}
 }
 
+// Canales de los avisos al profesional (valores de `professional_notice_setting.channel`).
+const (
+	NoticeChannelEmail    = "email"
+	NoticeChannelWhatsApp = "whatsapp"
+	NoticeChannelBoth     = "both"
+)
+
 // ProfessionalNoticeInput es lo que se guarda para un profesional (reemplazo completo).
 type ProfessionalNoticeInput struct {
-	NoticeEmail       string
+	NoticeEmail string
+	// NoticePhone y Channel solo cuentan con WhatsApp disponible (DEC-200). Un Channel vacío
+	// rige como correo.
+	NoticePhone       string
+	Channel           string
 	NotifyNew         bool
 	NotifyCancelled   bool
 	NotifyRescheduled bool
@@ -52,6 +68,9 @@ type ProfessionalNoticeInput struct {
 	DigestTime        string
 	LeadEnabled       bool
 	LeadMinutes       int
+	// LeaveWhatsApp la fija el servicio cuando WhatsApp no está disponible: el repositorio no
+	// toca el teléfono ni el canal guardados.
+	LeaveWhatsApp bool
 }
 
 // AnyEnabled informa si hay algún aviso activo: entonces el correo es obligatorio.
@@ -92,7 +111,19 @@ type ProfessionalNoticeRepository interface {
 // ProfessionalNoticeService lee y guarda los avisos al profesional del negocio de la sesión.
 type ProfessionalNoticeService struct {
 	repo ProfessionalNoticeRepository
+	// whatsapp indica que el despliegue puede avisar por WhatsApp (bandera encendida).
+	whatsapp bool
 }
+
+// WithWhatsApp enciende WhatsApp como canal elegible (DEC-200). Apagado, la pantalla no lo
+// ofrece, guardar no toca el teléfono ni el canal y pedir WhatsApp se rechaza.
+func (s *ProfessionalNoticeService) WithWhatsApp(enabled bool) *ProfessionalNoticeService {
+	s.whatsapp = enabled
+	return s
+}
+
+// WhatsAppAvailable informa si WhatsApp puede elegirse como canal.
+func (s *ProfessionalNoticeService) WhatsAppAvailable() bool { return s.whatsapp }
 
 // NewProfessionalNoticeService construye el servicio.
 func NewProfessionalNoticeService(repo ProfessionalNoticeRepository) *ProfessionalNoticeService {
@@ -126,7 +157,7 @@ func (s *ProfessionalNoticeService) Put(ctx context.Context, businessID, profess
 	if !professionalIDShapePattern.MatchString(professionalID) {
 		return ProfessionalNoticeSetting{}, errProfessionalForPolicyNotFound()
 	}
-	normalized, err := normalizeProfessionalNotice(in)
+	normalized, err := normalizeProfessionalNotice(in, s.whatsapp)
 	if err != nil {
 		return ProfessionalNoticeSetting{}, err
 	}
@@ -140,7 +171,7 @@ func (s *ProfessionalNoticeService) Put(ctx context.Context, businessID, profess
 	return saved, nil
 }
 
-func normalizeProfessionalNotice(in ProfessionalNoticeInput) (ProfessionalNoticeInput, error) {
+func normalizeProfessionalNotice(in ProfessionalNoticeInput, whatsapp bool) (ProfessionalNoticeInput, error) {
 	email := ""
 	if normalized := NormalizeContactEmail(in.NoticeEmail); normalized != nil {
 		email = *normalized
@@ -148,8 +179,33 @@ func normalizeProfessionalNotice(in ProfessionalNoticeInput) (ProfessionalNotice
 			return in, apperr.Validation("el correo de avisos no tiene un formato válido")
 		}
 	}
-	if email == "" && in.AnyEnabled() {
-		return in, apperr.Validation("para recibir avisos por correo falta el correo de este profesional")
+	channel, phone := strings.TrimSpace(in.Channel), strings.TrimSpace(in.NoticePhone)
+	if channel == "" {
+		channel = NoticeChannelEmail
+	}
+	switch channel {
+	case NoticeChannelEmail, NoticeChannelWhatsApp, NoticeChannelBoth:
+	default:
+		return in, apperr.Validation("el canal de avisos admite correo, WhatsApp o ambos")
+	}
+	if whatsapp {
+		if phone != "" && !contactPhoneE164Pattern.MatchString(phone) {
+			return in, apperr.Validation("el teléfono de avisos debe estar en formato internacional, como +573001112233")
+		}
+	} else {
+		// Sin WhatsApp disponible nada de eso se guarda ni se pide: el canal es el correo.
+		if channel != NoticeChannelEmail || phone != "" {
+			return in, apperr.Validation("los avisos por WhatsApp no están disponibles todavía")
+		}
+		in.LeaveWhatsApp = true
+	}
+	if in.AnyEnabled() {
+		if email == "" && channel != NoticeChannelWhatsApp {
+			return in, apperr.Validation("para recibir avisos por correo falta el correo de este profesional")
+		}
+		if phone == "" && channel != NoticeChannelEmail {
+			return in, apperr.Validation("para recibir avisos por WhatsApp falta el teléfono de este profesional")
+		}
 	}
 	valid := false
 	for _, option := range ProfessionalNoticeLeadOptions {
@@ -163,7 +219,7 @@ func normalizeProfessionalNotice(in ProfessionalNoticeInput) (ProfessionalNotice
 	if !validDigestTime(in.DigestTime) {
 		return in, apperr.Validation("la hora del resumen debe ser «HH:MM» en cuartos de hora")
 	}
-	in.NoticeEmail = email
+	in.NoticeEmail, in.NoticePhone, in.Channel = email, phone, channel
 	return in, nil
 }
 

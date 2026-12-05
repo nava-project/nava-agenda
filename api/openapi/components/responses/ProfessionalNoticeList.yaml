@@ -15,6 +15,8 @@ content:
             - professionalId: 3f1c9a52-7d4e-4b8a-9c21-5e6f7a8b9c0d
               professionalName: Jhonner Bustamante
               noticeEmail: jhonner@ejemplo.test
+              noticePhone: null
+              channel: email
               notifyNew: true
               notifyCancelled: true
               notifyRescheduled: true
@@ -23,3 +25,4 @@ content:
               leadEnabled: true
               leadMinutes: 30
           leadOptions: [15, 30, 60, 120]
+          whatsappAvailable: false

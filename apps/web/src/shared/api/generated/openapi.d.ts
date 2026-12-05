@@ -882,8 +882,8 @@ export interface paths {
         };
         get?: never;
         /**
-         * Guardar los avisos por correo de un profesional
-         * @description Reemplazo completo e idempotente (DEC-198) del correo y las preferencias de avisos del profesional. Si algún aviso está activo el correo es obligatorio. En la misma transacción se regeneran los avisos previos de sus turnos futuros con la anticipación elegida. Un profesional inexistente, de otro negocio o con identificador mal formado responde el mismo `404`, sin escribir nada. Una cuenta de empleado solo puede cambiar los de su propio profesional (`403` si no, `DEC-173`).
+         * Guardar los avisos de un profesional
+         * @description Reemplazo completo e idempotente (DEC-198, DEC-200) del correo, el teléfono de WhatsApp, el canal y las preferencias de avisos del profesional. Si algún aviso está activo, el contacto del canal elegido es obligatorio (correo con `email`; teléfono con `whatsapp`; ambos con `both`). Con `whatsappAvailable` falso, `whatsapp`, `both` y `noticePhone` responden `422` y el servidor no toca el teléfono ni el canal guardados. En la misma transacción se regeneran los avisos previos de sus turnos futuros con la anticipación elegida. Un profesional inexistente, de otro negocio o con identificador mal formado responde el mismo `404`, sin escribir nada. Una cuenta de empleado solo puede cambiar los de su propio profesional (`403` si no, `DEC-173`).
          */
         put: operations["putProfessionalNotice"];
         post?: never;
@@ -3508,7 +3508,7 @@ export interface components {
              */
             leadMinutes: number;
         };
-        /** @description Qué avisos por correo recibe quien atiende. Sin preferencias guardadas rigen los valores de fábrica (todo activo, resumen a las 7:00, aviso previo de 30 minutos); no se envía nada mientras `noticeEmail` sea nulo. */
+        /** @description Qué avisos recibe quien atiende y por dónde. Sin preferencias guardadas rigen los valores de fábrica (todo activo, resumen a las 7:00, aviso previo de 30 minutos); no se envía nada mientras falte el contacto del canal elegido (`noticeEmail` para el correo, `noticePhone` para WhatsApp). */
         ProfessionalNoticeSettings: {
             /**
              * Format: uuid
@@ -3522,6 +3522,16 @@ export interface components {
              * @example jhonner@ejemplo.test
              */
             noticeEmail: string | null;
+            /**
+             * @description Teléfono (E.164, sin verificar) al que se avisa por WhatsApp; nulo si todavía no tiene. Dato personal.
+             * @example +573001112233
+             */
+            noticePhone: string | null;
+            /**
+             * @description Por dónde recibe los avisos: correo, WhatsApp o ambos. Rige `email` por omisión; WhatsApp solo puede elegirse cuando `whatsappAvailable` es verdadero.
+             * @enum {string}
+             */
+            channel: "email" | "whatsapp" | "both";
             /** @description Aviso cuando un cliente reserva un turno. */
             notifyNew: boolean;
             /** @description Aviso cuando un cliente cancela su turno. */
@@ -3548,11 +3558,23 @@ export interface components {
             items: components["schemas"]["ProfessionalNoticeSettings"][];
             /** @description Anticipaciones admitidas para el aviso previo, en orden ascendente. */
             leadOptions: (15 | 30 | 60 | 120)[];
+            /** @description Si el despliegue puede avisar por WhatsApp (DEC-200). Falso: la pantalla no ofrece ese canal y el servidor rechaza `whatsapp`, `both` y `noticePhone` al guardar. */
+            whatsappAvailable: boolean;
         };
-        /** @description Preferencias completas de avisos de un profesional. Si algún aviso está activo, `noticeEmail` es obligatorio (`422`); con todo apagado puede ir nulo o vacío. */
+        /** @description Preferencias completas de avisos de un profesional. Si algún aviso está activo, el contacto del canal elegido es obligatorio (`422`): `noticeEmail` con `email` o `both`, `noticePhone` con `whatsapp` o `both`; con todo apagado pueden ir nulos o vacíos. `channel` y `noticePhone` solo tienen efecto con `whatsappAvailable` verdadero: sin él se espera `email` y `null`, `whatsapp`, `both` o un teléfono responden `422` y el servidor no toca el teléfono ni el canal guardados. */
         PutProfessionalNoticeRequest: {
             /** @example jhonner@ejemplo.test */
             noticeEmail: string | null;
+            /**
+             * @description Teléfono E.164 de los avisos por WhatsApp (`+573001112233`); otro formato responde `422`.
+             * @example +573001112233
+             */
+            noticePhone: string | null;
+            /**
+             * @description Por dónde recibe los avisos.
+             * @enum {string}
+             */
+            channel: "email" | "whatsapp" | "both";
             notifyNew: boolean;
             notifyCancelled: boolean;
             notifyRescheduled: boolean;

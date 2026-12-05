@@ -25,6 +25,8 @@ function notice(id: string, name: string, email: string | null = null) {
     professionalId: id,
     professionalName: name,
     noticeEmail: email,
+    noticePhone: null,
+    channel: 'email',
     notifyNew: true,
     notifyCancelled: true,
     notifyRescheduled: true,
@@ -155,5 +157,138 @@ describe('ProfessionalNoticesPanel', () => {
     await flushPromises()
     expect(resetTemplateMock).toHaveBeenCalledWith('new')
     expect(wrapper.text()).toContain('Texto original restaurado.')
+  })
+
+  describe('WhatsApp como canal (DEC-200)', () => {
+    const withWhatsApp = (items: object[]) =>
+      listMock.mockResolvedValue({ kind: 'success', items, whatsappAvailable: true })
+
+    it('sin la bandera no ofrece el canal ni el teléfono, y guarda siempre por correo', async () => {
+      listMock.mockResolvedValue({
+        kind: 'success',
+        items: [
+          {
+            ...notice('p1', 'Luis', 'luis@ejemplo.test'),
+            channel: 'whatsapp',
+            noticePhone: '+573001112233',
+          },
+        ],
+        whatsappAvailable: false,
+      })
+      saveMock.mockImplementation(async (_id: string, input: object) => ({
+        kind: 'success',
+        notice: { ...notice('p1', 'Luis'), ...input },
+      }))
+      const wrapper = mount(Panel, { attachTo: document.body })
+      await flushPromises()
+      expect(wrapper.find('[role="radiogroup"][aria-label="Canal de los avisos"]').exists()).toBe(
+        false,
+      )
+      expect(wrapper.text()).not.toContain('WhatsApp para los avisos')
+      expect(wrapper.text()).not.toContain('texto aprobado por Meta')
+      await wrapper.get('input[type="email"]').setValue('otro@ejemplo.test')
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+      expect(saveMock).toHaveBeenCalledWith(
+        'p1',
+        expect.objectContaining({
+          channel: 'email',
+          noticePhone: '',
+          noticeEmail: 'otro@ejemplo.test',
+        }),
+      )
+    })
+
+    it('con la bandera ofrece el canal; con correo no pide teléfono ni nombra a Meta', async () => {
+      withWhatsApp([notice('p1', 'Luis', 'luis@ejemplo.test')])
+      const wrapper = mount(Panel, { attachTo: document.body })
+      await flushPromises()
+      const group = wrapper.get('[role="radiogroup"][aria-label="Canal de los avisos"]')
+      expect(group.text()).toContain('Correo')
+      expect(group.text()).toContain('WhatsApp')
+      expect(group.text()).toContain('Ambos')
+      expect(wrapper.text()).not.toContain('WhatsApp para los avisos')
+      expect(wrapper.text()).not.toContain('texto aprobado por Meta')
+      expect(await axe(wrapper.element)).toHaveNoViolations()
+    })
+
+    it('al elegir WhatsApp ofrece el teléfono de contacto, oculta el correo y no deja guardar sin teléfono', async () => {
+      withWhatsApp([notice('p1', 'Luis', 'luis@ejemplo.test')])
+      const wrapper = mount(Panel, {
+        props: { contactPhone: '+573001112233' },
+        attachTo: document.body,
+      })
+      await flushPromises()
+      await wrapper.findAll('input[type="radio"]')[1]!.setValue(true)
+      await flushPromises()
+      expect(wrapper.find('input[type="email"]').exists()).toBe(false)
+      const phone = wrapper.get<HTMLInputElement>('input[name$="-phone"]')
+      expect(phone.element.value.replace(/\s/g, '')).toBe('3001112233')
+
+      await phone.setValue('')
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+      expect(wrapper.text()).toContain('Para recibir avisos por WhatsApp falta tu teléfono.')
+      expect(saveMock).not.toHaveBeenCalled()
+      expect(await axe(wrapper.element)).toHaveNoViolations()
+    })
+
+    it('«Ambos» pide correo y teléfono, y guarda el teléfono en formato internacional', async () => {
+      withWhatsApp([{ ...notice('p1', 'Luis', 'luis@ejemplo.test'), channel: 'both' }])
+      saveMock.mockImplementation(async (_id: string, input: object) => ({
+        kind: 'success',
+        notice: { ...notice('p1', 'Luis'), ...input },
+      }))
+      const wrapper = mount(Panel, { attachTo: document.body })
+      await flushPromises()
+      await wrapper.get('form').trigger('submit')
+      expect(saveMock).not.toHaveBeenCalled()
+      expect(wrapper.text()).toContain('falta tu teléfono')
+
+      await wrapper.get('input[name$="-phone"]').setValue('300 111 2233')
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+      expect(saveMock).toHaveBeenCalledWith(
+        'p1',
+        expect.objectContaining({
+          channel: 'both',
+          noticeEmail: 'luis@ejemplo.test',
+          noticePhone: '+573001112233',
+        }),
+      )
+    })
+
+    it('si alguien eligió WhatsApp, los textos avisan que salen los de Meta', async () => {
+      withWhatsApp([
+        {
+          ...notice('p1', 'Luis', 'luis@ejemplo.test'),
+          channel: 'both',
+          noticePhone: '+573001112233',
+        },
+      ])
+      const wrapper = mount(Panel, { attachTo: document.body })
+      await flushPromises()
+      expect(wrapper.text()).toContain(
+        'Por WhatsApp se envía el texto aprobado por Meta; estos textos se usan en el correo.',
+      )
+    })
+
+    it('el resumen de cada persona dice por dónde recibe', async () => {
+      withWhatsApp([
+        {
+          ...notice('p1', 'Luis', 'luis@ejemplo.test'),
+          channel: 'both',
+          noticePhone: '+573001112233',
+        },
+        { ...notice('p2', 'Ana'), channel: 'whatsapp', noticePhone: '+573004445566' },
+        { ...notice('p3', 'Eva'), channel: 'whatsapp' },
+      ])
+      const wrapper = mount(Panel, { attachTo: document.body })
+      await flushPromises()
+      const text = wrapper.text()
+      expect(text).toContain('por correo y WhatsApp')
+      expect(text).toContain('por WhatsApp')
+      expect(text).toContain('Sin contacto: no recibe avisos')
+    })
   })
 })

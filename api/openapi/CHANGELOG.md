@@ -5,6 +5,16 @@ Ver [`nava-docs/agenda/06-api/estandar-openapi.md`](https://github.com/nava-proj
 sección 18 para qué cuenta como cambio compatible o incompatible.
 
 
+## 5.4.0 · 2026-12-05
+
+### Agregado (compatible)
+
+- WhatsApp como segundo canal de los avisos al profesional (issue #891, DEC-200): `GET
+  /private/settings/professional-notices` devuelve `whatsappAvailable` y, por profesional,
+  `noticePhone` y `channel` (`email`, `whatsapp` o `both`); `PUT
+  /private/settings/professional-notices/{professionalId}` acepta `noticePhone` y `channel`
+  (E.164; si falta el contacto del canal con algún aviso activo, o WhatsApp no está disponible, `422`).
+
 ## 5.3.0 · 2026-12-05
 
 ### Agregado (compatible)

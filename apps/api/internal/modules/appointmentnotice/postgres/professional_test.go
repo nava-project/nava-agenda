@@ -279,3 +279,111 @@ func TestProfessionalWorker_ClaimContextFinish(t *testing.T) {
 		t.Fatalf("evidencia = %v err=%v", attempts, err)
 	}
 }
+
+// --- WhatsApp como segundo canal (DEC-200) ---
+
+func (f proFixture) setPhone(t *testing.T, db *database.DB, phone string) {
+	t.Helper()
+	err := db.InTenantTx(context.Background(), f.shop, func(ctx context.Context, q database.Queries) error {
+		_, err := q.Exec(ctx, `UPDATE professional SET notice_phone = NULLIF($3, '') WHERE business_id = $1 AND id = $2`,
+			string(f.shop), f.professionalID, phone)
+		return err
+	})
+	if err != nil {
+		t.Fatalf("setPhone: %v", err)
+	}
+}
+
+// El encolado exige el contacto del canal elegido: correo, teléfono o alguno de los dos.
+func TestProfessionalEvent_RequiresTheContactOfTheChosenChannel(t *testing.T) {
+	app := appDB(t)
+	cases := []struct {
+		name, channel, email, phone string
+		want                        int
+	}{
+		{"correo con correo", "email", "a@ejemplo.test", "", 1},
+		{"correo solo con teléfono", "email", "", "+573001112233", 0},
+		{"WhatsApp con teléfono", "whatsapp", "", "+573001112233", 1},
+		{"WhatsApp solo con correo", "whatsapp", "b@ejemplo.test", "", 0},
+		{"ambos con solo teléfono", "both", "", "+573001112233", 1},
+		{"ambos con solo correo", "both", "c@ejemplo.test", "", 1},
+		{"ambos sin nada", "both", "", "", 0},
+	}
+	for _, shop := range []database.BusinessID{shopA, shopB} {
+		for _, tc := range cases {
+			t.Run(string(shop)[:4]+" "+tc.name, func(t *testing.T) {
+				email := tc.email
+				if email != "" {
+					email = hex8(t) + "." + email
+				}
+				f := newProFixture(t, app, shop, email)
+				f.setPhone(t, app, tc.phone)
+				f.setting(t, app, `channel = $2`, tc.channel)
+				f.event(t, app, "new")
+				if _, n := f.pending(t, app, "new"); n != tc.want {
+					t.Fatalf("encolados = %d, quería %d", n, tc.want)
+				}
+			})
+		}
+	}
+}
+
+// Delivery y ChannelSent corren por las funciones del worker y exigen el token vigente.
+func TestProfessionalWorker_DeliveryAndChannelSent(t *testing.T) {
+	app, wdb := appDB(t), workerDB(t)
+	f := newProFixture(t, app, shopA, "")
+	f.setPhone(t, app, "+573001112233")
+	f.setting(t, app, `channel = 'whatsapp'`)
+	f.event(t, app, "new")
+
+	repo := noticepostgres.NewProfessionalWorkerRepository(wdb)
+	now := time.Now().UTC().Add(time.Minute)
+	var mine appointmentnotice.ProfessionalNotice
+	for {
+		notices, err := repo.Claim(context.Background(), 50, 120, 5, now)
+		if err != nil {
+			t.Fatalf("Claim: %v", err)
+		}
+		if len(notices) == 0 {
+			break
+		}
+		for _, n := range notices {
+			dl, found, err := repo.Delivery(context.Background(), n.ID, n.ClaimToken)
+			if err != nil || !found {
+				t.Fatalf("Delivery: found=%v err=%v", found, err)
+			}
+			if dl.Channel == "whatsapp" && dl.RecipientPhone == "+573001112233" {
+				mine = n
+				continue
+			}
+			_, _ = repo.Finish(context.Background(), appointmentnotice.ProfessionalFinishInput{
+				NoticeID: n.ID, ClaimToken: n.ClaimToken, Outcome: appointmentnotice.OutcomeSkipped, Code: "past", MaxAttempts: 5, Now: now})
+		}
+	}
+	if mine.ID == "" {
+		t.Fatal("el aviso por WhatsApp debía reclamarse con su teléfono")
+	}
+	const foreignToken = "00000000-0000-4000-8000-000000000000"
+	if _, found, _ := repo.Delivery(context.Background(), mine.ID, foreignToken); found {
+		t.Fatal("un token ajeno no debe leer la entrega ni el teléfono")
+	}
+	if err := repo.ChannelSent(context.Background(), mine.ID, foreignToken, "whatsapp"); err != nil {
+		t.Fatalf("un token ajeno no marca nada, pero tampoco falla: %v", err)
+	}
+	if dl, _, _ := repo.Delivery(context.Background(), mine.ID, mine.ClaimToken); dl.WhatsAppSent || dl.EmailSent {
+		t.Fatalf("nada debía constar como enviado: %+v", dl)
+	}
+	if err := repo.ChannelSent(context.Background(), mine.ID, mine.ClaimToken, "whatsapp"); err != nil {
+		t.Fatalf("ChannelSent: %v", err)
+	}
+	if dl, _, _ := repo.Delivery(context.Background(), mine.ID, mine.ClaimToken); !dl.WhatsAppSent || dl.EmailSent {
+		t.Fatalf("debía constar solo el WhatsApp: %+v", dl)
+	}
+	if err := repo.ChannelSent(context.Background(), mine.ID, mine.ClaimToken, "sms"); err == nil {
+		t.Fatal("un canal desconocido debe rechazarse")
+	}
+	if ok, err := repo.Finish(context.Background(), appointmentnotice.ProfessionalFinishInput{
+		NoticeID: mine.ID, ClaimToken: mine.ClaimToken, Outcome: appointmentnotice.OutcomeSent, MaxAttempts: 5, Now: now}); err != nil || !ok {
+		t.Fatalf("Finish: ok=%v err=%v", ok, err)
+	}
+}

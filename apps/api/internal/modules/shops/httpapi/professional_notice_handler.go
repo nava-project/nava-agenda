@@ -12,11 +12,13 @@ import (
 	"nava-agenda/internal/platform/noticetext"
 )
 
-// ProfessionalNoticeResponse son los avisos por correo de un profesional (DEC-198).
+// ProfessionalNoticeResponse son los avisos de un profesional (DEC-198, DEC-200).
 type ProfessionalNoticeResponse struct {
 	ProfessionalID    string  `json:"professionalId"`
 	ProfessionalName  string  `json:"professionalName"`
 	NoticeEmail       *string `json:"noticeEmail"`
+	NoticePhone       *string `json:"noticePhone"`
+	Channel           string  `json:"channel"`
 	NotifyNew         bool    `json:"notifyNew"`
 	NotifyCancelled   bool    `json:"notifyCancelled"`
 	NotifyRescheduled bool    `json:"notifyRescheduled"`
@@ -30,12 +32,18 @@ type ProfessionalNoticeResponse struct {
 type ProfessionalNoticeListResponse struct {
 	Items       []ProfessionalNoticeResponse `json:"items"`
 	LeadOptions []int                        `json:"leadOptions"`
+	// WhatsAppAvailable dice si el despliegue puede avisar por WhatsApp (bandera encendida).
+	WhatsAppAvailable bool `json:"whatsappAvailable"`
 }
 
 // PutProfessionalNoticeRequest es el cuerpo de PUT .../professional-notices/{professionalId}.
 // Cerrado: un campo desconocido se rechaza.
 type PutProfessionalNoticeRequest struct {
-	NoticeEmail       *string `json:"noticeEmail"`
+	NoticeEmail *string `json:"noticeEmail"`
+	// NoticePhone y Channel solo se aceptan con WhatsApp disponible; ausente rige como
+	// «sin teléfono» y «correo».
+	NoticePhone       *string `json:"noticePhone"`
+	Channel           *string `json:"channel"`
 	NotifyNew         bool    `json:"notifyNew"`
 	NotifyCancelled   bool    `json:"notifyCancelled"`
 	NotifyRescheduled bool    `json:"notifyRescheduled"`
@@ -117,10 +125,15 @@ func newProfessionalNoticeResponse(s shops.ProfessionalNoticeSetting) Profession
 		ProfessionalID: s.ProfessionalID, ProfessionalName: s.ProfessionalName,
 		NotifyNew: s.NotifyNew, NotifyCancelled: s.NotifyCancelled, NotifyRescheduled: s.NotifyRescheduled,
 		DigestEnabled: s.DigestEnabled, DigestTime: s.DigestTime, LeadEnabled: s.LeadEnabled, LeadMinutes: s.LeadMinutes,
+		Channel: s.Channel,
 	}
 	if s.NoticeEmail != "" {
 		email := s.NoticeEmail
 		resp.NoticeEmail = &email
+	}
+	if s.NoticePhone != "" {
+		phone := s.NoticePhone
+		resp.NoticePhone = &phone
 	}
 	return resp
 }
@@ -141,7 +154,7 @@ func (h *ProfessionalNoticeHandler) List(w http.ResponseWriter, r *http.Request)
 	scope := access.ScopeFromContext(r.Context())
 	resp := ProfessionalNoticeListResponse{
 		Items:       make([]ProfessionalNoticeResponse, 0, len(items)),
-		LeadOptions: shops.ProfessionalNoticeLeadOptions,
+		LeadOptions: shops.ProfessionalNoticeLeadOptions, WhatsAppAvailable: h.service.WhatsAppAvailable(),
 	}
 	for _, it := range items {
 		if scope.Owns(it.ProfessionalID) {
@@ -169,6 +182,12 @@ func (h *ProfessionalNoticeHandler) Put(w http.ResponseWriter, r *http.Request) 
 	}
 	if req.NoticeEmail != nil {
 		in.NoticeEmail = *req.NoticeEmail
+	}
+	if req.NoticePhone != nil {
+		in.NoticePhone = *req.NoticePhone
+	}
+	if req.Channel != nil {
+		in.Channel = *req.Channel
 	}
 	saved, err := h.service.Put(r.Context(), businessID, httpserver.URLParam(r, professionalIDURLParam), in)
 	if err != nil {

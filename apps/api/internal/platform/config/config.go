@@ -213,6 +213,17 @@ type Config struct {
 	// la aprobada en la cuenta: `nava_recordatorio_turno` en `es_CO`.
 	MetaWhatsAppReminderTemplateName string
 	MetaWhatsAppReminderLanguageCode string
+	// ProfessionalNoticeWhatsAppEnabled enciende WhatsApp como canal de los avisos al
+	// profesional (DEC-200). Apagada por omisión: la pantalla no lo ofrece y el worker no
+	// envía por ahí. ProfessionalNoticeWhatsApp*Template son los nombres de las cinco plantillas
+	// UTILITY aprobadas por Meta, en el idioma ProfessionalNoticeWhatsAppLanguage.
+	ProfessionalNoticeWhatsAppEnabled             bool
+	ProfessionalNoticeWhatsAppLanguage            string
+	ProfessionalNoticeWhatsAppNewTemplate         string
+	ProfessionalNoticeWhatsAppCancelledTemplate   string
+	ProfessionalNoticeWhatsAppRescheduledTemplate string
+	ProfessionalNoticeWhatsAppReminderTemplate    string
+	ProfessionalNoticeWhatsAppDigestTemplate      string
 	// MetaWhatsAppCustomerCodeTemplateName y MetaWhatsAppCustomerCodeLanguageCode son
 	// la plantilla AUTHENTICATION del código con el que el cliente entra a su turno
 	// (HU-105, DEC-178). Distinta de la del reto del personal: el texto de Meta es
@@ -393,6 +404,11 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 
+	professionalNoticeWhatsAppEnabled, err := getEnvBool("APP_PROFESSIONAL_NOTICE_WHATSAPP_ENABLED", false)
+	if err != nil {
+		return Config{}, err
+	}
+
 	recoveryCodeDefault := 900
 	recoveryCodeExpires, err := getEnvInt("APP_RECOVERY_CODE_EXPIRES_SECONDS", recoveryCodeDefault)
 	if err != nil {
@@ -473,6 +489,14 @@ func Load() (Config, error) {
 
 		MetaWhatsAppReminderTemplateName: getEnv("APP_META_WHATSAPP_REMINDER_TEMPLATE_NAME", "nava_recordatorio_turno"),
 		MetaWhatsAppReminderLanguageCode: getEnv("APP_META_WHATSAPP_REMINDER_LANGUAGE_CODE", "es_CO"),
+
+		ProfessionalNoticeWhatsAppEnabled:             professionalNoticeWhatsAppEnabled,
+		ProfessionalNoticeWhatsAppLanguage:            getEnv("APP_PROFESSIONAL_NOTICE_WHATSAPP_LANGUAGE_CODE", "es_CO"),
+		ProfessionalNoticeWhatsAppNewTemplate:         getEnv("APP_PROFESSIONAL_NOTICE_WHATSAPP_TEMPLATE_NEW", "nava_aviso_pro_nuevo"),
+		ProfessionalNoticeWhatsAppCancelledTemplate:   getEnv("APP_PROFESSIONAL_NOTICE_WHATSAPP_TEMPLATE_CANCELLED", "nava_aviso_pro_cancelado"),
+		ProfessionalNoticeWhatsAppRescheduledTemplate: getEnv("APP_PROFESSIONAL_NOTICE_WHATSAPP_TEMPLATE_RESCHEDULED", "nava_aviso_pro_cambio"),
+		ProfessionalNoticeWhatsAppReminderTemplate:    getEnv("APP_PROFESSIONAL_NOTICE_WHATSAPP_TEMPLATE_REMINDER", "nava_aviso_pro_proximo"),
+		ProfessionalNoticeWhatsAppDigestTemplate:      getEnv("APP_PROFESSIONAL_NOTICE_WHATSAPP_TEMPLATE_DIGEST", "nava_aviso_pro_resumen"),
 
 		MetaWhatsAppCustomerCodeTemplateName: getEnv("APP_META_WHATSAPP_CUSTOMER_CODE_TEMPLATE_NAME", "nava_codigo_turno"),
 		MetaWhatsAppCustomerCodeLanguageCode: getEnv("APP_META_WHATSAPP_CUSTOMER_CODE_LANGUAGE_CODE", "es_CO"),
@@ -749,6 +773,21 @@ func getEnvCSV(key string) []string {
 // ausente o vacía, devuelve el valor por defecto; si está presente pero no
 // es un entero válido, devuelve error en vez de caer al valor por defecto
 // en silencio.
+// getEnvBool lee una bandera «true» o «false»; cualquier otro valor es un error de arranque
+// (una bandera mal escrita no debe quedar apagada en silencio).
+func getEnvBool(key string, fallback bool) (bool, error) {
+	v := strings.TrimSpace(os.Getenv(key))
+	switch v {
+	case "":
+		return fallback, nil
+	case "true":
+		return true, nil
+	case "false":
+		return false, nil
+	}
+	return false, fmt.Errorf("config: %s debe ser «true» o «false»", key)
+}
+
 func getEnvInt(key string, fallback int) (int, error) {
 	value, ok := os.LookupEnv(key)
 	if !ok || value == "" {

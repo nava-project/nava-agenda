@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// Contenido de la sección «Avisos» de Configuración (DEC-198): qué correos recibe quien atiende y
-// el texto de cada uno. Con UNA sola persona en el negocio, el formulario va directo (su correo
+// Contenido de la sección «Avisos» de Configuración (DEC-198, DEC-200): qué avisos recibe quien
+// atiende, por correo y, si el despliegue lo ofrece, por WhatsApp, y el texto de cada uno. Con UNA sola persona en el negocio, el formulario va directo (su correo
 // sale del contacto del negocio, editable); con varias, cada profesional tiene el suyo, con su
 // propio correo, en una lista que se despliega. El texto de los avisos es del negocio.
 import { computed, onMounted, ref } from 'vue'
@@ -10,16 +10,21 @@ import type { NoticeTemplate, ProfessionalNotice } from '../model/professionalNo
 import NoticeSettingsForm from './NoticeSettingsForm.vue'
 import NoticeTemplatesEditor from './NoticeTemplatesEditor.vue'
 
-defineProps<{ contactEmail?: string }>()
+defineProps<{ contactEmail?: string; contactPhone?: string }>()
 
 type Status = 'loading' | 'ready' | 'network-error' | 'unexpected-error'
 
 const status = ref<Status>('loading')
 const notices = ref<ProfessionalNotice[]>([])
 const templates = ref<NoticeTemplate[] | null>(null)
+const whatsappAvailable = ref(false)
 const openId = ref<string | null>(null)
 
 const single = computed(() => notices.value.length === 1)
+// Los textos del negocio solo viajan por correo: por WhatsApp sale el texto aprobado por Meta.
+const anyWhatsApp = computed(
+  () => whatsappAvailable.value && notices.value.some((n) => n.channel !== 'email'),
+)
 
 async function load() {
   status.value = 'loading'
@@ -29,6 +34,7 @@ async function load() {
     return
   }
   notices.value = list.items
+  whatsappAvailable.value = list.whatsappAvailable
   templates.value = tpl.kind === 'success' ? tpl.items : null
   status.value = 'ready'
 }
@@ -40,12 +46,20 @@ function onSaved(updated: ProfessionalNotice) {
 }
 
 function summary(n: ProfessionalNotice): string {
-  if (!n.noticeEmail) return 'Sin correo: no recibe avisos'
+  const channel = whatsappAvailable.value ? n.channel : 'email'
+  const hasContact =
+    (channel !== 'whatsapp' && !!n.noticeEmail) || (channel !== 'email' && !!n.noticePhone)
+  if (!hasContact) {
+    return channel === 'email' ? 'Sin correo: no recibe avisos' : 'Sin contacto: no recibe avisos'
+  }
   const parts: string[] = []
   if (n.notifyNew || n.notifyCancelled || n.notifyRescheduled) parts.push('avisos de clientes')
   if (n.digestEnabled) parts.push('resumen del día')
   if (n.leadEnabled) parts.push('aviso previo')
-  return parts.length ? parts.join(' · ') : 'Todo apagado'
+  if (!parts.length) return 'Todo apagado'
+  if (channel === 'whatsapp') parts.push('por WhatsApp')
+  else if (channel === 'both') parts.push('por correo y WhatsApp')
+  return parts.join(' · ')
 }
 
 onMounted(load)
@@ -83,6 +97,8 @@ onMounted(load)
         :notice="notices[0]!"
         who="single"
         :suggested-email="contactEmail"
+        :suggested-phone="contactPhone"
+        :whatsapp-available="whatsappAvailable"
         @saved="onSaved"
       />
 
@@ -108,7 +124,12 @@ onMounted(load)
             :id="`notices-${notice.professionalId}`"
             class="notices__form"
           >
-            <NoticeSettingsForm :notice="notice" who="person" @saved="onSaved" />
+            <NoticeSettingsForm
+              :notice="notice"
+              who="person"
+              :whatsapp-available="whatsappAvailable"
+              @saved="onSaved"
+            />
           </div>
         </li>
       </ul>
@@ -122,6 +143,9 @@ onMounted(load)
         <p class="notices__texts-note">
           Cambia lo que dicen. El color, el logo y la forma del correo salen de la marca de tu
           negocio.
+        </p>
+        <p v-if="anyWhatsApp" class="notices__texts-meta">
+          Por WhatsApp se envía el texto aprobado por Meta; estos textos se usan en el correo.
         </p>
         <NoticeTemplatesEditor
           :templates="templates"
@@ -220,6 +244,16 @@ onMounted(load)
   font-size: 22px;
   font-weight: 400;
   color: var(--color-text-primary);
+}
+
+.notices__texts-meta {
+  padding: 10px 14px;
+  margin: 0 0 4px;
+  font-size: var(--font-size-body-sm);
+  color: var(--color-text-primary);
+  background: color-mix(in srgb, var(--color-brass-body) 13%, var(--color-surface));
+  border-left: 3px solid var(--color-brass-body);
+  border-radius: var(--radius-md);
 }
 
 .notices__texts-note {

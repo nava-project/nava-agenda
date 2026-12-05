@@ -20,7 +20,7 @@ type ProfessionalNoticeHook interface {
 }
 
 // ProfessionalNoticeRepository implementa shops.ProfessionalNoticeRepository sobre
-// `professional.notice_email`, `professional_notice_setting` y `professional_notice_template`
+// `professional.notice_email` y `notice_phone`, `professional_notice_setting` y `professional_notice_template`
 // (migración 20261205090000_create_professional_notice.sql), en transacciones tenant-aware.
 type ProfessionalNoticeRepository struct {
 	db   *database.DB
@@ -38,7 +38,7 @@ var _ shops.ProfessionalNoticeRepository = (*ProfessionalNoticeRepository)(nil)
 // Las filas ausentes rinden los valores de fábrica con COALESCE: la misma regla que aplican
 // el encolador y el worker.
 const professionalNoticeSelect = `
-SELECT p.id::text, p.full_name, COALESCE(p.notice_email, ''),
+SELECT p.id::text, p.full_name, COALESCE(p.notice_email, ''), COALESCE(p.notice_phone, ''), COALESCE(s.channel, 'email'),
        COALESCE(s.notify_new, true), COALESCE(s.notify_cancelled, true), COALESCE(s.notify_rescheduled, true),
        COALESCE(s.digest_enabled, true), to_char(COALESCE(s.digest_time, time '07:00'), 'HH24:MI'),
        COALESCE(s.lead_enabled, true), COALESCE(s.lead_minutes, 30::smallint)
@@ -48,7 +48,7 @@ SELECT p.id::text, p.full_name, COALESCE(p.notice_email, ''),
 func scanProfessionalNotice(row pgx.Row) (shops.ProfessionalNoticeSetting, error) {
 	var s shops.ProfessionalNoticeSetting
 	var lead int16
-	err := row.Scan(&s.ProfessionalID, &s.ProfessionalName, &s.NoticeEmail,
+	err := row.Scan(&s.ProfessionalID, &s.ProfessionalName, &s.NoticeEmail, &s.NoticePhone, &s.Channel,
 		&s.NotifyNew, &s.NotifyCancelled, &s.NotifyRescheduled,
 		&s.DigestEnabled, &s.DigestTime, &s.LeadEnabled, &lead)
 	s.LeadMinutes = int(lead)
@@ -88,8 +88,10 @@ func (r *ProfessionalNoticeRepository) Upsert(ctx context.Context, businessID, p
 	)
 	err := r.db.InTenantTx(ctx, database.BusinessID(businessID), func(ctx context.Context, q database.Queries) error {
 		tag, err := q.Exec(ctx,
-			`UPDATE professional SET notice_email = NULLIF($3, '') WHERE business_id = $1 AND id = $2`,
-			businessID, professionalID, in.NoticeEmail)
+			`UPDATE professional SET notice_email = NULLIF($3, ''),
+			        notice_phone = CASE WHEN $4 THEN notice_phone ELSE NULLIF($5, '') END
+			  WHERE business_id = $1 AND id = $2`,
+			businessID, professionalID, in.NoticeEmail, in.LeaveWhatsApp, in.NoticePhone)
 		if err != nil {
 			return fmt.Errorf("update notice email: %w", err)
 		}
@@ -99,15 +101,16 @@ func (r *ProfessionalNoticeRepository) Upsert(ctx context.Context, businessID, p
 		if _, err := q.Exec(ctx,
 			`INSERT INTO professional_notice_setting
 			        (business_id, professional_id, notify_new, notify_cancelled, notify_rescheduled,
-			         digest_enabled, digest_time, lead_enabled, lead_minutes)
-			 VALUES ($1, $2, $3, $4, $5, $6, $7::time, $8, $9)
+			         digest_enabled, digest_time, lead_enabled, lead_minutes, channel)
+			 VALUES ($1, $2, $3, $4, $5, $6, $7::time, $8, $9, COALESCE(NULLIF($10, ''), 'email'))
 			 ON CONFLICT (professional_id) DO UPDATE
 			    SET notify_new = EXCLUDED.notify_new, notify_cancelled = EXCLUDED.notify_cancelled,
 			        notify_rescheduled = EXCLUDED.notify_rescheduled, digest_enabled = EXCLUDED.digest_enabled,
 			        digest_time = EXCLUDED.digest_time, lead_enabled = EXCLUDED.lead_enabled,
-			        lead_minutes = EXCLUDED.lead_minutes`,
+			        lead_minutes = EXCLUDED.lead_minutes,
+			        channel = CASE WHEN $11 THEN professional_notice_setting.channel ELSE EXCLUDED.channel END`,
 			businessID, professionalID, in.NotifyNew, in.NotifyCancelled, in.NotifyRescheduled,
-			in.DigestEnabled, in.DigestTime, in.LeadEnabled, in.LeadMinutes); err != nil {
+			in.DigestEnabled, in.DigestTime, in.LeadEnabled, in.LeadMinutes, in.Channel, in.LeaveWhatsApp); err != nil {
 			return fmt.Errorf("upsert notice setting: %w", err)
 		}
 		if r.hook != nil {

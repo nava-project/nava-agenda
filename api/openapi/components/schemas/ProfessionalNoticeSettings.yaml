@@ -1,10 +1,11 @@
-# Avisos por correo de UN profesional (DEC-198).
+# Avisos de UN profesional por correo y, con la bandera encendida, por WhatsApp (DEC-198, DEC-200).
 type: object
 additionalProperties: false
 description: >
-  Qué avisos por correo recibe quien atiende. Sin preferencias guardadas rigen los valores de
+  Qué avisos recibe quien atiende y por dónde. Sin preferencias guardadas rigen los valores de
   fábrica (todo activo, resumen a las 7:00, aviso previo de 30 minutos); no se envía nada
-  mientras `noticeEmail` sea nulo.
+  mientras falte el contacto del canal elegido (`noticeEmail` para el correo, `noticePhone` para
+  WhatsApp).
 properties:
   professionalId:
     type: string
@@ -22,6 +23,22 @@ properties:
     description: Correo al que se le avisa; nulo si todavía no tiene.
     examples:
       - jhonner@ejemplo.test
+  noticePhone:
+    type:
+      - string
+      - 'null'
+    pattern: '^\+[1-9][0-9]{7,14}$'
+    description: >
+      Teléfono (E.164, sin verificar) al que se avisa por WhatsApp; nulo si todavía no tiene.
+      Dato personal.
+    examples:
+      - '+573001112233'
+  channel:
+    type: string
+    enum: [email, whatsapp, both]
+    description: >
+      Por dónde recibe los avisos: correo, WhatsApp o ambos. Rige `email` por omisión; WhatsApp solo
+      puede elegirse cuando `whatsappAvailable` es verdadero.
   notifyNew:
     type: boolean
     description: Aviso cuando un cliente reserva un turno.
@@ -51,6 +68,8 @@ required:
   - professionalId
   - professionalName
   - noticeEmail
+  - noticePhone
+  - channel
   - notifyNew
   - notifyCancelled
   - notifyRescheduled

@@ -26,7 +26,8 @@ func (f *fakeNoticeRepo) Upsert(_ context.Context, _, id string, in shops.Profes
 		return shops.ProfessionalNoticeSetting{}, false, nil
 	}
 	f.upserts = append(f.upserts, in)
-	return shops.ProfessionalNoticeSetting{ProfessionalID: id, NoticeEmail: in.NoticeEmail}, true, nil
+	return shops.ProfessionalNoticeSetting{ProfessionalID: id, NoticeEmail: in.NoticeEmail,
+		NoticePhone: in.NoticePhone, Channel: in.Channel}, true, nil
 }
 func (f *fakeNoticeRepo) ListTemplates(context.Context, string) (map[noticetext.Kind]noticetext.Template, error) {
 	return f.templates, nil
@@ -135,5 +136,91 @@ func TestProfessionalNoticeService_Templates(t *testing.T) {
 	reset, err := svc.ResetTemplate(ctx, "b", noticetext.KindNew)
 	if err != nil || reset.Custom || reset.Subject != reset.DefaultSubject {
 		t.Fatalf("ResetTemplate: %+v err=%v", reset, err)
+	}
+}
+
+// --- WhatsApp como segundo canal (DEC-200) ---
+
+func TestProfessionalNoticeService_WhatsAppValidation(t *testing.T) {
+	cases := []struct {
+		name   string
+		mutate func(*shops.ProfessionalNoticeInput)
+		want   string
+	}{
+		{"WhatsApp sin teléfono no deja guardar", func(in *shops.ProfessionalNoticeInput) { in.Channel = "whatsapp"; in.NoticePhone = "" }, "falta el teléfono"},
+		{"ambos sin teléfono no deja guardar", func(in *shops.ProfessionalNoticeInput) { in.Channel = "both"; in.NoticePhone = "  " }, "falta el teléfono"},
+		{"ambos sin correo no deja guardar", func(in *shops.ProfessionalNoticeInput) {
+			in.Channel = "both"
+			in.NoticePhone = "+573001112233"
+			in.NoticeEmail = ""
+		}, "falta el correo"},
+		{"teléfono sin formato internacional", func(in *shops.ProfessionalNoticeInput) { in.Channel = "whatsapp"; in.NoticePhone = "3001112233" }, "formato internacional"},
+		{"teléfono con espacios", func(in *shops.ProfessionalNoticeInput) { in.Channel = "whatsapp"; in.NoticePhone = "+57 300 111 2233" }, "formato internacional"},
+		{"canal desconocido", func(in *shops.ProfessionalNoticeInput) { in.Channel = "sms" }, "canal de avisos"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &fakeNoticeRepo{}
+			in := validNotice()
+			tc.mutate(&in)
+			_, err := shops.NewProfessionalNoticeService(repo).WithWhatsApp(true).Put(context.Background(), "b", noticeProfessionalID, in)
+			appErr, ok := apperr.As(err)
+			if !ok || appErr.Kind != apperr.KindValidation || !strings.Contains(appErr.Message, tc.want) {
+				t.Fatalf("error = %v, quiero validación que contenga %q", err, tc.want)
+			}
+			if len(repo.upserts) != 0 {
+				t.Fatal("un rechazo no escribe nada")
+			}
+		})
+	}
+}
+
+func TestProfessionalNoticeService_WhatsAppSavesChannelAndPhone(t *testing.T) {
+	repo := &fakeNoticeRepo{}
+	svc := shops.NewProfessionalNoticeService(repo).WithWhatsApp(true)
+	in := validNotice()
+	in.Channel, in.NoticePhone = "whatsapp", " +573001112233 "
+	in.NoticeEmail = "" // solo WhatsApp: el correo no es obligatorio
+	saved, err := svc.Put(context.Background(), "b", noticeProfessionalID, in)
+	if err != nil || saved.Channel != "whatsapp" || saved.NoticePhone != "+573001112233" {
+		t.Fatalf("saved=%+v err=%v", saved, err)
+	}
+	if got := repo.upserts[0]; got.LeaveWhatsApp {
+		t.Fatal("con WhatsApp disponible se guarda el teléfono y el canal")
+	}
+	// Sin canal rige el correo.
+	in = validNotice()
+	if saved, err = svc.Put(context.Background(), "b", noticeProfessionalID, in); err != nil || saved.Channel != "email" {
+		t.Fatalf("sin canal rige email: %+v err=%v", saved, err)
+	}
+}
+
+func TestProfessionalNoticeService_WithoutWhatsAppItIsRejectedAndLeftUntouched(t *testing.T) {
+	for _, mutate := range []func(*shops.ProfessionalNoticeInput){
+		func(in *shops.ProfessionalNoticeInput) { in.Channel = "whatsapp" },
+		func(in *shops.ProfessionalNoticeInput) { in.Channel = "both" },
+		func(in *shops.ProfessionalNoticeInput) { in.NoticePhone = "+573001112233" },
+	} {
+		repo := &fakeNoticeRepo{}
+		svc := shops.NewProfessionalNoticeService(repo)
+		in := validNotice()
+		mutate(&in)
+		if _, err := svc.Put(context.Background(), "b", noticeProfessionalID, in); !isKind(err, apperr.KindValidation) {
+			t.Fatalf("sin WhatsApp disponible se rechaza: %v", err)
+		}
+		if len(repo.upserts) != 0 {
+			t.Fatal("un rechazo no escribe nada")
+		}
+	}
+	repo := &fakeNoticeRepo{}
+	svc := shops.NewProfessionalNoticeService(repo)
+	if svc.WhatsAppAvailable() {
+		t.Fatal("por omisión WhatsApp no está disponible")
+	}
+	if _, err := svc.Put(context.Background(), "b", noticeProfessionalID, validNotice()); err != nil {
+		t.Fatal(err)
+	}
+	if !repo.upserts[0].LeaveWhatsApp {
+		t.Fatal("sin WhatsApp el repositorio no debe tocar el teléfono ni el canal guardados")
 	}
 }

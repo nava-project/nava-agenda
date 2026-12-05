@@ -144,3 +144,45 @@ func TestProfessionalNoticeTemplates_UpsertResetAndIsolation(t *testing.T) {
 		t.Fatalf("restaurar es idempotente: %v", err)
 	}
 }
+
+// DEC-200: el teléfono y el canal se guardan, se releen, se aíslan por negocio y, con WhatsApp
+// no disponible, el guardado no los toca.
+func TestProfessionalNotice_PhoneAndChannelSaveReloadIsolateAndLeave(t *testing.T) {
+	db := setupTestDB(t)
+	repo := shopspostgres.NewProfessionalNoticeRepository(db, nil)
+	ctx := context.Background()
+	id := newNoticeProfessional(t, db, bookingPolicyShopUno)
+
+	in := shops.ProfessionalNoticeInput{
+		NoticeEmail: "a@ejemplo.test", NoticePhone: "+573001112233", Channel: shops.NoticeChannelBoth,
+		NotifyNew: true, DigestTime: "07:00", LeadMinutes: 30,
+	}
+	saved, found, err := repo.Upsert(ctx, bookingPolicyShopUno, id, in)
+	if err != nil || !found || saved.NoticePhone != "+573001112233" || saved.Channel != "both" {
+		t.Fatalf("lo guardado se relee igual: %+v found=%v err=%v", saved, found, err)
+	}
+
+	// Sin WhatsApp disponible el guardado conserva teléfono y canal, aunque el cuerpo diga otra cosa.
+	in.LeaveWhatsApp, in.Channel, in.NoticePhone, in.NotifyNew = true, shops.NoticeChannelEmail, "", false
+	saved, _, err = repo.Upsert(ctx, bookingPolicyShopUno, id, in)
+	if err != nil || saved.NoticePhone != "+573001112233" || saved.Channel != "both" || saved.NotifyNew {
+		t.Fatalf("el teléfono y el canal no se tocan, lo demás sí: %+v err=%v", saved, err)
+	}
+
+	// Vaciar el teléfono lo borra (NULL).
+	in.LeaveWhatsApp = false
+	saved, _, err = repo.Upsert(ctx, bookingPolicyShopUno, id, in)
+	if err != nil || saved.NoticePhone != "" || saved.Channel != "email" {
+		t.Fatalf("vaciar el teléfono: %+v err=%v", saved, err)
+	}
+
+	// El otro negocio no ve ni cambia el teléfono de este profesional.
+	in.NoticePhone, in.Channel = "+573004445566", shops.NoticeChannelWhatsApp
+	if _, found, err := repo.Upsert(ctx, bookingPolicyShopDos, id, in); err != nil || found {
+		t.Fatalf("escribir al profesional de otro negocio no encuentra nada: found=%v err=%v", found, err)
+	}
+	items, _ := repo.List(ctx, bookingPolicyShopUno)
+	if got, _ := findNotice(items, id); got.NoticePhone != "" || got.Channel != "email" {
+		t.Fatalf("el intento del negocio B no escribió nada: %+v", got)
+	}
+}

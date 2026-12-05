@@ -147,9 +147,10 @@ func run() error {
 				APIKey: cfg.ResendAPIKey, FromAddress: cfg.ResendFromAddress,
 				PublicWebBaseURL: cfg.PublicWebBaseURL,
 			}, nil),
-			Clock:  clock.System{},
-			Config: appointmentnotice.DefaultConfig(),
-			Logger: logger,
+			WhatsApp: buildProfessionalWhatsAppSender(cfg, logger),
+			Clock:    clock.System{},
+			Config:   appointmentnotice.DefaultConfig(),
+			Logger:   logger,
 		})
 		go professionalDispatcher.Run(ctx)
 		logger.Info("worker: avisos al profesional activos")
@@ -240,6 +241,40 @@ func buildGoogleCalendarPublisher(db *database.DB, logger *slog.Logger, cfg conf
 		Config: googlecalendar.DefaultPublisherConfig(),
 		Logger: logger,
 	}), nil
+}
+
+// buildProfessionalWhatsAppSender arma el envío por WhatsApp de los avisos al profesional
+// (DEC-200). Devuelve nil, y el despachador avisa solo por correo, cuando la bandera está apagada
+// o faltan el número emisor o el token de Meta. Se devuelve la interfaz nil explícita: un
+// adaptador vacío dentro de una interfaz no sería nil.
+func buildProfessionalWhatsAppSender(cfg config.Config, logger *slog.Logger) appointmentnotice.ProfessionalWhatsAppSender {
+	if !cfg.ProfessionalNoticeWhatsAppEnabled {
+		return nil
+	}
+	if cfg.MetaWhatsAppPhoneNumberID == "" || cfg.MetaWhatsAppAccessToken == "" {
+		logger.Warn("professional_notice.whatsapp.disabled",
+			"detail", "APP_PROFESSIONAL_NOTICE_WHATSAPP_ENABLED está encendida pero faltan APP_META_WHATSAPP_PHONE_NUMBER_ID o APP_META_WHATSAPP_ACCESS_TOKEN; los avisos salen solo por correo")
+		return nil
+	}
+	meta := notification.NewMetaWhatsAppSender(notification.MetaWhatsAppConfig{
+		APIVersion:     cfg.MetaWhatsAppAPIVersion,
+		PhoneNumberID:  cfg.MetaWhatsAppPhoneNumberID,
+		AccessToken:    cfg.MetaWhatsAppAccessToken,
+		Mode:           notification.MetaModeTemplate,
+		TestRecipients: cfg.MetaWhatsAppTestRecipients,
+		Logger:         logger,
+	}, nil)
+	logger.Info("worker: avisos al profesional por WhatsApp activos")
+	return notification.NewMetaProfessionalNoticeSender(meta, notification.MetaProfessionalNoticeConfig{
+		LanguageCode: cfg.ProfessionalNoticeWhatsAppLanguage,
+		Templates: map[string]string{
+			"new":         cfg.ProfessionalNoticeWhatsAppNewTemplate,
+			"cancelled":   cfg.ProfessionalNoticeWhatsAppCancelledTemplate,
+			"rescheduled": cfg.ProfessionalNoticeWhatsAppRescheduledTemplate,
+			"reminder":    cfg.ProfessionalNoticeWhatsAppReminderTemplate,
+			"digest":      cfg.ProfessionalNoticeWhatsAppDigestTemplate,
+		},
+	})
 }
 
 // buildWhatsAppReminderSender arma el envío del recordatorio por WhatsApp
