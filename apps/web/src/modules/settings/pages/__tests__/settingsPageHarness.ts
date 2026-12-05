@@ -49,6 +49,14 @@ export const doubles = {
     fetchReminderSettings: vi.fn(() => Promise.resolve({ kind: 'success', leadMinutes: 30 })),
     saveReminderLead: vi.fn(),
   },
+  // Y con los avisos al profesional (DEC-198): su prueba es ProfessionalNoticesPanel.test.ts.
+  professionalNoticeApi: {
+    fetchProfessionalNotices: vi.fn(() => Promise.resolve({ kind: 'success', items: [] })),
+    saveProfessionalNotice: vi.fn(),
+    fetchNoticeTemplates: vi.fn(() => Promise.resolve({ kind: 'success', items: [] })),
+    saveNoticeTemplate: vi.fn(),
+    resetNoticeTemplate: vi.fn(),
+  },
   auth: { updateBusinessName: updateBusinessNameMock },
 }
 

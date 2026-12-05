@@ -97,6 +97,7 @@ import {
 } from '../validation/settingsValidation'
 import BusinessLogoField from '../components/BusinessLogoField.vue'
 import OptionGroup from '../components/OptionGroup.vue'
+import ProfessionalNoticesPanel from '../components/ProfessionalNoticesPanel.vue'
 import LoginOtpPanel from '../components/LoginOtpPanel.vue'
 import ReminderPanel from '../components/ReminderPanel.vue'
 import PublicLinkPanel from '../components/PublicLinkPanel.vue'
@@ -563,6 +564,7 @@ const SECTIONS = [
   { id: 'configuracion-recordatorios', label: 'Recordatorios' },
   { id: 'configuracion-integraciones', label: 'Integraciones' },
   { id: 'configuracion-acceso', label: 'Acceso' },
+  { id: 'configuracion-avisos', label: 'Avisos' },
 ] as const
 
 const activeSection = ref<string>(SECTIONS[0].id)
@@ -1277,6 +1279,15 @@ const previewClass = computed(() => ({ 'settings-page__preview--changed': brandD
             description="Por dónde llega el código de verificación cuando alguien necesita confirmar su identidad para entrar."
           >
             <LoginOtpPanel />
+          </SettingsPanel>
+
+          <!-- Avisos por correo a quien atiende (DEC-198): se guardan con su propio botón, no son parte del borrador -->
+          <SettingsPanel
+            id="configuracion-avisos"
+            title="Avisos"
+            description="Los correos que recibe quien atiende: reservas, cancelaciones y cambios de hora de sus clientes, su agenda del día y un aviso antes de cada turno."
+          >
+            <ProfessionalNoticesPanel :contact-email="shop.contactEmail.trim() || undefined" />
           </SettingsPanel>
 
           <div class="settings-page__save">

@@ -41,6 +41,10 @@ vi.mock(
   '../../api/reminderSettingsApi',
   async () => (await import('./settingsPageHarness')).doubles.reminderSettingsApi,
 )
+vi.mock(
+  '../../api/professionalNoticeApi',
+  async () => (await import('./settingsPageHarness')).doubles.professionalNoticeApi,
+)
 vi.mock('@/modules/auth', async () => (await import('./settingsPageHarness')).doubles.auth)
 
 describe('SettingsPage', () => {
@@ -121,6 +125,7 @@ describe('SettingsPage', () => {
         'configuracion-recordatorios',
         'configuracion-integraciones',
         'configuracion-acceso',
+        'configuracion-avisos',
       ])
       expect(wrapper.find('.settings-panel__number').exists()).toBe(false)
       expect(wrapper.find('.settings-index__number').exists()).toBe(false)
