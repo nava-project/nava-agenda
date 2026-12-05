@@ -2,7 +2,7 @@
 /**
  * BusinessLogoField · el logo del negocio en Configuración > Marca (DEC-195). Muestra el
  * logo (o el nombre como monograma), deja elegir un archivo o soltarlo sobre el marco, lo
- * reduce en el navegador (photo/prepareLogo.ts) y lo envía AL INSTANTE: a diferencia del
+ * reduce en el navegador (shared/model/prepareLogo.ts) y lo envía AL INSTANTE: a diferencia del
  * nombre y el color, no espera a «Guardar cambios» porque subir una imagen es una acción
  * con su propio resultado. Quitarlo también es inmediato.
  *
@@ -13,7 +13,11 @@
 import { computed, onBeforeUnmount, ref, useId } from 'vue'
 import { BaseButton } from '@/shared/ui'
 import { privateBusinessLogoUrl } from '@/shared/api/businessLogoUrl'
-import { LOGO_ACCEPT_ATTRIBUTE, prepareLogo, type PrepareLogoFailure } from '../photo/prepareLogo'
+import {
+  LOGO_ACCEPT_ATTRIBUTE,
+  prepareLogo,
+  type PrepareLogoFailure,
+} from '@/shared/model/prepareLogo'
 import { removeBusinessLogo, uploadBusinessLogo } from '../api/logoApi'
 
 const props = defineProps<{

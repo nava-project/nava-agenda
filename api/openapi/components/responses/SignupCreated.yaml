@@ -1,0 +1,19 @@
+# 201 de POST /public/signup/{token} (issue #889): cuenta y negocio creados.
+description: Cuenta de dueño y negocio creados; el enlace quedó usado. La persona inicia sesión con su correo y contraseña.
+headers:
+  X-Request-Id:
+    $ref: '../headers/XRequestId.yaml'
+content:
+  application/json:
+    schema:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [created]
+    examples:
+      creado:
+        value:
+          status: created

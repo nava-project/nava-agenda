@@ -1,0 +1,20 @@
+# 409 de POST /public/signup/{token} (issue #889): el correo ya tiene una cuenta. No se
+# creó nada y el enlace sigue vigente.
+description: Ya existe una cuenta con ese correo. No se creó nada y el enlace sigue vigente.
+headers:
+  X-Request-Id:
+    $ref: '../headers/XRequestId.yaml'
+content:
+  application/problem+json:
+    schema:
+      $ref: '../schemas/Problem.yaml'
+    examples:
+      correoTomado:
+        value:
+          type: /api/v1/problems/conflict
+          title: Conflicto
+          status: 409
+          detail: Ya existe una cuenta con ese correo. Usa otro correo o inicia sesión.
+          instance: 8f3ac2b1e4d5f6a7c8d9e0f1a2b3c4d5
+          code: conflict
+          requestId: 8f3ac2b1e4d5f6a7c8d9e0f1a2b3c4d5

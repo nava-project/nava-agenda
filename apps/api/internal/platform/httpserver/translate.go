@@ -220,6 +220,15 @@ var appointmentNotAvailableProblem = problemSpec{
 	status:  http.StatusConflict,
 }
 
+// goneProblem cubre apperr.KindGone (DEC-199): el enlace de registro no existe, ya se usó o
+// venció. Un solo código para las tres causas.
+var goneProblem = problemSpec{
+	typeURI: "/api/v1/problems/link-gone",
+	title:   "Enlace no disponible",
+	code:    "link-gone",
+	status:  http.StatusGone,
+}
+
 // unavailableProblem cubre apperr.KindUnavailable: una capacidad sin configurar
 // (hoy, el envío por WhatsApp de HU-106).
 var unavailableProblem = problemSpec{
@@ -284,6 +293,8 @@ func Translate(err error, requestID string) Problem {
 			return newProblem(rateLimitedProblem, appErr.Message, requestID)
 		case apperr.KindAppointmentNotAvailable:
 			return newProblem(appointmentNotAvailableProblem, appErr.Message, requestID)
+		case apperr.KindGone:
+			return newProblem(goneProblem, appErr.Message, requestID)
 		case apperr.KindUnavailable:
 			return newProblem(unavailableProblem, appErr.Message, requestID)
 		}

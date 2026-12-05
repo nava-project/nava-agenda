@@ -1,0 +1,108 @@
+# Registro por invitación (issue #889, DEC-199). El enlace de un solo uso que genera el comando
+# interno `invite` es la credencial: no hay sesión. Un enlace inexistente, usado o vencido
+# responde igual (410). Cada IP tiene un número limitado de envíos (429); la comprobación del enlace no cuenta.
+/public/signup/{token}:
+  parameters:
+    - name: token
+      in: path
+      required: true
+      description: Token del enlace de registro (43 caracteres base64url; solo su SHA-256 se guarda).
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9_-]{43}$'
+  get:
+    tags: [Auth]
+    summary: Comprobar que un enlace de registro sigue vigente
+    description: >
+      Responde 204 si el enlace existe, no se ha usado y no ha vencido; 410 en cualquier otro caso
+      (sin distinguir la causa). No consume el enlace. La pantalla de registro lo llama antes de
+      mostrar el formulario.
+    operationId: getSignupInviteStatus
+    security: []
+    x-business-rules: [RN-TEN-01, RN-DAT-02]
+    x-decisions: [DEC-040, DEC-199]
+    responses:
+      "204":
+        description: El enlace sigue vigente.
+        headers:
+          X-Request-Id:
+            $ref: '../components/headers/XRequestId.yaml'
+      "410":
+        $ref: '../components/responses/SignupLinkGoneProblem.yaml'
+      "500":
+        $ref: '../components/responses/InternalErrorProblem.yaml'
+  post:
+    tags: [Auth]
+    summary: Registrarse con un enlace de invitación
+    description: >
+      Crea, en una sola transacción, al dueño del negocio (rol `empresa`), su negocio y, si se
+      envía, su logo, y consume el enlace. Cuerpo `multipart/form-data`: la contraseña se cifra con
+      argon2id y sigue la política vigente (10–128 caracteres, distinta del correo). El teléfono
+      queda sin verificar y el negocio sin enlace público ni datos de contacto publicados. Con un
+      correo ya registrado no se crea nada y el enlace sigue vigente (409). El nombre del negocio
+      es opcional: si falta se usa el nombre de la empresa, y si tampoco hay, «Negocio de
+      <nombre>». No inicia sesión: la persona entra después con su correo y contraseña.
+    operationId: registerWithInvite
+    security: []
+    x-business-rules: [RN-TEN-01, RN-DAT-02]
+    x-decisions: [DEC-040, DEC-063, DEC-134, DEC-188, DEC-195, DEC-199]
+    requestBody:
+      required: true
+      content:
+        multipart/form-data:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [email, phone, fullName, password]
+            properties:
+              email:
+                type: string
+                maxLength: 254
+                description: Correo del dueño; único en todo Nava Agenda. Se guarda en minúsculas.
+              phone:
+                type: string
+                pattern: '^\+[1-9][0-9]{7,14}$'
+                description: Teléfono con indicativo (E.164). Se guarda sin verificar.
+              fullName:
+                type: string
+                maxLength: 120
+              password:
+                type: string
+                format: password
+                minLength: 10
+                maxLength: 128
+              businessName:
+                type: string
+                maxLength: 120
+              companyName:
+                type: string
+                maxLength: 80
+                description: Nombre de la empresa, opcional y aparte del nombre del negocio.
+              brandAccent:
+                type: string
+                enum: [brass, emerald, sapphire, ruby, amethyst, copper]
+                default: brass
+              logo:
+                type: string
+                format: binary
+                description: >
+                  Logo opcional (`image/jpeg` o `image/png`, máximo 512 KiB, entre 32 y 1024 px por
+                  lado; el formato se decide por sus bytes).
+          encoding:
+            logo:
+              contentType: image/jpeg, image/png
+    responses:
+      "201":
+        $ref: '../components/responses/SignupCreated.yaml'
+      "400":
+        $ref: '../components/responses/InvalidRequestProblem.yaml'
+      "409":
+        $ref: '../components/responses/SignupEmailTakenProblem.yaml'
+      "410":
+        $ref: '../components/responses/SignupLinkGoneProblem.yaml'
+      "422":
+        $ref: '../components/responses/ValidationProblem.yaml'
+      "429":
+        $ref: '../components/responses/SignupRateLimitedProblem.yaml'
+      "500":
+        $ref: '../components/responses/InternalErrorProblem.yaml'

@@ -20,6 +20,13 @@ export const authRoutes: RouteRecordRaw[] = [
     name: 'recuperar-acceso',
     component: () => import('./pages/RecoveryPage.vue'),
   },
+  {
+    // Registro por invitación (issue #889, DEC-199): el enlace de un solo uso es la credencial.
+    path: '/registro/:token',
+    name: 'registro',
+    component: () => import('./pages/SignupPage.vue'),
+    props: true,
+  },
 ]
 
 // Hijas privadas propias de `auth`: ninguna desde HU-062. `/panel` (path

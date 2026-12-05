@@ -448,6 +448,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/public/signup/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Token del enlace de registro (43 caracteres base64url; solo su SHA-256 se guarda). */
+                token: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Comprobar que un enlace de registro sigue vigente
+         * @description Responde 204 si el enlace existe, no se ha usado y no ha vencido; 410 en cualquier otro caso (sin distinguir la causa). No consume el enlace. La pantalla de registro lo llama antes de mostrar el formulario.
+         */
+        get: operations["getSignupInviteStatus"];
+        put?: never;
+        /**
+         * Registrarse con un enlace de invitación
+         * @description Crea, en una sola transacción, al dueño del negocio (rol `empresa`), su negocio y, si se envía, su logo, y consume el enlace. Cuerpo `multipart/form-data`: la contraseña se cifra con argon2id y sigue la política vigente (10–128 caracteres, distinta del correo). El teléfono queda sin verificar y el negocio sin enlace público ni datos de contacto publicados. Con un correo ya registrado no se crea nada y el enlace sigue vigente (409). El nombre del negocio es opcional: si falta se usa el nombre de la empresa, y si tampoco hay, «Negocio de <nombre>». No inicia sesión: la persona entra después con su correo y contraseña.
+         */
+        post: operations["registerWithInvite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/public/auth/login": {
         parameters: {
             query?: never;
@@ -5310,6 +5337,50 @@ export interface components {
                 "application/json": components["schemas"]["PublicGoogleReviews"];
             };
         };
+        /** @description El enlace de registro ya no está disponible (inexistente, usado o vencido). No se creó nada. */
+        SignupLinkGoneProblem: {
+            headers: {
+                "X-Request-Id": components["headers"]["XRequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description Cuenta de dueño y negocio creados; el enlace quedó usado. La persona inicia sesión con su correo y contraseña. */
+        SignupCreated: {
+            headers: {
+                "X-Request-Id": components["headers"]["XRequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    status: "created";
+                };
+            };
+        };
+        /** @description Ya existe una cuenta con ese correo. No se creó nada y el enlace sigue vigente. */
+        SignupEmailTakenProblem: {
+            headers: {
+                "X-Request-Id": components["headers"]["XRequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description Demasiados intentos desde esta IP. Esperar `Retry-After` segundos. */
+        SignupRateLimitedProblem: {
+            headers: {
+                "X-Request-Id": components["headers"]["XRequestId"];
+                "Retry-After": components["headers"]["RetryAfter"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
         /** @description La solicitud fue recibida. Si la cuenta existe y tiene el teléfono verificado, se envía un código por WhatsApp oficial y correo; en cualquier otro caso no ocurre ningún envío, sin que la respuesta lo revele. */
         RecoveryRequestAccepted: {
             headers: {
@@ -6820,6 +6891,76 @@ export interface operations {
             };
             400: components["responses"]["InvalidRequestProblem"];
             401: components["responses"]["UnauthorizedProblem"];
+            500: components["responses"]["InternalErrorProblem"];
+        };
+    };
+    getSignupInviteStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Token del enlace de registro (43 caracteres base64url; solo su SHA-256 se guarda). */
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El enlace sigue vigente. */
+            204: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            410: components["responses"]["SignupLinkGoneProblem"];
+            500: components["responses"]["InternalErrorProblem"];
+        };
+    };
+    registerWithInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Token del enlace de registro (43 caracteres base64url; solo su SHA-256 se guarda). */
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** @description Correo del dueño; único en todo Nava Agenda. Se guarda en minúsculas. */
+                    email: string;
+                    /** @description Teléfono con indicativo (E.164). Se guarda sin verificar. */
+                    phone: string;
+                    fullName: string;
+                    /** Format: password */
+                    password: string;
+                    businessName?: string;
+                    /** @description Nombre de la empresa, opcional y aparte del nombre del negocio. */
+                    companyName?: string;
+                    /**
+                     * @default brass
+                     * @enum {string}
+                     */
+                    brandAccent?: "brass" | "emerald" | "sapphire" | "ruby" | "amethyst" | "copper";
+                    /**
+                     * Format: binary
+                     * @description Logo opcional (`image/jpeg` o `image/png`, máximo 512 KiB, entre 32 y 1024 px por lado; el formato se decide por sus bytes).
+                     */
+                    logo?: string;
+                };
+            };
+        };
+        responses: {
+            201: components["responses"]["SignupCreated"];
+            400: components["responses"]["InvalidRequestProblem"];
+            409: components["responses"]["SignupEmailTakenProblem"];
+            410: components["responses"]["SignupLinkGoneProblem"];
+            422: components["responses"]["ValidationProblem"];
+            429: components["responses"]["SignupRateLimitedProblem"];
             500: components["responses"]["InternalErrorProblem"];
         };
     };

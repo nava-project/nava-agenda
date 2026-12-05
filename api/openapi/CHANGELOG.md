@@ -5,6 +5,16 @@ Ver [`nava-docs/agenda/06-api/estandar-openapi.md`](https://github.com/nava-proj
 sección 18 para qué cuenta como cambio compatible o incompatible.
 
 
+## 5.3.0 · 2026-12-05
+
+### Agregado (compatible)
+
+- Registro por invitación (issue #889, DEC-199): `GET /public/signup/{token}` (¿el enlace sigue vigente?, 204 o
+  410) y `POST /public/signup/{token}` (`multipart/form-data`: correo, teléfono, nombre, contraseña, y
+  opcionales nombre del negocio, empresa, color de la paleta y logo; crea dueño y negocio y consume el
+  enlace). Respuestas nuevas: 410 `link-gone` (enlace inexistente, usado o vencido, sin distinguir la
+  causa), 409 por correo repetido y 429 por demasiados envíos desde la misma IP (la comprobación del enlace no cuenta).
+
 ## 5.2.0 · 2026-12-05
 
 ### Agregado (compatible)
