@@ -39,9 +39,15 @@ type proMailer struct {
 	err  error
 }
 
-func (m *proMailer) SendProfessionalNotice(_ context.Context, msg appointmentnotice.ProfessionalMessage) error {
+func (m *proMailer) SendProfessionalNotice(_ context.Context, kind, to, subject, body, business, accent, logo string,
+	startsAt time.Time, service, client string, lines [][2]string) error {
 	if m.err != nil {
 		return m.err
+	}
+	msg := appointmentnotice.ProfessionalMessage{Kind: kind, To: to, Subject: subject, Body: body, BusinessName: business,
+		BrandAccent: accent, LogoPath: logo, StartsAt: startsAt, Service: service, Client: client}
+	for _, l := range lines {
+		msg.Lines = append(msg.Lines, appointmentnotice.ProfessionalLine{Clock: l[0], Service: l[1]})
 	}
 	m.sent = append(m.sent, msg)
 	return nil
@@ -90,7 +96,10 @@ func TestProfessionalDispatcher_SkipReasons(t *testing.T) {
 		{"cancelación que ya no lo es", func(c *appointmentnotice.ProfessionalContext) { c.AppointmentStatus = "confirmed" }, "cancelled", appointmentnotice.CodeNotCancelled},
 		{"cancelación del equipo no es del cliente", func(c *appointmentnotice.ProfessionalContext) { c.AppointmentStatus = "cancelled_by_professional" }, "cancelled", appointmentnotice.CodeNotCancelled},
 		{"recordatorio de la hora vieja", func(c *appointmentnotice.ProfessionalContext) { c.StateAt = c.StartsAt.Add(-time.Hour) }, "reminder", appointmentnotice.CodeSuperseded},
-		{"turno ya pasado", func(c *appointmentnotice.ProfessionalContext) { c.StartsAt = proNow.Add(-time.Minute); c.StateAt = c.StartsAt }, "reminder", appointmentnotice.CodePast},
+		{"turno ya pasado", func(c *appointmentnotice.ProfessionalContext) {
+			c.StartsAt = proNow.Add(-time.Minute)
+			c.StateAt = c.StartsAt
+		}, "reminder", appointmentnotice.CodePast},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -145,7 +154,7 @@ func TestProfessionalDispatcher_DigestListsTurnsAndSkipsEmptyDay(t *testing.T) {
 	}
 	_, mailer := run(t, c, items, nil)
 	m := mailer.sent[0]
-	if !strings.Contains(m.Subject, "2 turnos") || len(m.Lines) != 2 || m.Lines[0].Clock != "9:00 a. m." || m.Lines[1].Client != "Luis" {
+	if !strings.Contains(m.Subject, "2 turnos") || len(m.Lines) != 2 || m.Lines[0].Clock != "9:00 a. m." || !strings.Contains(m.Lines[1].Service, "Luis") {
 		t.Fatalf("resumen = %+v", m)
 	}
 

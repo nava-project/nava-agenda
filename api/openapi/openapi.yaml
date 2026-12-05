@@ -9,7 +9,7 @@
 openapi: 3.1.2
 info:
   title: API de Nava Agenda
-  version: 5.1.0
+  version: 5.2.0
   description: >
     Contrato HTTP entre apps/web y apps/api. Tres audiencias comparten este
     documento: /api/v1/public (reserva sin sesión), /api/v1/customer
@@ -146,6 +146,14 @@ paths:
     $ref: './paths/settings.yaml#/~1private~1settings~1login-otp'
   /private/settings/reminders:
     $ref: './paths/settings.yaml#/~1private~1settings~1reminders'
+  /private/settings/professional-notices:
+    $ref: './paths/settings.yaml#/~1private~1settings~1professional-notices'
+  /private/settings/professional-notices/{professionalId}:
+    $ref: './paths/settings.yaml#/~1private~1settings~1professional-notices~1{professionalId}'
+  /private/settings/professional-notice-templates:
+    $ref: './paths/settings.yaml#/~1private~1settings~1professional-notice-templates'
+  /private/settings/professional-notice-templates/{kind}:
+    $ref: './paths/settings.yaml#/~1private~1settings~1professional-notice-templates~1{kind}'
   /private/integrations/google-calendar:
     $ref: './paths/google-calendar.yaml#/~1private~1integrations~1google-calendar'
   /private/integrations/google-calendar/connect:

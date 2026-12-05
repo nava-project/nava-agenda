@@ -1,0 +1,49 @@
+# Respuesta 200 de GET /private/settings/professional-notice-templates (DEC-198).
+description: Los cinco textos de aviso al profesional del negocio activo.
+headers:
+  X-Request-Id:
+    $ref: '../headers/XRequestId.yaml'
+content:
+  application/json:
+    schema:
+      $ref: '../schemas/ProfessionalNoticeTemplateListResponse.yaml'
+    examples:
+      deFabrica:
+        summary: Sin textos propios (solo se muestra el primero)
+        value:
+          items:
+            - kind: new
+              subject: 'Nueva reserva: {cliente}, {fecha} a las {hora}'
+              body: '{cliente} reservó {servicio} para el {fecha} a las {hora}.'
+              custom: false
+              defaultSubject: 'Nueva reserva: {cliente}, {fecha} a las {hora}'
+              defaultBody: '{cliente} reservó {servicio} para el {fecha} a las {hora}.'
+              placeholders: [cliente, servicio, hora, fecha, profesional]
+            - kind: cancelled
+              subject: 'Reserva cancelada: {cliente}'
+              body: '{cliente} canceló su turno de {servicio} del {fecha} a las {hora}. Ese horario quedó libre.'
+              custom: false
+              defaultSubject: 'Reserva cancelada: {cliente}'
+              defaultBody: '{cliente} canceló su turno de {servicio} del {fecha} a las {hora}. Ese horario quedó libre.'
+              placeholders: [cliente, servicio, hora, fecha, profesional]
+            - kind: rescheduled
+              subject: 'Cambio de hora: {cliente}'
+              body: '{cliente} cambió su turno de {servicio}. Ahora es el {fecha} a las {hora}.'
+              custom: false
+              defaultSubject: 'Cambio de hora: {cliente}'
+              defaultBody: '{cliente} cambió su turno de {servicio}. Ahora es el {fecha} a las {hora}.'
+              placeholders: [cliente, servicio, hora, fecha, profesional]
+            - kind: reminder
+              subject: 'Tu próximo turno es a las {hora}: {cliente}'
+              body: 'Dentro de {minutos} minutos tienes {servicio} con {cliente}, el {fecha} a las {hora}.'
+              custom: false
+              defaultSubject: 'Tu próximo turno es a las {hora}: {cliente}'
+              defaultBody: 'Dentro de {minutos} minutos tienes {servicio} con {cliente}, el {fecha} a las {hora}.'
+              placeholders: [cliente, servicio, hora, fecha, profesional, minutos]
+            - kind: digest
+              subject: 'Tu agenda de hoy: {turnos}'
+              body: 'Hola, {profesional}. Estos son tus turnos del {fecha}.'
+              custom: false
+              defaultSubject: 'Tu agenda de hoy: {turnos}'
+              defaultBody: 'Hola, {profesional}. Estos son tus turnos del {fecha}.'
+              placeholders: [profesional, fecha, turnos]

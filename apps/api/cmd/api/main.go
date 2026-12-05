@@ -350,6 +350,16 @@ func buildRouter(db *database.DB, logger *slog.Logger, cfg config.Config) (*chi.
 	private.Get("/settings/reminders", shopshttpapi.NewGetReminderSettingsHandler(reminderSettingsService).ServeHTTP)
 	private.Patch("/settings/reminders", shopshttpapi.NewUpdateReminderSettingsHandler(reminderSettingsService).ServeHTTP)
 
+	// Issue #887 (DEC-198): avisos y recordatorios por correo a quien atiende. Guardar las
+	// preferencias regenera, en la misma transacción, los avisos previos de sus turnos futuros.
+	professionalNoticeHandler := shopshttpapi.NewProfessionalNoticeHandler(shops.NewProfessionalNoticeService(
+		shopspostgres.NewProfessionalNoticeRepository(db, appointmentnoticepostgres.NewEnqueuer())))
+	private.Get("/settings/professional-notices", professionalNoticeHandler.List)
+	private.Put("/settings/professional-notices/{professionalId}", professionalNoticeHandler.Put)
+	private.Get("/settings/professional-notice-templates", professionalNoticeHandler.ListTemplates)
+	private.Put("/settings/professional-notice-templates/{kind}", professionalNoticeHandler.PutTemplate)
+	private.Delete("/settings/professional-notice-templates/{kind}", professionalNoticeHandler.ResetTemplate)
+
 	// Issue #304 (DEC-117): enlace público de reservas del negocio de la
 	// sesión, generado `<nombre><código>` en la primera lectura si aún no
 	// existe. Solo lectura: no hay editar ni regenerar.

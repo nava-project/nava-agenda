@@ -1,0 +1,23 @@
+# 422 de PUT /private/settings/professional-notices/{professionalId} (DEC-198).
+description: >
+  El cuerpo es JSON válido, pero el correo falta con algún aviso activo o tiene un formato
+  inválido, la anticipación no es 15, 30, 60 o 120, o la hora del resumen no va en cuartos de
+  hora. Ninguna escritura ocurre.
+headers:
+  X-Request-Id:
+    $ref: '../headers/XRequestId.yaml'
+content:
+  application/problem+json:
+    schema:
+      $ref: '../schemas/Problem.yaml'
+    examples:
+      correoObligatorio:
+        summary: Hay avisos activos y falta el correo
+        value:
+          type: /api/v1/problems/validation-error
+          title: Error de validación
+          status: 422
+          detail: para recibir avisos por correo falta el correo de este profesional
+          instance: 8f3ac2b1e4d5f6a7c8d9e0f1a2b3c4d5
+          code: validation-error
+          requestId: 8f3ac2b1e4d5f6a7c8d9e0f1a2b3c4d5

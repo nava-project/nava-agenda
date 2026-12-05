@@ -1,0 +1,6 @@
+# Tipo de aviso al profesional (DEC-198).
+type: string
+enum: [new, cancelled, rescheduled, reminder, digest]
+description: >
+  `new` reserva nueva, `cancelled` cancelación del cliente, `rescheduled` cambio de hora del
+  cliente, `reminder` aviso previo por turno, `digest` resumen del día.

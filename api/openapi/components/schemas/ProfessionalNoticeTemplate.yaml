@@ -1,0 +1,34 @@
+# Texto de un aviso al profesional (DEC-198).
+type: object
+additionalProperties: false
+description: >
+  El texto vigente del aviso: el propio del negocio si lo editó (`custom: true`) o el de fábrica.
+  El color, el logo y la estructura del correo no se editan: salen de la marca del negocio.
+properties:
+  kind:
+    $ref: './ProfessionalNoticeKind.yaml'
+  subject:
+    type: string
+    maxLength: 150
+  body:
+    type: string
+    maxLength: 1000
+  custom:
+    type: boolean
+  defaultSubject:
+    type: string
+  defaultBody:
+    type: string
+  placeholders:
+    type: array
+    description: Marcadores que este aviso admite, sin llaves (`cliente` se escribe `{cliente}`).
+    items:
+      type: string
+required:
+  - kind
+  - subject
+  - body
+  - custom
+  - defaultSubject
+  - defaultBody
+  - placeholders

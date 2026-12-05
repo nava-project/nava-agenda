@@ -87,6 +87,14 @@ type ProfessionalLine struct {
 	Client  string
 }
 
+func (l ProfessionalLine) pair() [2]string {
+	text := l.Service
+	if l.Client != "" {
+		text += " · " + l.Client
+	}
+	return [2]string{l.Clock, text}
+}
+
 // ProfessionalMessage es el correo ya redactado (texto con los marcadores resueltos).
 // El adaptador solo lo viste con la marca del negocio.
 type ProfessionalMessage struct {
@@ -97,19 +105,27 @@ type ProfessionalMessage struct {
 	BusinessName string
 	BrandAccent  string
 	LogoPath     string
-	// Clock y Day describen el turno al que se refiere el aviso; vacíos en el resumen.
-	Clock, Day string
-	Service    string
-	Client     string
+	// StartsAt, Service y Client describen el turno al que se refiere el aviso; vacíos en el
+	// resumen. StartsAt va en la zona del negocio.
+	StartsAt time.Time
+	Service  string
+	Client   string
 	// Lines solo lo lleva el resumen diario.
 	Lines []ProfessionalLine
 }
 
-// ProfessionalMailer envía el correo al profesional. Un error nunca debe incluir el
-// destinatario (RN-DAT-02); si implementa `Permanent() bool` y devuelve true, el rechazo
-// no se reintenta.
+// ProfessionalMailer envía el correo al profesional. El adaptador de Resend del paquete
+// notification lo satisface de forma estructural (por eso solo recibe tipos primitivos):
+// viste el texto ya redactado con la marca del negocio. startsAt llega en la zona del
+// negocio y va a cero en el resumen, cuyas filas (hora, texto) vienen en lines. Un error
+// nunca debe incluir el destinatario (RN-DAT-02); si implementa `Permanent() bool` y
+// devuelve true, el rechazo no se reintenta.
 type ProfessionalMailer interface {
-	SendProfessionalNotice(ctx context.Context, msg ProfessionalMessage) error
+	SendProfessionalNotice(
+		ctx context.Context,
+		kind, to, subject, body, businessName, brandAccent, logoPath string,
+		startsAt time.Time, service, client string, lines [][2]string,
+	) error
 }
 
 // ProfessionalDispatcher consume la cola de avisos al profesional.
@@ -244,7 +260,12 @@ func (d *ProfessionalDispatcher) Process(ctx context.Context, n ProfessionalNoti
 
 	msg := BuildProfessionalMessage(c, items, loc)
 	sendCtx, cancel := context.WithTimeout(ctx, d.cfg.SendTimeout)
-	err = d.mailer.SendProfessionalNotice(sendCtx, msg)
+	lines := make([][2]string, 0, len(msg.Lines))
+	for _, l := range msg.Lines {
+		lines = append(lines, l.pair())
+	}
+	err = d.mailer.SendProfessionalNotice(sendCtx, msg.Kind, msg.To, msg.Subject, msg.Body,
+		msg.BusinessName, msg.BrandAccent, msg.LogoPath, msg.StartsAt, msg.Service, msg.Client, lines)
 	cancel()
 
 	switch {
@@ -282,11 +303,11 @@ func BuildProfessionalMessage(c ProfessionalContext, items []DigestItem, loc *ti
 		}
 	} else {
 		start := c.StartsAt.In(loc)
-		msg.Clock, msg.Day, msg.Service, msg.Client = ClockText(start), DayText(start), c.ServiceName, c.AttendeeName
+		msg.StartsAt, msg.Service, msg.Client = start, c.ServiceName, c.AttendeeName
 		values[noticetext.PlaceholderClient] = c.AttendeeName
 		values[noticetext.PlaceholderService] = c.ServiceName
-		values[noticetext.PlaceholderTime] = msg.Clock
-		values[noticetext.PlaceholderDate] = msg.Day
+		values[noticetext.PlaceholderTime] = ClockText(start)
+		values[noticetext.PlaceholderDate] = DayText(start)
 		values[noticetext.PlaceholderMinutes] = fmt.Sprint(c.LeadMinutes)
 	}
 	rendered := noticetext.Render(tpl, values)
@@ -317,4 +338,3 @@ func (d *ProfessionalDispatcher) finish(ctx context.Context, n ProfessionalNotic
 	d.log.Info("professional_notice.processed",
 		"notice_id", n.ID, "attempt", n.Attempts, "outcome", in.Outcome, "code", in.Code)
 }
-

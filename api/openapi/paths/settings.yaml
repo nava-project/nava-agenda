@@ -671,3 +671,170 @@
         $ref: '../components/responses/ForbiddenProblem.yaml'
       "500":
         $ref: '../components/responses/InternalErrorProblem.yaml'
+/private/settings/professional-notices:
+  get:
+    tags: [Settings]
+    summary: Listar los avisos por correo de los profesionales
+    description: >
+      Lectura autenticada (DEC-198) de qué avisos por correo recibe cada profesional del negocio
+      de la sesión (para una cuenta de empleado, `DEC-173`, solo su propio profesional): reserva
+      nueva, cancelación y cambio de hora hechos por el cliente, resumen del día y aviso previo.
+      Sin preferencias guardadas rigen los valores de fábrica. La respuesta no se almacena en caché.
+    operationId: listProfessionalNotices
+    security:
+      - SessionCookie: []
+    x-business-rules: [RN-TEN-01, RN-REC-01, RN-REC-05]
+    x-decisions: [DEC-173, DEC-198]
+    responses:
+      "200":
+        $ref: '../components/responses/ProfessionalNoticeList.yaml'
+      "401":
+        $ref: '../components/responses/UnauthorizedProblem.yaml'
+      "500":
+        $ref: '../components/responses/InternalErrorProblem.yaml'
+/private/settings/professional-notices/{professionalId}:
+  parameters:
+    - name: professionalId
+      in: path
+      required: true
+      description: Identificador del profesional del negocio de la sesión.
+      schema:
+        type: string
+        format: uuid
+      examples:
+        profesional:
+          value: 3f1c9a52-7d4e-4b8a-9c21-5e6f7a8b9c0d
+  put:
+    tags: [Settings]
+    summary: Guardar los avisos por correo de un profesional
+    description: >
+      Reemplazo completo e idempotente (DEC-198) del correo y las preferencias de avisos del
+      profesional. Si algún aviso está activo el correo es obligatorio. En la misma transacción
+      se regeneran los avisos previos de sus turnos futuros con la anticipación elegida. Un
+      profesional inexistente, de otro negocio o con identificador mal formado responde el mismo
+      `404`, sin escribir nada. Una cuenta de empleado solo puede cambiar los de su propio
+      profesional (`403` si no, `DEC-173`).
+    operationId: putProfessionalNotice
+    security:
+      - SessionCookie: []
+    x-business-rules: [RN-TEN-01, RN-REC-01, RN-REC-05]
+    x-decisions: [DEC-173, DEC-198]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/PutProfessionalNoticeRequest.yaml'
+          examples:
+            conFabrica:
+              summary: Valores de fábrica con su correo
+              value:
+                noticeEmail: jhonner@ejemplo.test
+                notifyNew: true
+                notifyCancelled: true
+                notifyRescheduled: true
+                digestEnabled: true
+                digestTime: '07:00'
+                leadEnabled: true
+                leadMinutes: 30
+    responses:
+      "200":
+        $ref: '../components/responses/ProfessionalNoticeSaved.yaml'
+      "400":
+        $ref: '../components/responses/InvalidRequestProblem.yaml'
+      "401":
+        $ref: '../components/responses/UnauthorizedProblem.yaml'
+      "403":
+        $ref: '../components/responses/ForbiddenProblem.yaml'
+      "404":
+        $ref: '../components/responses/NotFoundProblem.yaml'
+      "422":
+        $ref: '../components/responses/ProfessionalNoticeValidationProblem.yaml'
+      "500":
+        $ref: '../components/responses/InternalErrorProblem.yaml'
+/private/settings/professional-notice-templates:
+  get:
+    tags: [Settings]
+    summary: Consultar los textos de los avisos al profesional
+    description: >
+      Lectura autenticada (DEC-198) de los cinco textos de aviso del negocio: el propio si lo
+      editó o el de fábrica, con los marcadores que admite cada uno. Una cuenta de empleado
+      recibe `403` (`DEC-173`).
+    operationId: listProfessionalNoticeTemplates
+    security:
+      - SessionCookie: []
+    x-business-rules: [RN-TEN-01, RN-REC-05]
+    x-decisions: [DEC-173, DEC-198]
+    responses:
+      "200":
+        $ref: '../components/responses/ProfessionalNoticeTemplateList.yaml'
+      "401":
+        $ref: '../components/responses/UnauthorizedProblem.yaml'
+      "403":
+        $ref: '../components/responses/ForbiddenProblem.yaml'
+      "500":
+        $ref: '../components/responses/InternalErrorProblem.yaml'
+/private/settings/professional-notice-templates/{kind}:
+  parameters:
+    - name: kind
+      in: path
+      required: true
+      description: Tipo de aviso.
+      schema:
+        $ref: '../components/schemas/ProfessionalNoticeKind.yaml'
+  put:
+    tags: [Settings]
+    summary: Guardar el texto propio de un aviso
+    description: >
+      Reemplazo completo e idempotente (DEC-198) del asunto y el cuerpo de un aviso. Solo
+      admite los marcadores de ese aviso. Rige desde el siguiente envío. Un tipo desconocido
+      responde `404`. Una cuenta de empleado recibe `403` (`DEC-173`).
+    operationId: putProfessionalNoticeTemplate
+    security:
+      - SessionCookie: []
+    x-business-rules: [RN-TEN-01, RN-REC-05]
+    x-decisions: [DEC-173, DEC-198]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/PutProfessionalNoticeTemplateRequest.yaml'
+    responses:
+      "200":
+        $ref: '../components/responses/ProfessionalNoticeTemplateSaved.yaml'
+      "400":
+        $ref: '../components/responses/InvalidRequestProblem.yaml'
+      "401":
+        $ref: '../components/responses/UnauthorizedProblem.yaml'
+      "403":
+        $ref: '../components/responses/ForbiddenProblem.yaml'
+      "404":
+        $ref: '../components/responses/NotFoundProblem.yaml'
+      "422":
+        $ref: '../components/responses/ProfessionalNoticeTemplateValidationProblem.yaml'
+      "500":
+        $ref: '../components/responses/InternalErrorProblem.yaml'
+  delete:
+    tags: [Settings]
+    summary: Restaurar el texto de fábrica de un aviso
+    description: >
+      Borra el texto propio (DEC-198) y el aviso vuelve al de fábrica. Idempotente: restaurar uno
+      que no se había editado responde igual. Devuelve el texto vigente. Una cuenta de empleado
+      recibe `403` (`DEC-173`).
+    operationId: resetProfessionalNoticeTemplate
+    security:
+      - SessionCookie: []
+    x-business-rules: [RN-TEN-01, RN-REC-05]
+    x-decisions: [DEC-173, DEC-198]
+    responses:
+      "200":
+        $ref: '../components/responses/ProfessionalNoticeTemplateSaved.yaml'
+      "401":
+        $ref: '../components/responses/UnauthorizedProblem.yaml'
+      "403":
+        $ref: '../components/responses/ForbiddenProblem.yaml'
+      "404":
+        $ref: '../components/responses/NotFoundProblem.yaml'
+      "500":
+        $ref: '../components/responses/InternalErrorProblem.yaml'

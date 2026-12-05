@@ -1,0 +1,20 @@
+# Respuesta de GET /private/settings/professional-notices (DEC-198).
+type: object
+additionalProperties: false
+properties:
+  items:
+    type: array
+    description: Todos los profesionales del negocio (una cuenta de empleado ve solo el suyo).
+    items:
+      $ref: './ProfessionalNoticeSettings.yaml'
+  leadOptions:
+    type: array
+    description: Anticipaciones admitidas para el aviso previo, en orden ascendente.
+    items:
+      type: integer
+      enum: [15, 30, 60, 120]
+    minItems: 4
+    maxItems: 4
+required:
+  - items
+  - leadOptions

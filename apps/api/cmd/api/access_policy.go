@@ -40,6 +40,13 @@ var privateAccessPolicy = []access.Entry{
 	{Method: "PATCH", Pattern: "/settings/login-otp", Rule: access.DenyRestricted},
 	{Method: "GET", Pattern: "/settings/reminders", Rule: access.DenyRestricted},
 	{Method: "PATCH", Pattern: "/settings/reminders", Rule: access.DenyRestricted},
+	// DEC-198: cada profesional (también una cuenta de empleado) elige sus propios avisos; el
+	// texto de los avisos es del negocio y solo lo cambia quien administra.
+	{Method: "GET", Pattern: "/settings/professional-notices", Rule: access.Filtered},
+	{Method: "PUT", Pattern: "/settings/professional-notices/{professionalId}", Rule: access.OwnProfessional},
+	{Method: "GET", Pattern: "/settings/professional-notice-templates", Rule: access.DenyRestricted},
+	{Method: "PUT", Pattern: "/settings/professional-notice-templates/{kind}", Rule: access.DenyRestricted},
+	{Method: "DELETE", Pattern: "/settings/professional-notice-templates/{kind}", Rule: access.DenyRestricted},
 	{Method: "GET", Pattern: "/settings/public-link", Rule: access.Open},
 
 	// Google Calendar: personal, resuelto en el servidor con su propio vínculo.

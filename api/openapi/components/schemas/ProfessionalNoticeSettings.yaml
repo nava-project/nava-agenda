@@ -1,0 +1,60 @@
+# Avisos por correo de UN profesional (DEC-198).
+type: object
+additionalProperties: false
+description: >
+  Qué avisos por correo recibe quien atiende. Sin preferencias guardadas rigen los valores de
+  fábrica (todo activo, resumen a las 7:00, aviso previo de 30 minutos); no se envía nada
+  mientras `noticeEmail` sea nulo.
+properties:
+  professionalId:
+    type: string
+    format: uuid
+    examples:
+      - 3f1c9a52-7d4e-4b8a-9c21-5e6f7a8b9c0d
+  professionalName:
+    type: string
+    examples:
+      - Jhonner Bustamante
+  noticeEmail:
+    type:
+      - string
+      - 'null'
+    description: Correo al que se le avisa; nulo si todavía no tiene.
+    examples:
+      - jhonner@ejemplo.test
+  notifyNew:
+    type: boolean
+    description: Aviso cuando un cliente reserva un turno.
+  notifyCancelled:
+    type: boolean
+    description: Aviso cuando un cliente cancela su turno.
+  notifyRescheduled:
+    type: boolean
+    description: Aviso cuando un cliente cambia la hora de su turno.
+  digestEnabled:
+    type: boolean
+    description: Resumen del día con los turnos confirmados.
+  digestTime:
+    type: string
+    pattern: '^([01][0-9]|2[0-3]):(00|15|30|45)$'
+    description: Hora local del negocio del resumen, en cuartos de hora.
+    examples:
+      - '07:00'
+  leadEnabled:
+    type: boolean
+    description: Aviso previo por turno.
+  leadMinutes:
+    type: integer
+    enum: [15, 30, 60, 120]
+    description: Minutos antes del turno en que sale el aviso previo.
+required:
+  - professionalId
+  - professionalName
+  - noticeEmail
+  - notifyNew
+  - notifyCancelled
+  - notifyRescheduled
+  - digestEnabled
+  - digestTime
+  - leadEnabled
+  - leadMinutes
