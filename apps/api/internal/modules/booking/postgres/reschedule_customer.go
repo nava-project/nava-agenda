@@ -187,6 +187,9 @@ func (r *Repository) RescheduleByCustomer(
 			if err := r.reminderRequired(ctx, q, businessID, current.id); err != nil {
 				return err
 			}
+			if err := r.professionalEventRequired(ctx, q, businessID, current.id, ProfessionalNoticeRescheduled); err != nil {
+				return err
+			}
 			customerID := current.customerID
 			if err := insertAppointmentRescheduledHistory(
 				ctx, q, businessID, current.id,

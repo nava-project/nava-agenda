@@ -1834,6 +1834,9 @@ func (r *Repository) CancelByCustomer(
 			if err := insertAppointmentCancelledByCustomerHistory(ctx, q, businessID, current.id, current.customerID, input.Reason); err != nil {
 				return err
 			}
+			if err := r.professionalEventRequired(ctx, q, businessID, current.id, ProfessionalNoticeCancelled); err != nil {
+				return err
+			}
 		}
 
 		body, err := json.Marshal(customerCancellationResponseWire{Status: string(booking.StatusCancelledByCustomer)})

@@ -151,6 +151,11 @@ func TestRescheduleByCustomer_WithinDeadline_MovesWithCustomerActorAndNoNotice(t
 	if got := f.notices.snapshot(); len(got) != 0 {
 		t.Fatalf("el cliente no recibe aviso de su propio cambio (DEC-142): %v", got)
 	}
+	// DEC-198: quien atiende SÍ se entera del cambio de hora del cliente, una vez.
+	wantEvent := string(shopQ) + "|" + f.appointment + "|rescheduled"
+	if got := f.notices.eventSnapshot(); len(got) != 1 || got[0] != wantEvent {
+		t.Fatalf("eventos al profesional = %v, quiero [%s]", got, wantEvent)
+	}
 	if got := f.notices.reminderSnapshot(); len(got) != remindersBefore+1 {
 		t.Fatalf("el recordatorio se regenera una vez: %v", got)
 	}

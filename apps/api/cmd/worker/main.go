@@ -138,6 +138,21 @@ func run() error {
 		})
 		go dispatcher.Run(ctx)
 		logger.Info("worker: avisos de cambio de turno activos")
+
+		// Issue #887 (DEC-198): avisos y recordatorios por correo a quien atiende, con las
+		// mismas credenciales de Resend. Cola hermana de la anterior.
+		professionalDispatcher := appointmentnotice.NewProfessionalDispatcher(appointmentnotice.ProfessionalDeps{
+			Store: appointmentnoticepostgres.NewProfessionalWorkerRepository(db),
+			Mailer: notification.NewResendProfessionalNoticeSender(notification.ResendChangeNoticeConfig{
+				APIKey: cfg.ResendAPIKey, FromAddress: cfg.ResendFromAddress,
+				PublicWebBaseURL: cfg.PublicWebBaseURL,
+			}, nil),
+			Clock:  clock.System{},
+			Config: appointmentnotice.DefaultConfig(),
+			Logger: logger,
+		})
+		go professionalDispatcher.Run(ctx)
+		logger.Info("worker: avisos al profesional activos")
 	} else {
 		logger.Warn("appointment_notice.config.incomplete",
 			"detail", "faltan APP_RESEND_API_KEY y APP_RESEND_FROM_ADDRESS; los avisos de cambio de turno quedan en cola")

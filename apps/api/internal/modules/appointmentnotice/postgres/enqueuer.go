@@ -85,10 +85,79 @@ func (Enqueuer) ReminderLeadChanged(ctx context.Context, q database.Queries, bus
 	return nil
 }
 
-// AppointmentReminderRequired implementa booking/postgres.NoticeHook.
+// AppointmentReminderRequired implementa booking/postgres.NoticeHook. Programa el
+// recordatorio al cliente (DEC-174) y, aparte, el aviso previo al profesional (DEC-198).
 func (Enqueuer) AppointmentReminderRequired(ctx context.Context, q database.Queries, businessID, appointmentID string) error {
 	if _, err := q.Exec(ctx, reminderSQL, businessID, appointmentID); err != nil {
 		return fmt.Errorf("appointmentnotice/postgres: enqueue reminder: %w", err)
+	}
+	if _, err := q.Exec(ctx, professionalReminderSQL, businessID, appointmentID, nil); err != nil {
+		return fmt.Errorf("appointmentnotice/postgres: enqueue professional reminder: %w", err)
+	}
+	return nil
+}
+
+// Avisos al profesional (DEC-198). Cada INSERT lee la preferencia VIGENTE en esta
+// transacción (sin fila, la de fábrica: todo activo, 30 minutos) y no encola nada si el
+// profesional no tiene correo de avisos o apagó ese aviso: el worker vuelve a mirarlo al
+// enviar, así que encolar de más nunca envía de más.
+//
+// El aviso previo guarda como state_at el instante del turno: si el turno cambia de hora,
+// el de la hora vieja ya no coincide y se descarta al enviar (RN-REC-01, RN-REC-03). Un
+// turno al que ya no le cabe la anticipación no se programa. El índice único admite uno
+// pendiente por turno y clase: reprogramar lo regenera en vez de duplicarlo. $3 acota a
+// un profesional cuando cambian sus preferencias (nil = solo el turno $2).
+const professionalReminderSQL = `
+INSERT INTO professional_notice (business_id, professional_id, appointment_id, kind, state_at, run_at)
+SELECT a.business_id, a.professional_id, a.id, 'reminder', a.starts_at,
+       a.starts_at - make_interval(mins => COALESCE(s.lead_minutes, 30))
+  FROM appointment a
+  JOIN professional p ON p.business_id = a.business_id AND p.id = a.professional_id
+  LEFT JOIN professional_notice_setting s ON s.professional_id = p.id
+ WHERE a.business_id = $1
+   AND (a.id = $2::uuid OR a.professional_id = $3::uuid)
+   AND a.status = 'confirmed'
+   AND p.notice_email IS NOT NULL
+   AND COALESCE(s.lead_enabled, true)
+   AND a.starts_at - make_interval(mins => COALESCE(s.lead_minutes, 30)) > now()
+ON CONFLICT (professional_id, appointment_id, kind) WHERE status = 'pending' AND appointment_id IS NOT NULL
+DO UPDATE SET state_at = EXCLUDED.state_at, run_at = EXCLUDED.run_at`
+
+// El aviso de evento sale enseguida: el profesional quiere enterarse ya.
+const professionalEventSQL = `
+INSERT INTO professional_notice (business_id, professional_id, appointment_id, kind, state_at, run_at)
+SELECT a.business_id, a.professional_id, a.id, $3::text, now(), now()
+  FROM appointment a
+  JOIN professional p ON p.business_id = a.business_id AND p.id = a.professional_id
+  LEFT JOIN professional_notice_setting s ON s.professional_id = p.id
+ WHERE a.business_id = $1 AND a.id = $2
+   AND p.notice_email IS NOT NULL
+   AND CASE $3::text
+         WHEN 'new'         THEN COALESCE(s.notify_new, true)
+         WHEN 'cancelled'   THEN COALESCE(s.notify_cancelled, true)
+         WHEN 'rescheduled' THEN COALESCE(s.notify_rescheduled, true)
+         ELSE false
+       END
+ON CONFLICT (professional_id, appointment_id, kind) WHERE status = 'pending' AND appointment_id IS NOT NULL
+DO UPDATE SET state_at = EXCLUDED.state_at, run_at = EXCLUDED.run_at`
+
+// ProfessionalEventRequired encola el aviso al profesional por un cambio que HIZO EL
+// CLIENTE (reserva, cancelación o cambio de hora); nunca por lo que hace el equipo desde
+// el panel. kind es uno de noticetext.KindNew, KindCancelled o KindRescheduled.
+func (Enqueuer) ProfessionalEventRequired(ctx context.Context, q database.Queries, businessID, appointmentID, kind string) error {
+	if _, err := q.Exec(ctx, professionalEventSQL, businessID, appointmentID, kind); err != nil {
+		return fmt.Errorf("appointmentnotice/postgres: enqueue professional event: %w", err)
+	}
+	return nil
+}
+
+// ProfessionalNoticeSettingsChanged regenera los avisos previos del profesional tras
+// cambiar su correo, su anticipación o activarlos: los turnos futuros que no tenían
+// aviso lo reciben y los pendientes se mueven a la hora nueva. Apagarlo no borra nada:
+// el worker omite lo pendiente (`disabled`).
+func (Enqueuer) ProfessionalNoticeSettingsChanged(ctx context.Context, q database.Queries, businessID, professionalID string) error {
+	if _, err := q.Exec(ctx, professionalReminderSQL, businessID, nil, professionalID); err != nil {
+		return fmt.Errorf("appointmentnotice/postgres: regenerate professional reminders: %w", err)
 	}
 	return nil
 }

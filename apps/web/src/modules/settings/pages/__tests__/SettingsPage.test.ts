@@ -45,6 +45,10 @@ vi.mock(
   '../../api/reminderSettingsApi',
   async () => (await import('./settingsPageHarness')).doubles.reminderSettingsApi,
 )
+vi.mock(
+  '../../api/professionalNoticeApi',
+  async () => (await import('./settingsPageHarness')).doubles.professionalNoticeApi,
+)
 vi.mock('@/modules/auth', async () => (await import('./settingsPageHarness')).doubles.auth)
 
 const { default: SettingsPage } = await import('../SettingsPage.vue')

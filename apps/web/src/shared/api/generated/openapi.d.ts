@@ -823,6 +823,96 @@ export interface paths {
         patch: operations["updateReminderSettings"];
         trace?: never;
     };
+    "/private/settings/professional-notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listar los avisos por correo de los profesionales
+         * @description Lectura autenticada (DEC-198) de qué avisos por correo recibe cada profesional del negocio de la sesión (para una cuenta de empleado, `DEC-173`, solo su propio profesional): reserva nueva, cancelación y cambio de hora hechos por el cliente, resumen del día y aviso previo. Sin preferencias guardadas rigen los valores de fábrica. La respuesta no se almacena en caché.
+         */
+        get: operations["listProfessionalNotices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/private/settings/professional-notices/{professionalId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador del profesional del negocio de la sesión. */
+                professionalId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Guardar los avisos por correo de un profesional
+         * @description Reemplazo completo e idempotente (DEC-198) del correo y las preferencias de avisos del profesional. Si algún aviso está activo el correo es obligatorio. En la misma transacción se regeneran los avisos previos de sus turnos futuros con la anticipación elegida. Un profesional inexistente, de otro negocio o con identificador mal formado responde el mismo `404`, sin escribir nada. Una cuenta de empleado solo puede cambiar los de su propio profesional (`403` si no, `DEC-173`).
+         */
+        put: operations["putProfessionalNotice"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/private/settings/professional-notice-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Consultar los textos de los avisos al profesional
+         * @description Lectura autenticada (DEC-198) de los cinco textos de aviso del negocio: el propio si lo editó o el de fábrica, con los marcadores que admite cada uno. Una cuenta de empleado recibe `403` (`DEC-173`).
+         */
+        get: operations["listProfessionalNoticeTemplates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/private/settings/professional-notice-templates/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Tipo de aviso. */
+                kind: components["schemas"]["ProfessionalNoticeKind"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Guardar el texto propio de un aviso
+         * @description Reemplazo completo e idempotente (DEC-198) del asunto y el cuerpo de un aviso. Solo admite los marcadores de ese aviso. Rige desde el siguiente envío. Un tipo desconocido responde `404`. Una cuenta de empleado recibe `403` (`DEC-173`).
+         */
+        put: operations["putProfessionalNoticeTemplate"];
+        post?: never;
+        /**
+         * Restaurar el texto de fábrica de un aviso
+         * @description Borra el texto propio (DEC-198) y el aviso vuelve al de fábrica. Idempotente: restaurar uno que no se había editado responde igual. Devuelve el texto vigente. Una cuenta de empleado recibe `403` (`DEC-173`).
+         */
+        delete: operations["resetProfessionalNoticeTemplate"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/private/integrations/google-calendar": {
         parameters: {
             query?: never;
@@ -3391,6 +3481,87 @@ export interface components {
              */
             leadMinutes: number;
         };
+        /** @description Qué avisos por correo recibe quien atiende. Sin preferencias guardadas rigen los valores de fábrica (todo activo, resumen a las 7:00, aviso previo de 30 minutos); no se envía nada mientras `noticeEmail` sea nulo. */
+        ProfessionalNoticeSettings: {
+            /**
+             * Format: uuid
+             * @example 3f1c9a52-7d4e-4b8a-9c21-5e6f7a8b9c0d
+             */
+            professionalId: string;
+            /** @example Jhonner Bustamante */
+            professionalName: string;
+            /**
+             * @description Correo al que se le avisa; nulo si todavía no tiene.
+             * @example jhonner@ejemplo.test
+             */
+            noticeEmail: string | null;
+            /** @description Aviso cuando un cliente reserva un turno. */
+            notifyNew: boolean;
+            /** @description Aviso cuando un cliente cancela su turno. */
+            notifyCancelled: boolean;
+            /** @description Aviso cuando un cliente cambia la hora de su turno. */
+            notifyRescheduled: boolean;
+            /** @description Resumen del día con los turnos confirmados. */
+            digestEnabled: boolean;
+            /**
+             * @description Hora local del negocio del resumen, en cuartos de hora.
+             * @example 07:00
+             */
+            digestTime: string;
+            /** @description Aviso previo por turno. */
+            leadEnabled: boolean;
+            /**
+             * @description Minutos antes del turno en que sale el aviso previo.
+             * @enum {integer}
+             */
+            leadMinutes: 15 | 30 | 60 | 120;
+        };
+        ProfessionalNoticeListResponse: {
+            /** @description Todos los profesionales del negocio (una cuenta de empleado ve solo el suyo). */
+            items: components["schemas"]["ProfessionalNoticeSettings"][];
+            /** @description Anticipaciones admitidas para el aviso previo, en orden ascendente. */
+            leadOptions: (15 | 30 | 60 | 120)[];
+        };
+        /** @description Preferencias completas de avisos de un profesional. Si algún aviso está activo, `noticeEmail` es obligatorio (`422`); con todo apagado puede ir nulo o vacío. */
+        PutProfessionalNoticeRequest: {
+            /** @example jhonner@ejemplo.test */
+            noticeEmail: string | null;
+            notifyNew: boolean;
+            notifyCancelled: boolean;
+            notifyRescheduled: boolean;
+            digestEnabled: boolean;
+            digestTime: string;
+            leadEnabled: boolean;
+            /** @description 15, 30, 60 o 120. Otro número responde `422`. */
+            leadMinutes: number;
+        };
+        /**
+         * @description `new` reserva nueva, `cancelled` cancelación del cliente, `rescheduled` cambio de hora del cliente, `reminder` aviso previo por turno, `digest` resumen del día.
+         * @enum {string}
+         */
+        ProfessionalNoticeKind: "new" | "cancelled" | "rescheduled" | "reminder" | "digest";
+        /** @description El texto vigente del aviso: el propio del negocio si lo editó (`custom: true`) o el de fábrica. El color, el logo y la estructura del correo no se editan: salen de la marca del negocio. */
+        ProfessionalNoticeTemplate: {
+            kind: components["schemas"]["ProfessionalNoticeKind"];
+            subject: string;
+            body: string;
+            custom: boolean;
+            defaultSubject: string;
+            defaultBody: string;
+            /** @description Marcadores que este aviso admite, sin llaves (`cliente` se escribe `{cliente}`). */
+            placeholders: string[];
+        };
+        ProfessionalNoticeTemplateListResponse: {
+            /** @description Los cinco avisos, en el orden en que Configuración los muestra. */
+            items: components["schemas"]["ProfessionalNoticeTemplate"][];
+        };
+        /** @description Texto propio del aviso. Solo admite los marcadores de ese aviso (`GET` los lista); un marcador desconocido, un texto vacío o demasiado largo responden `422`. */
+        PutProfessionalNoticeTemplateRequest: {
+            /** @example Reserva de {cliente} */
+            subject: string;
+            /** @example {cliente} reservó {servicio} a las {hora}. */
+            body: string;
+        };
         /** @description Estado de la integración del usuario autenticado. `enabled` es falso cuando el servidor no tiene credenciales de Google configuradas (la integración queda desactivada y el resto del producto funciona). `professionalLinked` es falso mientras el usuario no haya declarado cuál profesional es (`DEC-100`): sin profesional no se puede conectar. */
         GoogleCalendarConnectionResponse: {
             /** @description El servidor tiene la integración con Google Calendar configurada. */
@@ -5350,6 +5521,66 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
+        /** @description Avisos por correo de los profesionales del negocio activo. */
+        ProfessionalNoticeList: {
+            headers: {
+                "X-Request-Id": components["headers"]["XRequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ProfessionalNoticeListResponse"];
+            };
+        };
+        /** @description Avisos del profesional tal como quedaron guardados. */
+        ProfessionalNoticeSaved: {
+            headers: {
+                "X-Request-Id": components["headers"]["XRequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ProfessionalNoticeSettings"];
+            };
+        };
+        /** @description El cuerpo es JSON válido, pero el correo falta con algún aviso activo o tiene un formato inválido, la anticipación no es 15, 30, 60 o 120, o la hora del resumen no va en cuartos de hora. Ninguna escritura ocurre. */
+        ProfessionalNoticeValidationProblem: {
+            headers: {
+                "X-Request-Id": components["headers"]["XRequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description Los cinco textos de aviso al profesional del negocio activo. */
+        ProfessionalNoticeTemplateList: {
+            headers: {
+                "X-Request-Id": components["headers"]["XRequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ProfessionalNoticeTemplateListResponse"];
+            };
+        };
+        /** @description El texto del aviso tal como quedó (propio tras guardar; de fábrica tras restaurar). */
+        ProfessionalNoticeTemplateSaved: {
+            headers: {
+                "X-Request-Id": components["headers"]["XRequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ProfessionalNoticeTemplate"];
+            };
+        };
+        /** @description El texto está vacío, es demasiado largo o usa un marcador que ese aviso no admite. Ninguna escritura ocurre. */
+        ProfessionalNoticeTemplateValidationProblem: {
+            headers: {
+                "X-Request-Id": components["headers"]["XRequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
         /** @description Estado de la integración del profesional con Google Calendar. */
         GoogleCalendarConnectionSuccess: {
             headers: {
@@ -7066,6 +7297,104 @@ export interface operations {
             403: components["responses"]["ForbiddenProblem"];
             404: components["responses"]["NotFoundProblem"];
             422: components["responses"]["ReminderSettingsValidationProblem"];
+            500: components["responses"]["InternalErrorProblem"];
+        };
+    };
+    listProfessionalNotices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ProfessionalNoticeList"];
+            401: components["responses"]["UnauthorizedProblem"];
+            500: components["responses"]["InternalErrorProblem"];
+        };
+    };
+    putProfessionalNotice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador del profesional del negocio de la sesión. */
+                professionalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutProfessionalNoticeRequest"];
+            };
+        };
+        responses: {
+            200: components["responses"]["ProfessionalNoticeSaved"];
+            400: components["responses"]["InvalidRequestProblem"];
+            401: components["responses"]["UnauthorizedProblem"];
+            403: components["responses"]["ForbiddenProblem"];
+            404: components["responses"]["NotFoundProblem"];
+            422: components["responses"]["ProfessionalNoticeValidationProblem"];
+            500: components["responses"]["InternalErrorProblem"];
+        };
+    };
+    listProfessionalNoticeTemplates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ProfessionalNoticeTemplateList"];
+            401: components["responses"]["UnauthorizedProblem"];
+            403: components["responses"]["ForbiddenProblem"];
+            500: components["responses"]["InternalErrorProblem"];
+        };
+    };
+    putProfessionalNoticeTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Tipo de aviso. */
+                kind: components["schemas"]["ProfessionalNoticeKind"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutProfessionalNoticeTemplateRequest"];
+            };
+        };
+        responses: {
+            200: components["responses"]["ProfessionalNoticeTemplateSaved"];
+            400: components["responses"]["InvalidRequestProblem"];
+            401: components["responses"]["UnauthorizedProblem"];
+            403: components["responses"]["ForbiddenProblem"];
+            404: components["responses"]["NotFoundProblem"];
+            422: components["responses"]["ProfessionalNoticeTemplateValidationProblem"];
+            500: components["responses"]["InternalErrorProblem"];
+        };
+    };
+    resetProfessionalNoticeTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Tipo de aviso. */
+                kind: components["schemas"]["ProfessionalNoticeKind"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ProfessionalNoticeTemplateSaved"];
+            401: components["responses"]["UnauthorizedProblem"];
+            403: components["responses"]["ForbiddenProblem"];
+            404: components["responses"]["NotFoundProblem"];
             500: components["responses"]["InternalErrorProblem"];
         };
     };

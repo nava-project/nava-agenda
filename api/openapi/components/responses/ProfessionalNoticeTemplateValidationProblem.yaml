@@ -1,0 +1,22 @@
+# 422 de PUT /private/settings/professional-notice-templates/{kind} (DEC-198).
+description: >
+  El texto está vacío, es demasiado largo o usa un marcador que ese aviso no admite. Ninguna
+  escritura ocurre.
+headers:
+  X-Request-Id:
+    $ref: '../headers/XRequestId.yaml'
+content:
+  application/problem+json:
+    schema:
+      $ref: '../schemas/Problem.yaml'
+    examples:
+      marcadorDesconocido:
+        summary: Un marcador que el aviso no tiene
+        value:
+          type: /api/v1/problems/validation-error
+          title: Error de validación
+          status: 422
+          detail: el marcador {nombre} no existe para este aviso
+          instance: 8f3ac2b1e4d5f6a7c8d9e0f1a2b3c4d5
+          code: validation-error
+          requestId: 8f3ac2b1e4d5f6a7c8d9e0f1a2b3c4d5

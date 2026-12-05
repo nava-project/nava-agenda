@@ -1,0 +1,25 @@
+# Respuesta 200 de GET /private/settings/professional-notices (DEC-198).
+description: Avisos por correo de los profesionales del negocio activo.
+headers:
+  X-Request-Id:
+    $ref: '../headers/XRequestId.yaml'
+content:
+  application/json:
+    schema:
+      $ref: '../schemas/ProfessionalNoticeListResponse.yaml'
+    examples:
+      unProfesional:
+        summary: Un profesional con los valores de fábrica y su correo
+        value:
+          items:
+            - professionalId: 3f1c9a52-7d4e-4b8a-9c21-5e6f7a8b9c0d
+              professionalName: Jhonner Bustamante
+              noticeEmail: jhonner@ejemplo.test
+              notifyNew: true
+              notifyCancelled: true
+              notifyRescheduled: true
+              digestEnabled: true
+              digestTime: '07:00'
+              leadEnabled: true
+              leadMinutes: 30
+          leadOptions: [15, 30, 60, 120]

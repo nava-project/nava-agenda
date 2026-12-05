@@ -21,7 +21,21 @@ type recordingNoticeHook struct {
 	mu        sync.Mutex
 	calls     []string
 	reminders []string
+	events    []string
 	err       error
+}
+
+func (h *recordingNoticeHook) ProfessionalEventRequired(_ context.Context, _ database.Queries, businessID, appointmentID, kind string) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.events = append(h.events, businessID+"|"+appointmentID+"|"+kind)
+	return h.err
+}
+
+func (h *recordingNoticeHook) eventSnapshot() []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return append([]string(nil), h.events...)
 }
 
 func (h *recordingNoticeHook) AppointmentReminderRequired(_ context.Context, _ database.Queries, businessID, appointmentID string) error {
@@ -198,6 +212,20 @@ func TestReminderHook_CancelDoesNotSchedule(t *testing.T) {
 	}
 }
 
+// DEC-198: lo que hace el equipo desde el panel nunca avisa al profesional como evento.
+func TestProfessionalEventHook_PanelCreationDoesNotNotify(t *testing.T) {
+	db := setupTestDB(t)
+	hook := &recordingNoticeHook{}
+	repo := newRepository(db).WithNoticeHook(hook)
+	if _, err := repo.CreateInternal(context.Background(), string(shopQ),
+		validInput(t, professionalQ1, serviceQ, baseStart(t), 30, uniqueSuffix(t))); err != nil {
+		t.Fatalf("CreateInternal: %v", err)
+	}
+	if got := hook.eventSnapshot(); len(got) != 0 {
+		t.Fatalf("la reserva hecha desde el panel no avisa como evento: %v", got)
+	}
+}
+
 func TestReminderHook_FailureRollsBackTheCreation(t *testing.T) {
 	db := setupTestDB(t)
 	hook := &recordingNoticeHook{err: errors.New("cola caída")}
@@ -229,10 +257,17 @@ func TestReminderHook_CreatePublic_SchedulesOnceAndNotOnReplay(t *testing.T) {
 	if got := hook.reminderSnapshot(); len(got) != 1 || !strings.HasPrefix(got[0], string(shopQ)+"|") {
 		t.Fatalf("la reserva pública programa el recordatorio una vez en su negocio: %v", got)
 	}
+	// DEC-198: la reserva del CLIENTE avisa a quien atiende, una vez.
+	if got := hook.eventSnapshot(); len(got) != 1 || !strings.HasSuffix(got[0], "|new") {
+		t.Fatalf("la reserva pública avisa al profesional una vez: %v", got)
+	}
 	if _, err := repo.CreatePublic(context.Background(), string(shopQ), input, key, fp); err != nil {
 		t.Fatalf("CreatePublic (replay): %v", err)
 	}
 	if got := hook.reminderSnapshot(); len(got) != 1 {
 		t.Fatalf("una repetición idempotente no programa otro: %v", got)
+	}
+	if got := hook.eventSnapshot(); len(got) != 1 {
+		t.Fatalf("una repetición idempotente no avisa otra vez: %v", got)
 	}
 }

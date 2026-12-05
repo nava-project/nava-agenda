@@ -97,6 +97,7 @@ import {
 } from '../validation/settingsValidation'
 import BusinessLogoField from '../components/BusinessLogoField.vue'
 import OptionGroup from '../components/OptionGroup.vue'
+import ProfessionalNoticesPanel from '../components/ProfessionalNoticesPanel.vue'
 import LoginOtpPanel from '../components/LoginOtpPanel.vue'
 import ReminderPanel from '../components/ReminderPanel.vue'
 import PublicLinkPanel from '../components/PublicLinkPanel.vue'
@@ -560,10 +561,21 @@ const SECTIONS = [
   { id: 'configuracion-horario', label: 'Horario' },
   { id: 'configuracion-enlace', label: 'Enlace' },
   { id: 'configuracion-reservas', label: 'Reservas' },
-  { id: 'configuracion-recordatorios', label: 'Recordatorios' },
+  { id: 'configuracion-recordatorios', label: 'Recordatorios al cliente' },
   { id: 'configuracion-integraciones', label: 'Integraciones' },
   { id: 'configuracion-acceso', label: 'Acceso' },
+  { id: 'configuracion-avisos', label: 'Avisos' },
 ] as const
+
+// «Avisos» y «Recordatorios al cliente» quedan juntos en el índice: el primero lleva el rubro del
+// negocio («Avisos al barbero») para que no se confundan (#887).
+const sectionItems = computed(() =>
+  SECTIONS.map((section) =>
+    section.id === 'configuracion-avisos'
+      ? { ...section, label: `Avisos ${v.value.toTheProfessional}` }
+      : section,
+  ),
+)
 
 const activeSection = ref<string>(SECTIONS[0].id)
 const pageRef = ref<HTMLElement | null>(null)
@@ -714,7 +726,7 @@ const previewClass = computed(() => ({ 'settings-page__preview--changed': brandD
       </BaseAlert>
 
       <div v-else-if="loadStatus !== 'loading'" key="ready" class="settings-page__layout">
-        <SettingsIndex :items="SECTIONS" :active="activeSection" @select="goToSection" />
+        <SettingsIndex :items="sectionItems" :active="activeSection" @select="goToSection" />
 
         <form class="settings-page__form settings-ink" novalidate @submit.prevent="onSave">
           <BaseAlert
@@ -1246,7 +1258,7 @@ const previewClass = computed(() => ({ 'settings-page__preview--changed': brandD
           <!-- Recordatorios (DEC-174): se aplica al instante, no es parte del borrador -->
           <SettingsPanel
             id="configuracion-recordatorios"
-            title="Recordatorios"
+            title="Recordatorios al cliente"
             description="Cuánto antes de su turno le recordamos la cita a cada cliente."
           >
             <ReminderPanel />
@@ -1277,6 +1289,15 @@ const previewClass = computed(() => ({ 'settings-page__preview--changed': brandD
             description="Por dónde llega el código de verificación cuando alguien necesita confirmar su identidad para entrar."
           >
             <LoginOtpPanel />
+          </SettingsPanel>
+
+          <!-- Avisos por correo a quien atiende (DEC-198): se guardan con su propio botón, no son parte del borrador -->
+          <SettingsPanel
+            id="configuracion-avisos"
+            :title="`Avisos ${v.toTheProfessional}`"
+            :description="`Los correos que recibe ${v.theProfessional}: reservas, cancelaciones y cambios de hora de sus clientes, su agenda del día y un aviso antes de cada turno.`"
+          >
+            <ProfessionalNoticesPanel :contact-email="shop.contactEmail.trim() || undefined" />
           </SettingsPanel>
 
           <div class="settings-page__save">

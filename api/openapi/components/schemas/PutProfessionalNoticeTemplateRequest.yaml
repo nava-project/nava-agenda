@@ -1,0 +1,20 @@
+# Cuerpo de PUT /private/settings/professional-notice-templates/{kind} (DEC-198).
+type: object
+additionalProperties: false
+description: >
+  Texto propio del aviso. Solo admite los marcadores de ese aviso (`GET` los lista); un marcador
+  desconocido, un texto vacío o demasiado largo responden `422`.
+properties:
+  subject:
+    type: string
+    maxLength: 150
+    examples:
+      - 'Reserva de {cliente}'
+  body:
+    type: string
+    maxLength: 1000
+    examples:
+      - '{cliente} reservó {servicio} a las {hora}.'
+required:
+  - subject
+  - body

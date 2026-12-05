@@ -5,6 +5,17 @@ Ver [`nava-docs/agenda/06-api/estandar-openapi.md`](https://github.com/nava-proj
 sección 18 para qué cuenta como cambio compatible o incompatible.
 
 
+## 5.2.0 · 2026-12-05
+
+### Agregado (compatible)
+
+- Avisos por correo a quien atiende (issue #887, DEC-198): `GET /private/settings/professional-notices`,
+  `PUT /private/settings/professional-notices/{professionalId}` (correo y preferencias: reserva nueva,
+  cancelación y cambio de hora del cliente, resumen del día y aviso previo) y
+  `GET /private/settings/professional-notice-templates`, `PUT` y `DELETE
+  /private/settings/professional-notice-templates/{kind}` (texto propio con marcadores o restaurar el de
+  fábrica).
+
 ## 5.1.0 · 2026-12-04
 
 ### Agregado (compatible)

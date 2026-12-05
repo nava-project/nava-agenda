@@ -1,0 +1,23 @@
+# Respuesta 200 de PUT /private/settings/professional-notices/{professionalId} (DEC-198).
+description: Avisos del profesional tal como quedaron guardados.
+headers:
+  X-Request-Id:
+    $ref: '../headers/XRequestId.yaml'
+content:
+  application/json:
+    schema:
+      $ref: '../schemas/ProfessionalNoticeSettings.yaml'
+    examples:
+      guardado:
+        summary: Resumen a las 8:30 y aviso previo de una hora
+        value:
+          professionalId: 3f1c9a52-7d4e-4b8a-9c21-5e6f7a8b9c0d
+          professionalName: Jhonner Bustamante
+          noticeEmail: jhonner@ejemplo.test
+          notifyNew: true
+          notifyCancelled: false
+          notifyRescheduled: true
+          digestEnabled: true
+          digestTime: '08:30'
+          leadEnabled: true
+          leadMinutes: 60

@@ -1,0 +1,40 @@
+# Cuerpo de PUT /private/settings/professional-notices/{professionalId} (DEC-198).
+# Reemplazo completo. Cerrado: un campo desconocido se rechaza con 400.
+type: object
+additionalProperties: false
+description: >
+  Preferencias completas de avisos de un profesional. Si algún aviso está activo, `noticeEmail`
+  es obligatorio (`422`); con todo apagado puede ir nulo o vacío.
+properties:
+  noticeEmail:
+    type:
+      - string
+      - 'null'
+    maxLength: 254
+    examples:
+      - jhonner@ejemplo.test
+  notifyNew:
+    type: boolean
+  notifyCancelled:
+    type: boolean
+  notifyRescheduled:
+    type: boolean
+  digestEnabled:
+    type: boolean
+  digestTime:
+    type: string
+    pattern: '^([01][0-9]|2[0-3]):(00|15|30|45)$'
+  leadEnabled:
+    type: boolean
+  leadMinutes:
+    type: integer
+    description: 15, 30, 60 o 120. Otro número responde `422`.
+required:
+  - noticeEmail
+  - notifyNew
+  - notifyCancelled
+  - notifyRescheduled
+  - digestEnabled
+  - digestTime
+  - leadEnabled
+  - leadMinutes

@@ -1,0 +1,13 @@
+# Respuesta de GET /private/settings/professional-notice-templates (DEC-198).
+type: object
+additionalProperties: false
+properties:
+  items:
+    type: array
+    description: Los cinco avisos, en el orden en que Configuración los muestra.
+    minItems: 5
+    maxItems: 5
+    items:
+      $ref: './ProfessionalNoticeTemplate.yaml'
+required:
+  - items

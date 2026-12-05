@@ -89,6 +89,9 @@ func (r *Repository) CreatePublic(
 		if err := r.reminderRequired(ctx, q, businessID, appointment.ID); err != nil {
 			return err
 		}
+		if err := r.professionalEventRequired(ctx, q, businessID, appointment.ID, ProfessionalNoticeNew); err != nil {
+			return err
+		}
 
 		customerID := customer.ID
 		actor := booking.Actor{Type: booking.ActorTypeCustomer, CustomerID: &customerID}

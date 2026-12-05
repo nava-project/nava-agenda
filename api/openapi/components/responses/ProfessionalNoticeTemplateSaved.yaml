@@ -1,0 +1,20 @@
+# Respuesta 200 de PUT y DELETE /private/settings/professional-notice-templates/{kind} (DEC-198).
+description: El texto del aviso tal como quedó (propio tras guardar; de fábrica tras restaurar).
+headers:
+  X-Request-Id:
+    $ref: '../headers/XRequestId.yaml'
+content:
+  application/json:
+    schema:
+      $ref: '../schemas/ProfessionalNoticeTemplate.yaml'
+    examples:
+      propio:
+        summary: Texto propio guardado
+        value:
+          kind: new
+          subject: 'Reserva de {cliente}'
+          body: '{cliente} reservó {servicio} a las {hora}.'
+          custom: true
+          defaultSubject: 'Nueva reserva: {cliente}, {fecha} a las {hora}'
+          defaultBody: '{cliente} reservó {servicio} para el {fecha} a las {hora}.'
+          placeholders: [cliente, servicio, hora, fecha, profesional]
