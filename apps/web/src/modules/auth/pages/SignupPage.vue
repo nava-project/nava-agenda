@@ -350,15 +350,15 @@ const goToLogin = () => void router.push({ name: 'acceso' })
               >
                 {{ logoBlob ? 'Cambiar logo' : 'Elegir logo' }}
               </BaseButton>
-              <BaseButton
+              <button
                 v-if="logoBlob"
                 type="button"
-                variant="ghost"
+                class="au-link signup-logo__remove"
                 :disabled="submitting"
                 @click="removeLogo"
               >
                 Quitar
-              </BaseButton>
+              </button>
             </div>
             <p
               class="signup-logo__status"
@@ -465,6 +465,30 @@ const goToLogin = () => void router.push({ name: 'acceso' })
 .signup-logo__row :deep(.base-button) {
   width: auto;
   min-width: 0;
+}
+
+.signup-logo__remove {
+  min-height: 44px;
+}
+
+/* El teléfono se ve como los demás campos de la pantalla: mismo alto (52 px), filete
+   uniforme sin la línea base de énfasis del campo compartido, y el mismo foco. */
+.signup-form :deep(.phone-field__row) {
+  height: 52px;
+  border: var(--border-width-normal) solid var(--color-border-control);
+}
+
+.signup-form :deep(.phone-field__row:hover) {
+  border-color: var(--color-text-primary);
+}
+
+.signup-form :deep(.phone-field__row:focus-within) {
+  border-color: var(--color-focus);
+}
+
+.signup-form :deep(.phone-field__row--invalid),
+.signup-form :deep(.phone-field__row--invalid:hover) {
+  border-color: var(--color-danger-border);
 }
 
 .signup-logo__frame {
