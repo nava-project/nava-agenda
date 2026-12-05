@@ -131,6 +131,10 @@ const (
 	// que no sirva de oráculo. Código: "appointment-not-available".
 	KindAppointmentNotAvailable Kind = "appointment_not_available"
 
+	// KindGone cubre un enlace de un solo uso que ya no sirve (410): inexistente,
+	// usado o vencido, sin distinguir cuál para que no sirva de oráculo (DEC-199).
+	KindGone Kind = "gone"
+
 	// KindUnavailable cubre una capacidad temporalmente no disponible (503): hoy,
 	// el envío por WhatsApp que Odin necesita sin configurar (HU-106).
 	KindUnavailable Kind = "unavailable"
@@ -279,6 +283,11 @@ func RateLimited(message string, retryAfterSeconds int) *Error {
 // AppointmentNotAvailable construye el rechazo uniforme de HU-106.
 func AppointmentNotAvailable(message string) *Error {
 	return &Error{Kind: KindAppointmentNotAvailable, Message: message}
+}
+
+// Gone construye el rechazo 410 de un enlace de un solo uso que ya no sirve.
+func Gone(message string) *Error {
+	return &Error{Kind: KindGone, Message: message}
 }
 
 // Unavailable construye el rechazo 503 por una capacidad sin configurar.

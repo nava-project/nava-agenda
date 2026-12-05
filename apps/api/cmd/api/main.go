@@ -51,9 +51,13 @@ import (
 	shopsgoogle "nava-agenda/internal/modules/shops/google"
 	shopshttpapi "nava-agenda/internal/modules/shops/httpapi"
 	shopspostgres "nava-agenda/internal/modules/shops/postgres"
+	"nava-agenda/internal/modules/signup"
+	signuphttpapi "nava-agenda/internal/modules/signup/httpapi"
+	signuppostgres "nava-agenda/internal/modules/signup/postgres"
 	"nava-agenda/internal/modules/staff"
 	staffhttpapi "nava-agenda/internal/modules/staff/httpapi"
 	staffpostgres "nava-agenda/internal/modules/staff/postgres"
+	"nava-agenda/internal/platform/apperr"
 	"nava-agenda/internal/platform/clientip"
 	"nava-agenda/internal/platform/clock"
 	"nava-agenda/internal/platform/config"
@@ -217,6 +221,30 @@ func buildRouter(db *database.DB, logger *slog.Logger, cfg config.Config) (*chi.
 	).WithEmailSender(challengeEmailSender)
 	challengeHandler := authhttpapi.NewChallengeHandler(phoneChallengeService, throttleService, trustedProxies)
 	challengeVerifyHandler := authhttpapi.NewChallengeVerifyHandler(phoneChallengeService, throttleService, trustedProxies)
+	// Issue #889 (DEC-199): registro por invitación. Público: el enlace de un solo uso es la
+	// credencial. Su contador por IP usa otro secreto, así que sus huellas no se mezclan con las
+	// del login en la misma tabla.
+	signupService := signup.NewService(signup.Deps{
+		Repo:   signuppostgres.New(db),
+		Hasher: auth.NewArgon2Hasher(),
+		ValidatePassword: func(password, email string) error {
+			return auth.ValidateNewPassword(password, email, "", auth.NewArgon2Hasher())
+		},
+		ValidateLogo: func(declaredType string, data []byte) (string, error) {
+			logo, err := shops.ValidateLogo(declaredType, data)
+			return logo.ContentType, err
+		},
+		Limiter: signupLimiter{auth.NewThrottleService(
+			authpostgres.NewThrottleRepository(db),
+			auth.ThrottleConfig{WindowSeconds: 900, EscalationSeconds: 900, Threshold: 10, RetentionSeconds: 3600},
+			append([]byte("signup|"), hmacSecret...),
+			clock.System{},
+		)},
+	})
+	signupHandler := signuphttpapi.NewHandler(signupService, trustedProxies)
+	router.Get("/api/v1/public/signup/{token}", signupHandler.Status)
+	router.Post("/api/v1/public/signup/{token}", signupHandler.Register)
+
 	router.Post("/api/v1/public/auth/challenge", challengeHandler.ServeHTTP)
 	router.Post("/api/v1/public/auth/challenge/verify", challengeVerifyHandler.ServeHTTP)
 
@@ -1039,4 +1067,16 @@ func buildGoogleCalendarService(db *database.DB, logger *slog.Logger, cfg config
 		deps.Provider = newGoogleCalendarProvider(cfg)
 	}
 	return googlecalendar.NewService(deps), nil
+}
+
+// signupLimiter adapta el contador por IP del login al límite del registro: pasada la cuota la
+// respuesta es un 429 con Retry-After, no el reto de acceso por teléfono.
+type signupLimiter struct{ throttle *auth.ThrottleService }
+
+func (l signupLimiter) Check(ctx context.Context, rawIP string) error {
+	err := l.throttle.Check(ctx, rawIP)
+	if appErr, ok := apperr.As(err); ok && appErr.Kind == apperr.KindChallengeRequired {
+		return apperr.RateLimited("Demasiados intentos. Espera unos minutos e inténtalo de nuevo.", appErr.RetryAfterSeconds)
+	}
+	return err
 }

@@ -1,0 +1,21 @@
+# 429 de las operaciones de registro por invitación (issue #889): demasiados intentos desde la IP.
+description: Demasiados intentos desde esta IP. Esperar `Retry-After` segundos.
+headers:
+  X-Request-Id:
+    $ref: '../headers/XRequestId.yaml'
+  Retry-After:
+    $ref: '../headers/RetryAfter.yaml'
+content:
+  application/problem+json:
+    schema:
+      $ref: '../schemas/Problem.yaml'
+    examples:
+      demasiadosIntentos:
+        value:
+          type: /api/v1/problems/rate-limited
+          title: Demasiadas solicitudes
+          status: 429
+          detail: Demasiados intentos. Espera unos minutos e inténtalo de nuevo.
+          instance: 8f3ac2b1e4d5f6a7c8d9e0f1a2b3c4d5
+          code: rate-limited
+          requestId: 8f3ac2b1e4d5f6a7c8d9e0f1a2b3c4d5

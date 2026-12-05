@@ -8,8 +8,8 @@ vi.mock('../../api/logoApi', () => ({
   uploadBusinessLogo: uploadMock,
   removeBusinessLogo: removeMock,
 }))
-vi.mock('../../photo/prepareLogo', async (original) => ({
-  ...(await original<typeof import('../../photo/prepareLogo')>()),
+vi.mock('@/shared/model/prepareLogo', async (original) => ({
+  ...(await original<typeof import('@/shared/model/prepareLogo')>()),
   prepareLogo: prepareMock,
 }))
 

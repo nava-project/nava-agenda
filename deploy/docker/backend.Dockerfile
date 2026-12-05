@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Imagen del backend: contiene los binarios `api` y `worker` (mismo módulo Go,
+# Imagen del backend: contiene los binarios `api`, `worker` e `invite` (mismo módulo Go,
 # DEC-024). Cada servicio de compose elige el suyo con `command`.
 # Contexto de construcción: la raíz del repositorio.
 
@@ -10,7 +10,8 @@ RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY apps/api/ ./
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/api ./cmd/api && \
-    CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/worker ./cmd/worker
+    CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/worker ./cmd/worker && \
+    CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/invite ./cmd/invite
 
 FROM alpine:3.22
 # tzdata: la agenda trabaja con zonas horarias civiles; ca-certificates: llamadas

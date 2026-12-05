@@ -1,0 +1,21 @@
+# 410 de las operaciones de registro por invitación (issue #889, DEC-199): el enlace no
+# existe, ya se usó o venció. Una sola respuesta para las tres causas: no sirve de oráculo.
+description: >
+  El enlace de registro ya no está disponible (inexistente, usado o vencido). No se creó nada.
+headers:
+  X-Request-Id:
+    $ref: '../headers/XRequestId.yaml'
+content:
+  application/problem+json:
+    schema:
+      $ref: '../schemas/Problem.yaml'
+    examples:
+      enlaceNoDisponible:
+        value:
+          type: /api/v1/problems/link-gone
+          title: Enlace no disponible
+          status: 410
+          detail: Este enlace de registro ya no está disponible. Pide uno nuevo a quien te lo envió.
+          instance: 8f3ac2b1e4d5f6a7c8d9e0f1a2b3c4d5
+          code: link-gone
+          requestId: 8f3ac2b1e4d5f6a7c8d9e0f1a2b3c4d5

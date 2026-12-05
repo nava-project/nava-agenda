@@ -239,3 +239,10 @@ func TestTranslate_UnavailableIsA503(t *testing.T) {
 		t.Fatalf("expected 503 service-unavailable, got %d %q", p.Status, p.Code)
 	}
 }
+
+func TestTranslate_GoneIsA410WithItsOwnCode(t *testing.T) {
+	p := httpserver.Translate(apperr.Gone("el enlace ya no está disponible"), "req-8")
+	if p.Status != http.StatusGone || p.Code != "link-gone" || p.Detail != "el enlace ya no está disponible" {
+		t.Fatalf("Translate(Gone) = %+v", p)
+	}
+}

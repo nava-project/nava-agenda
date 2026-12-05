@@ -9,7 +9,7 @@
 openapi: 3.1.2
 info:
   title: API de Nava Agenda
-  version: 5.2.0
+  version: 5.3.0
   description: >
     Contrato HTTP entre apps/web y apps/api. Tres audiencias comparten este
     documento: /api/v1/public (reserva sin sesión), /api/v1/customer
@@ -112,6 +112,8 @@ paths:
     $ref: './paths/public-booking.yaml#/~1public~1businesses~1{slug}~1reviews'
   /public/webhooks/meta/whatsapp:
     $ref: './paths/public-webhooks.yaml#/~1public~1webhooks~1meta~1whatsapp'
+  /public/signup/{token}:
+    $ref: './paths/public-signup.yaml#/~1public~1signup~1{token}'
   /public/auth/login:
     $ref: './paths/public-auth.yaml#/~1public~1auth~1login'
   /public/auth/challenge:
