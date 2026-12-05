@@ -31,6 +31,7 @@ type customerCancelFixture struct {
 	full interface {
 		CancelByProfessional(context.Context, string, booking.CancelAppointmentByProfessionalInput, idempotency.Key, idempotency.Fingerprint) (booking.CancelAppointmentByProfessionalResult, error)
 	}
+	notices     *recordingNoticeHook
 	suffix      string
 	start       time.Time
 	appointment string
@@ -43,7 +44,8 @@ type customerCancelFixture struct {
 func newCustomerCancelFixture(t *testing.T) customerCancelFixture {
 	t.Helper()
 	db := setupTestDB(t)
-	repo := newRepository(db)
+	notices := &recordingNoticeHook{}
+	repo := newRepository(db).WithNoticeHook(notices)
 	suffix := uniqueSuffix(t)
 	start := baseStart(t)
 
@@ -56,7 +58,7 @@ func newCustomerCancelFixture(t *testing.T) customerCancelFixture {
 		t.Fatalf("GetAppointmentDetail: found=%v err=%v", found, err)
 	}
 	f := customerCancelFixture{
-		db: db, repo: repo, full: repo, suffix: suffix, start: start,
+		db: db, repo: repo, full: repo, notices: notices, suffix: suffix, start: start,
 		appointment: created.Appointment.ID, version: detail.VersionToken,
 		tokenHash: sha256Hex("token-" + suffix),
 	}
@@ -166,6 +168,12 @@ func TestCancelByCustomer_WithinDeadline_CancelsOnceWithCustomerActor(t *testing
 	if result.Decision.Outcome != idempotency.OutcomeProceed || result.Response.Status != 200 ||
 		result.Response.Body != `{"status":"cancelled_by_customer"}` {
 		t.Fatalf("result = %+v", result)
+	}
+	// DEC-198: la cancelación del CLIENTE avisa al profesional, una sola vez; la reserva
+	// hecha desde el panel (CreateInternal) no avisó de nada.
+	wantEvent := string(shopQ) + "|" + f.appointment + "|cancelled"
+	if got := f.notices.eventSnapshot(); len(got) != 1 || got[0] != wantEvent {
+		t.Fatalf("eventos al profesional = %v, quiero [%s]", got, wantEvent)
 	}
 	s := f.state(t)
 	if s.status != "cancelled_by_customer" || !s.hasReason || s.reason != "cambio de planes" || s.tokenRevoked ||

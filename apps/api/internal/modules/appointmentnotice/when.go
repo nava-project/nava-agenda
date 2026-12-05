@@ -54,3 +54,13 @@ func firstName(full string) string {
 	}
 	return "de nuevo"
 }
+
+var weekdayNames = [...]string{"domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"}
+
+// DayText redacta el día de t en su zona: «lunes 7 de diciembre».
+func DayText(t time.Time) string {
+	return fmt.Sprintf("%s %d de %s", weekdayNames[t.Weekday()], t.Day(), monthNames[t.Month()-1])
+}
+
+// ClockText es la hora de t como se lee en Colombia: «3:30 p. m.».
+func ClockText(t time.Time) string { return clockText(t) }
