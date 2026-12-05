@@ -440,8 +440,10 @@ func TestProfessionalDispatcher_ChannelSkipReasons(t *testing.T) {
 		wa   bool
 		code string
 	}{
-		{"WhatsApp sin teléfono", appointmentnotice.ProfessionalDelivery{Channel: appointmentnotice.ChannelWhatsApp}, nil, true, appointmentnotice.CodeNoPhone},
-		{"WhatsApp con la bandera apagada", appointmentnotice.ProfessionalDelivery{Channel: appointmentnotice.ChannelWhatsApp, RecipientPhone: phone}, nil, false, appointmentnotice.CodeChannelUnavailable},
+		{"WhatsApp sin teléfono y sin correo", appointmentnotice.ProfessionalDelivery{Channel: appointmentnotice.ChannelWhatsApp},
+			func(c *appointmentnotice.ProfessionalContext) { c.RecipientEmail = "" }, true, appointmentnotice.CodeNoPhone},
+		{"WhatsApp con la bandera apagada y sin correo", appointmentnotice.ProfessionalDelivery{Channel: appointmentnotice.ChannelWhatsApp, RecipientPhone: phone},
+			func(c *appointmentnotice.ProfessionalContext) { c.RecipientEmail = "" }, false, appointmentnotice.CodeChannelUnavailable},
 		{"ambos sin ningún contacto", appointmentnotice.ProfessionalDelivery{Channel: appointmentnotice.ChannelBoth},
 			func(c *appointmentnotice.ProfessionalContext) { c.RecipientEmail = "" }, true, appointmentnotice.CodeNoEmail},
 		{"correo sin correo aunque haya teléfono", appointmentnotice.ProfessionalDelivery{Channel: appointmentnotice.ChannelEmail, RecipientPhone: phone},
@@ -502,5 +504,51 @@ func TestBuildProfessionalWhatsApp_KindsAndDigest(t *testing.T) {
 	want := []string{"Jhonner", "miércoles 7 de enero", "Vibras", "2 turnos", "9:00 a. m. y 5:30 p. m."}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("parámetros del resumen = %q, quería %q", got, want)
+	}
+}
+
+// Quien eligió solo WhatsApp y tiene correo no se queda sin el aviso (DEC-200).
+func TestProfessionalDispatcher_WhatsAppOnlyFallsBackToEmail(t *testing.T) {
+	waOnly := appointmentnotice.ProfessionalDelivery{Channel: appointmentnotice.ChannelWhatsApp, RecipientPhone: "+573001112233"}
+	cases := []struct {
+		name     string
+		dl       appointmentnotice.ProfessionalDelivery
+		wa       *proWhatsApp
+		attempts int // 0 = el de la cola de prueba (1)
+		mailErr  error
+		email    int
+		outcome  string
+	}{
+		{"bandera apagada", waOnly, nil, 0, nil, 1, appointmentnotice.OutcomeSent},
+		{"sin teléfono", appointmentnotice.ProfessionalDelivery{Channel: appointmentnotice.ChannelWhatsApp}, &proWhatsApp{}, 0, nil, 1, appointmentnotice.OutcomeSent},
+		{"Meta rechaza la plantilla", waOnly, &proWhatsApp{errs: []error{permanentErr{}}}, 0, nil, 1, appointmentnotice.OutcomeSent},
+		{"falla transitoria que aún se reintenta", waOnly, &proWhatsApp{errs: []error{errors.New("caído")}}, 0, nil, 0, appointmentnotice.OutcomeRetry},
+		{"falla transitoria en el último intento", waOnly, &proWhatsApp{errs: []error{errors.New("caído")}}, 5, nil, 1, appointmentnotice.OutcomeSent},
+		{"Meta rechaza y el correo falla igual", waOnly, &proWhatsApp{errs: []error{permanentErr{}}}, 0, permanentErr{}, 0, appointmentnotice.OutcomePermanent},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			store := &proStore{ctx: baseContext("new"), delivery: tc.dl}
+			mailer := &proMailer{err: tc.mailErr}
+			deps := appointmentnotice.ProfessionalDeps{Store: store, Mailer: mailer, Clock: proClock{proNow}}
+			if tc.wa != nil {
+				deps.WhatsApp = tc.wa
+			}
+			d := appointmentnotice.NewProfessionalDispatcher(deps)
+			n := appointmentnotice.ProfessionalNotice{ID: "n1", ClaimToken: "t1", Attempts: 1}
+			if tc.attempts > 0 {
+				n.Attempts = tc.attempts
+			}
+			d.Process(context.Background(), n)
+			if len(store.finished) != 1 || store.finished[0].Outcome != tc.outcome {
+				t.Fatalf("cierre = %+v, quiero %s", store.finished, tc.outcome)
+			}
+			if len(mailer.sent) != tc.email {
+				t.Fatalf("correos = %d, quería %d", len(mailer.sent), tc.email)
+			}
+			if tc.email == 1 && (len(store.marked) == 0 || store.marked[len(store.marked)-1] != "email") {
+				t.Fatalf("el correo de respaldo debe quedar marcado: %v", store.marked)
+			}
+		})
 	}
 }

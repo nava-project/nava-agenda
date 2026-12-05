@@ -257,10 +257,15 @@ func professionalSkipReason(c ProfessionalContext, now time.Time) string {
 
 // professionalRecipients decide por qué canales se avisa ahora. Un canal solo cuenta si la
 // persona lo eligió, tiene su contacto y, en el caso de WhatsApp, el despliegue lo tiene
-// encendido. La causa de omisión dice el contacto que falta.
+// encendido. Quien eligió solo WhatsApp y no puede recibirlo (bandera apagada o sin teléfono) y
+// tiene correo de avisos lo recibe por correo: nadie se queda sin avisos sin enterarse. La causa de
+// omisión dice el contacto que falta.
 func (d *ProfessionalDispatcher) professionalRecipients(c ProfessionalContext, dl ProfessionalDelivery) (email, whatsapp bool, skip string) {
 	email = dl.wantsEmail() && c.RecipientEmail != ""
 	whatsapp = dl.wantsWhatsApp() && dl.RecipientPhone != "" && d.whatsapp != nil
+	if !email && !whatsapp && c.RecipientEmail != "" {
+		return true, false, ""
+	}
 	if email || whatsapp {
 		return email, whatsapp, ""
 	}
@@ -341,7 +346,17 @@ func (d *ProfessionalDispatcher) Process(ctx context.Context, n ProfessionalNoti
 		d.deliver(ctx, n, &res, ChannelEmail, dl.EmailSent, func() error { return d.sendEmail(ctx, c, items, loc) })
 	}
 	if viaWhatsApp {
-		d.deliver(ctx, n, &res, ChannelWhatsApp, dl.WhatsAppSent, func() error { return d.sendWhatsApp(ctx, c, dl, items, loc, now) })
+		var wa channelResults
+		d.deliver(ctx, n, &wa, ChannelWhatsApp, dl.WhatsAppSent, func() error { return d.sendWhatsApp(ctx, c, dl, items, loc, now) })
+		// Quien eligió solo WhatsApp y tiene correo de avisos no se queda sin el aviso: si Meta lo
+		// rechaza (plantilla sin aprobar, número inválido) o se agotan los reintentos, sale por correo.
+		lastAttempt := n.Attempts >= d.cfg.MaxAttempts
+		if !dl.wantsEmail() && !wa.sent && c.RecipientEmail != "" && !viaEmail &&
+			(wa.rejected || (wa.retry && lastAttempt)) {
+			wa = channelResults{}
+			d.deliver(ctx, n, &wa, ChannelEmail, dl.EmailSent, func() error { return d.sendEmail(ctx, c, items, loc) })
+		}
+		res.sent, res.retry, res.rejected = res.sent || wa.sent, res.retry || wa.retry, res.rejected || wa.rejected
 	}
 	switch {
 	case res.retry:
