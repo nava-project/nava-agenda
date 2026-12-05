@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -172,5 +173,129 @@ func TestProfessionalDispatcher_ProviderFailures(t *testing.T) {
 	store, _ = run(t, baseContext("new"), nil, permanentErr{})
 	if got := store.finished[0]; got.Outcome != appointmentnotice.OutcomePermanent || got.Code != appointmentnotice.CodeProviderRejected {
 		t.Fatalf("un rechazo permanente no se reintenta: %+v", got)
+	}
+}
+
+// faultyStore falla en el paso indicado: el despachador debe registrar y NO cerrar el aviso con
+// un resultado inventado (el lease lo devolverá a la cola).
+type faultyStore struct {
+	proStore
+	claimErr, contextErr, itemsErr, finishErr error
+	notFound, lost                            bool
+	claims                                    int
+}
+
+func (s *faultyStore) Claim(ctx context.Context, a, b, c int, now time.Time) ([]appointmentnotice.ProfessionalNotice, error) {
+	s.claims++
+	if s.claimErr != nil {
+		return nil, s.claimErr
+	}
+	if s.claims > 1 {
+		return nil, nil
+	}
+	return s.proStore.Claim(ctx, a, b, c, now)
+}
+func (s *faultyStore) Context(ctx context.Context, id, tok string) (appointmentnotice.ProfessionalContext, bool, error) {
+	if s.contextErr != nil || s.notFound {
+		return appointmentnotice.ProfessionalContext{}, false, s.contextErr
+	}
+	return s.proStore.Context(ctx, id, tok)
+}
+func (s *faultyStore) DigestItems(ctx context.Context, id, tok string) ([]appointmentnotice.DigestItem, error) {
+	if s.itemsErr != nil {
+		return nil, s.itemsErr
+	}
+	return s.proStore.DigestItems(ctx, id, tok)
+}
+func (s *faultyStore) Finish(ctx context.Context, in appointmentnotice.ProfessionalFinishInput) (bool, error) {
+	if s.finishErr != nil {
+		return false, s.finishErr
+	}
+	if s.lost {
+		return false, nil
+	}
+	return s.proStore.Finish(ctx, in)
+}
+
+func runFaulty(s *faultyStore) *proMailer {
+	mailer := &proMailer{}
+	d := appointmentnotice.NewProfessionalDispatcher(appointmentnotice.ProfessionalDeps{
+		Store: s, Mailer: mailer, Clock: proClock{proNow},
+	})
+	d.RunOnce(context.Background())
+	return mailer
+}
+
+func TestProfessionalDispatcher_StoreFailuresNeverInventAnOutcome(t *testing.T) {
+	boom := errors.New("base caída")
+	digest := baseContext("digest")
+	digest.StartsAt = time.Time{}
+	cases := map[string]*faultyStore{
+		"reclamo":         {claimErr: boom},
+		"contexto":        {proStore: proStore{ctx: baseContext("new")}, contextErr: boom},
+		"sin reclamación": {proStore: proStore{ctx: baseContext("new")}, notFound: true},
+		"resumen":         {proStore: proStore{ctx: digest}, itemsErr: boom},
+		"cierre":          {proStore: proStore{ctx: baseContext("new")}, finishErr: boom},
+		"reclamo perdido": {proStore: proStore{ctx: baseContext("new")}, lost: true},
+	}
+	for name, s := range cases {
+		runFaulty(s)
+		if len(s.finished) != 0 {
+			t.Errorf("%s: no debía quedar un cierre registrado: %+v", name, s.finished)
+		}
+	}
+}
+
+func TestProfessionalDispatcher_InvalidTimezoneIsPermanent(t *testing.T) {
+	c := baseContext("new")
+	c.Timezone = "No/Existe"
+	store, mailer := run(t, c, nil, nil)
+	if store.finished[0].Outcome != appointmentnotice.OutcomePermanent || len(mailer.sent) != 0 {
+		t.Fatalf("una zona inválida no se reintenta: %+v", store.finished[0])
+	}
+}
+
+func TestProfessionalDispatcher_DigestWithOneTurnSaysSingular(t *testing.T) {
+	c := baseContext("digest")
+	c.StartsAt = time.Time{}
+	_, mailer := run(t, c, []appointmentnotice.DigestItem{{StartsAt: proNow.Add(2 * time.Hour), ServiceName: "Corte"}}, nil)
+	if !strings.Contains(mailer.sent[0].Subject, "1 turno") || strings.Contains(mailer.sent[0].Subject, "1 turnos") {
+		t.Fatalf("asunto = %q", mailer.sent[0].Subject)
+	}
+}
+
+// signalStore avisa por un canal cuando se cierra el primer aviso: la prueba no lee el estado
+// del almacén mientras el despachador lo escribe.
+type signalStore struct {
+	faultyStore
+	closed chan struct{}
+	once   sync.Once
+}
+
+func (s *signalStore) Finish(ctx context.Context, in appointmentnotice.ProfessionalFinishInput) (bool, error) {
+	ok, err := s.faultyStore.Finish(ctx, in)
+	s.once.Do(func() { close(s.closed) })
+	return ok, err
+}
+
+func TestProfessionalDispatcher_RunStopsWithItsContext(t *testing.T) {
+	store := &signalStore{faultyStore: faultyStore{proStore: proStore{ctx: baseContext("new")}}, closed: make(chan struct{})}
+	d := appointmentnotice.NewProfessionalDispatcher(appointmentnotice.ProfessionalDeps{
+		Store: store, Mailer: &proMailer{}, Clock: proClock{proNow},
+		Config: appointmentnotice.Config{BatchSize: 1, LeaseSeconds: 60, MaxAttempts: 3, PollInterval: time.Millisecond, SendTimeout: time.Second},
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { d.Run(ctx); close(done) }()
+	select {
+	case <-store.closed:
+	case <-time.After(2 * time.Second):
+		t.Fatal("debía procesar el aviso")
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Run debía terminar al cancelar su contexto")
 	}
 }

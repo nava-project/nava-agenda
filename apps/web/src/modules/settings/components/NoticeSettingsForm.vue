@@ -250,13 +250,17 @@ function discard() {
 .notice-form__lead {
   --option-group-gap: 8px;
 
-  display: flex;
-  flex-wrap: wrap;
+  /* Rejilla de 2 × 2: las cuatro opciones miden lo mismo y quedan parejas a cualquier ancho. */
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 420px;
 }
 
 .notice-form__lead-option {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  width: 100%;
   min-height: 44px;
   padding: 0 14px;
   box-sizing: border-box;

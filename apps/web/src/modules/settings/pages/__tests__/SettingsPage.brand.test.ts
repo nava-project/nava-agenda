@@ -131,6 +131,19 @@ describe('SettingsPage', () => {
       expect(wrapper.find('.settings-index__number').exists()).toBe(false)
     })
 
+    it('tells the client reminders and the professional notices apart, in the business vocabulary (#887)', async () => {
+      const wrapper = await mountReady()
+
+      expect(wrapper.get('#configuracion-recordatorios-title').text()).toBe(
+        'Recordatorios al cliente',
+      )
+      const notices = wrapper.get('#configuracion-avisos-title').text()
+      expect(notices).toMatch(/^Avisos (al|a la) /)
+      const labels = wrapper.findAll('a[href^="#configuracion-"]').map((a) => a.text())
+      expect(labels).toContain('Recordatorios al cliente')
+      expect(labels).toContain(notices)
+    })
+
     it('no longer captures the opening hours: it points to Horarios, where they come from (DEC-196)', async () => {
       const wrapper = await mountReady()
 
