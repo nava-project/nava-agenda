@@ -1,0 +1,41 @@
+# 422 de POST /public/signup/{token} (issue #893, DEC-201): validación del formulario o del código.
+# Los tres `code-*` dicen si la persona puede volver a escribir el código (`code-wrong`) o debe
+# pedir otro (`code-expired`, `code-locked`). Ninguno gasta el enlace.
+description: >
+  El formulario no es válido (`validation-error`) o el código no sirve: `code-wrong` (no coincide),
+  `code-expired` (venció, ya se usó o nunca se pidió) o `code-locked` (se agotaron los 5 intentos).
+headers:
+  X-Request-Id:
+    $ref: '../headers/XRequestId.yaml'
+content:
+  application/problem+json:
+    schema:
+      $ref: '../schemas/Problem.yaml'
+    examples:
+      codigoIncorrecto:
+        value:
+          type: /api/v1/problems/code-wrong
+          title: Código incorrecto
+          status: 422
+          detail: El código no es correcto. Revísalo e inténtalo de nuevo.
+          instance: 8f3ac2b1e4d5f6a7c8d9e0f1a2b3c4d5
+          code: code-wrong
+          requestId: 8f3ac2b1e4d5f6a7c8d9e0f1a2b3c4d5
+      codigoVencido:
+        value:
+          type: /api/v1/problems/code-expired
+          title: Código vencido
+          status: 422
+          detail: El código venció o no es válido. Pide uno nuevo.
+          instance: 8f3ac2b1e4d5f6a7c8d9e0f1a2b3c4d5
+          code: code-expired
+          requestId: 8f3ac2b1e4d5f6a7c8d9e0f1a2b3c4d5
+      intentosAgotados:
+        value:
+          type: /api/v1/problems/code-locked
+          title: Código bloqueado
+          status: 422
+          detail: Agotaste los intentos con ese código. Pide uno nuevo.
+          instance: 8f3ac2b1e4d5f6a7c8d9e0f1a2b3c4d5
+          code: code-locked
+          requestId: 8f3ac2b1e4d5f6a7c8d9e0f1a2b3c4d5

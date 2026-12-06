@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"mime/multipart"
 	"net/http"
@@ -20,12 +21,25 @@ import (
 )
 
 type repo struct {
-	valid   bool
-	outcome signup.Outcome
-	got     []signup.RedeemInput
+	accountType string
+	outcome     signup.Outcome
+	code        signup.CodeOutcome
+	taken       bool
+	got         []signup.RedeemInput
+	requested   []signup.CodeRequestInput
 }
 
-func (r *repo) IsValid(context.Context, string) (bool, error) { return r.valid, nil }
+func (r *repo) AccountType(context.Context, string) (string, bool, error) {
+	return r.accountType, r.accountType != "", nil
+}
+func (r *repo) EmailTaken(context.Context, string) (bool, error) { return r.taken, nil }
+func (r *repo) RequestCode(_ context.Context, in signup.CodeRequestInput) (signup.CodeOutcome, error) {
+	r.requested = append(r.requested, in)
+	if r.code.Result == "" {
+		return signup.CodeOutcome{Result: "created"}, nil
+	}
+	return r.code, nil
+}
 func (r *repo) Redeem(_ context.Context, in signup.RedeemInput) (signup.Outcome, error) {
 	r.got = append(r.got, in)
 	return r.outcome, nil
@@ -39,9 +53,22 @@ type limiter struct{ err error }
 
 func (l limiter) Check(context.Context, string) error { return l.err }
 
-func newRouter(r *repo, lim limiter) http.Handler {
+type sender struct {
+	channels []string
+	err      error
+}
+
+func (s *sender) SendCode(_ context.Context, channel, _, _ string) error {
+	if s.err != nil {
+		return s.err
+	}
+	s.channels = append(s.channels, channel)
+	return nil
+}
+
+func newRouterWith(r *repo, lim limiter, snd *sender, whatsapp bool) http.Handler {
 	svc := signup.NewService(signup.Deps{
-		Repo: r, Hasher: hasher{}, Limiter: lim,
+		Repo: r, Hasher: hasher{}, Limiter: lim, CodeLimiter: lim, Sender: snd, Secret: []byte("s"), WhatsAppAvailable: whatsapp,
 		ValidatePassword: func(p, _ string) error {
 			if len(p) < 10 {
 				return apperr.Validation("la contraseña debe tener al menos 10 caracteres")
@@ -54,9 +81,12 @@ func newRouter(r *repo, lim limiter) http.Handler {
 	h := signuphttpapi.NewHandler(svc, trusted)
 	mux, _ := httpserver.NewRouter(slog.New(slog.DiscardHandler))
 	mux.Get("/api/v1/public/signup/{token}", h.Status)
+	mux.Post("/api/v1/public/signup/{token}/code", h.SendCode)
 	mux.Post("/api/v1/public/signup/{token}", h.Register)
 	return mux
 }
+
+func newRouter(r *repo, lim limiter) http.Handler { return newRouterWith(r, lim, &sender{}, true) }
 
 func form(t *testing.T, fields map[string]string, logo []byte) (*bytes.Buffer, string) {
 	t.Helper()
@@ -79,7 +109,8 @@ func form(t *testing.T, fields map[string]string, logo []byte) (*bytes.Buffer, s
 func goodFields() map[string]string {
 	return map[string]string{
 		"email": "dueno@ejemplo.test", "phone": "+573001112233", "fullName": "Ana Pérez",
-		"password": "una-clave-larga", "businessName": "Vibras", "brandAccent": "emerald",
+		"password": "una-clave-larga", "passwordConfirmation": "una-clave-larga", "businessName": "Vibras",
+		"brandAccent": "emerald", "channel": "email", "code": "482913",
 	}
 }
 
@@ -135,7 +166,12 @@ func TestRegister_ProblemCodes(t *testing.T) {
 	}{
 		{"enlace usado, vencido o inexistente", signup.OutcomeInvalidLink, nil, limiter{}, http.StatusGone, "link-gone"},
 		{"correo ya registrado", signup.OutcomeEmailTaken, nil, limiter{}, http.StatusConflict, "conflict"},
-		{"contraseña corta", signup.OutcomeCreated, func(f map[string]string) { f["password"] = "corta" }, limiter{}, http.StatusUnprocessableEntity, "validation-error"},
+		{"código erróneo", signup.OutcomeCodeWrong, nil, limiter{}, http.StatusUnprocessableEntity, "code-wrong"},
+		{"código vencido", signup.OutcomeCodeExpired, nil, limiter{}, http.StatusUnprocessableEntity, "code-expired"},
+		{"intentos agotados", signup.OutcomeCodeLocked, nil, limiter{}, http.StatusUnprocessableEntity, "code-locked"},
+		{"contraseña corta", signup.OutcomeCreated, func(f map[string]string) { f["password"], f["passwordConfirmation"] = "corta", "corta" }, limiter{}, http.StatusUnprocessableEntity, "validation-error"},
+		{"contraseñas distintas", signup.OutcomeCreated, func(f map[string]string) { f["passwordConfirmation"] = "otra-clave-larga" }, limiter{}, http.StatusUnprocessableEntity, "validation-error"},
+		{"sin código", signup.OutcomeCreated, func(f map[string]string) { delete(f, "code") }, limiter{}, http.StatusUnprocessableEntity, "validation-error"},
 		{"límite por IP", signup.OutcomeCreated, nil, limiter{err: apperr.RateLimited("espera", 42)}, http.StatusTooManyRequests, "rate-limited"},
 	}
 	for _, c := range cases {
@@ -163,18 +199,104 @@ func TestRegister_NotMultipartIsInvalid(t *testing.T) {
 	}
 }
 
-func TestStatus_204WhenValidAnd410WhenNot(t *testing.T) {
-	get := func(r *repo, tk string) *httptest.ResponseRecorder {
+func TestRegister_CompanyNameIsNoLongerAField(t *testing.T) {
+	r := &repo{outcome: signup.OutcomeCreated}
+	fields := goodFields()
+	fields["companyName"] = "Vibras S.A.S."
+	if rec := post(newRouter(r, limiter{}), token(t), fields, nil, t); rec.Code != http.StatusCreated {
+		t.Fatalf("un campo desconocido en el multipart se ignora: %d", rec.Code)
+	}
+	if r.got[0].BusinessName != "Vibras" {
+		t.Fatalf("«Empresa» ya no influye en el negocio: %+v", r.got[0])
+	}
+}
+
+func sendCode(h http.Handler, tk string, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/public/signup/"+tk+"/code", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+const goodCodeBody = `{"email":"dueno@ejemplo.test","phone":"+573001112233","fullName":"Ana Pérez","password":"una-clave-larga",` +
+	`"passwordConfirmation":"una-clave-larga","businessName":"Vibras","brandAccent":"emerald","channel":"email"}`
+
+func TestSendCode_Returns200WithLifetimeAndResendWait(t *testing.T) {
+	snd := &sender{}
+	r := &repo{accountType: "empresa"}
+	rec := sendCode(newRouterWith(r, limiter{}, snd, true), token(t), goodCodeBody)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("respuesta = %d %s", rec.Code, rec.Body.String())
+	}
+	var body signuphttpapi.SendCodeResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body.ExpiresInSeconds != 600 || body.ResendInSeconds != 60 {
+		t.Fatalf("cuerpo = %s %v", rec.Body.String(), err)
+	}
+	if len(snd.channels) != 1 || snd.channels[0] != "email" || len(r.got) != 0 {
+		t.Fatalf("se envía el código y NO se crea nada: %v %v", snd.channels, r.got)
+	}
+	for _, secret := range []string{"una-clave-larga", "dueno@ejemplo.test"} {
+		if strings.Contains(rec.Body.String(), secret) {
+			t.Fatalf("la respuesta no devuelve %q", secret)
+		}
+	}
+}
+
+func TestSendCode_ProblemCodes(t *testing.T) {
+	cases := []struct {
+		name   string
+		repo   *repo
+		lim    limiter
+		snd    *sender
+		wa     bool
+		body   string
+		status int
+		code   string
+	}{
+		{"enlace no vigente", &repo{}, limiter{}, &sender{}, true, goodCodeBody, http.StatusGone, "link-gone"},
+		{"correo ya registrado", &repo{accountType: "empresa", taken: true}, limiter{}, &sender{}, true, goodCodeBody, http.StatusConflict, "conflict"},
+		{"reenvío demasiado pronto", &repo{accountType: "empresa", code: signup.CodeOutcome{Result: "cooldown", RetryAfterSeconds: 42}}, limiter{}, &sender{}, true, goodCodeBody, http.StatusTooManyRequests, "rate-limited"},
+		{"límite por IP", &repo{accountType: "empresa"}, limiter{err: apperr.RateLimited("espera", 42)}, &sender{}, true, goodCodeBody, http.StatusTooManyRequests, "rate-limited"},
+		{"WhatsApp sin configurar", &repo{accountType: "empresa"}, limiter{}, &sender{}, false, strings.Replace(goodCodeBody, `"email"}`, `"whatsapp"}`, 1), http.StatusUnprocessableEntity, "validation-error"},
+		{"el proveedor falla", &repo{accountType: "empresa"}, limiter{}, &sender{err: errors.New("caído")}, true, goodCodeBody, http.StatusServiceUnavailable, "service-unavailable"},
+		{"contraseñas distintas", &repo{accountType: "empresa"}, limiter{}, &sender{}, true, strings.Replace(goodCodeBody, `"passwordConfirmation":"una-clave-larga"`, `"passwordConfirmation":"otra"`, 1), http.StatusUnprocessableEntity, "validation-error"},
+		{"campo desconocido", &repo{accountType: "empresa"}, limiter{}, &sender{}, true, strings.Replace(goodCodeBody, `"channel"`, `"companyName":"x","channel"`, 1), http.StatusBadRequest, "invalid-request"},
+		{"no es JSON", &repo{accountType: "empresa"}, limiter{}, &sender{}, true, "no-json", http.StatusBadRequest, "invalid-request"},
+	}
+	for _, c := range cases {
+		rec := sendCode(newRouterWith(c.repo, c.lim, c.snd, c.wa), token(t), c.body)
+		if rec.Code != c.status || code(t, rec) != c.code {
+			t.Errorf("%s: %d %q (esperado %d %q) %s", c.name, rec.Code, code(t, rec), c.status, c.code, rec.Body.String())
+		}
+		if c.status == http.StatusTooManyRequests && rec.Header().Get("Retry-After") != "42" {
+			t.Errorf("%s: falta Retry-After", c.name)
+		}
+		if len(c.snd.channels) != 0 {
+			t.Errorf("%s: no debía enviar", c.name)
+		}
+	}
+}
+
+func TestStatus_ReportsTypeAndChannelsWhenValidAnd410WhenNot(t *testing.T) {
+	get := func(r *repo, tk string, wa bool) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
-		newRouter(r, limiter{}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/public/signup/"+tk, nil))
+		newRouterWith(r, limiter{}, &sender{}, wa).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/public/signup/"+tk, nil))
 		return rec
 	}
-	if rec := get(&repo{valid: true}, token(t)); rec.Code != http.StatusNoContent {
-		t.Fatalf("vigente = %d", rec.Code)
+	rec := get(&repo{accountType: "independiente"}, token(t), true)
+	var body signuphttpapi.StatusResponse
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &body) != nil ||
+		body.AccountType != "independiente" || len(body.Channels) != 2 {
+		t.Fatalf("vigente con WhatsApp = %d %s", rec.Code, rec.Body.String())
+	}
+	rec = get(&repo{accountType: "empresa"}, token(t), false)
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &body) != nil || len(body.Channels) != 1 || body.Channels[0] != "email" {
+		t.Fatalf("sin WhatsApp solo correo = %d %s", rec.Code, rec.Body.String())
 	}
 	for name, rec := range map[string]*httptest.ResponseRecorder{
-		"usado o vencido": get(&repo{valid: false}, token(t)),
-		"mal formado":     get(&repo{valid: true}, "corto"),
+		"usado o vencido": get(&repo{}, token(t), true),
+		"mal formado":     get(&repo{accountType: "empresa"}, "corto", true),
 	} {
 		if rec.Code != http.StatusGone || code(t, rec) != "link-gone" {
 			t.Errorf("%s = %d %s", name, rec.Code, rec.Body.String())

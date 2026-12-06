@@ -1,11 +1,14 @@
-// Pruebas de integración del registro por invitación (DEC-199) contra PostgreSQL real: la
-// invitación se crea con el rol del worker y se consume con el de la aplicación; el consumo
-// es de un solo uso incluso con envíos simultáneos, un correo repetido no crea nada y el
-// negocio nuevo queda aislado de otro.
+// Pruebas de integración del registro por invitación (DEC-199, DEC-201) contra PostgreSQL real: la
+// invitación se crea con el rol del worker y se consume con el de la aplicación, solo con un código
+// verificado; el consumo es de un solo uso incluso con envíos simultáneos, un correo repetido no
+// crea nada ni gasta el código, el independiente nace con su ficha y el negocio nuevo queda
+// aislado de otro.
 package postgres_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"sync"
@@ -54,13 +57,13 @@ func setup(t *testing.T) fixture {
 }
 
 // La base de pruebas persiste entre corridas: cada prueba usa token y correo propios.
-func (f fixture) newInvite(t *testing.T, hours int) string {
+func (f fixture) newInvite(t *testing.T, hours int, kind string) string {
 	t.Helper()
 	token, err := signup.NewToken()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.invite.Create(context.Background(), signup.HashToken(token), hours); err != nil {
+	if _, err := f.invite.Create(context.Background(), signup.HashToken(token), hours, kind); err != nil {
 		t.Fatalf("crear invitación: %v", err)
 	}
 	return token
@@ -70,41 +73,66 @@ func uniqueEmail(prefix string) string {
 	return fmt.Sprintf("%s.%d@ejemplo.test", prefix, time.Now().UnixNano())
 }
 
-func input(token, email string) signup.RedeemInput {
+// mac imita el HMAC de la API: la base solo compara cadenas hexadecimales de 64 caracteres.
+func mac(parts ...string) string {
+	sum := sha256.Sum256([]byte(fmt.Sprint(parts)))
+	return hex.EncodeToString(sum[:])
+}
+
+func input(token, email, channel, code string) signup.RedeemInput {
+	th := signup.HashToken(token)
 	return signup.RedeemInput{
-		TokenHash: signup.HashToken(token), Email: email, Phone: "+573001112233", FullName: "Dueña Nueva",
+		TokenHash: th, Email: email, Phone: "+573001112233", FullName: "Dueña Nueva",
 		PasswordHash: "$argon2id$v=19$m=19456,t=2,p=1$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g",
-		BusinessName: "Negocio de prueba 889", CompanyName: "Empresa 889", BrandAccent: "emerald",
+		BusinessName: "Negocio de prueba 893", BrandAccent: "emerald",
+		Channel: channel, ContactHash: mac("contacto", th, channel, email), CodeHash: mac("codigo", th, channel, email, code),
 	}
+}
+
+// requestCode registra la solicitud del código «code» para ese correo y canal.
+func (f fixture) requestCode(t *testing.T, token, email, channel, code string) signup.CodeOutcome {
+	t.Helper()
+	th := signup.HashToken(token)
+	out, err := f.repo.RequestCode(context.Background(), signup.CodeRequestInput{
+		TokenHash: th, Channel: channel, ContactHash: mac("contacto", th, channel, email), CodeHash: mac("codigo", th, channel, email, code),
+	})
+	if err != nil {
+		t.Fatalf("RequestCode: %v", err)
+	}
+	return out
 }
 
 func TestRedeem_CreatesOwnerAndBusinessOnceAndIsolatesThem(t *testing.T) {
 	f := setup(t)
 	ctx := context.Background()
-	token := f.newInvite(t, 2)
+	token := f.newInvite(t, 2, "empresa")
 	email := uniqueEmail("dueno")
 
-	if ok, err := f.repo.IsValid(ctx, signup.HashToken(token)); err != nil || !ok {
-		t.Fatalf("recién creada es vigente: %v %v", ok, err)
+	if kind, ok, err := f.repo.AccountType(ctx, signup.HashToken(token)); err != nil || !ok || kind != "empresa" {
+		t.Fatalf("recién creada es vigente y de empresa: %q %v %v", kind, ok, err)
 	}
-	in := input(token, email)
+	if out := f.requestCode(t, token, email, "email", "482913"); out.Result != "created" {
+		t.Fatalf("pedir el código = %+v", out)
+	}
+	in := input(token, email, "email", "482913")
 	in.Logo, in.LogoType = []byte("\x89PNG-de-prueba"), "image/png"
 	if out, err := f.repo.Redeem(ctx, in); err != nil || out != signup.OutcomeCreated {
 		t.Fatalf("Redeem = %v %v", out, err)
 	}
-	if ok, _ := f.repo.IsValid(ctx, signup.HashToken(token)); ok {
+	if _, ok, _ := f.repo.AccountType(ctx, signup.HashToken(token)); ok {
 		t.Fatal("una invitación usada deja de ser vigente")
 	}
-	if out, _ := f.repo.Redeem(ctx, input(token, uniqueEmail("otro"))); out != signup.OutcomeInvalidLink {
+	if out, _ := f.repo.Redeem(ctx, input(token, uniqueEmail("otro"), "email", "482913")); out != signup.OutcomeInvalidLink {
 		t.Fatalf("un enlace usado no vuelve a registrar: %v", out)
 	}
 
-	// El nuevo negocio, visto con su propio tenant: solo ve a su dueño, con rol empresa y logo.
+	// El nuevo negocio, visto con su propio tenant: solo ve a su dueño, con rol empresa, sin fichas de
+	// profesional, con el correo verificado y el teléfono sin verificar.
 	businessID := resolveBusiness(t, f, email)
-
 	err := f.app.InTenantTx(ctx, database.BusinessID(businessID), func(ctx context.Context, q database.Queries) error {
-		var users, roles, logos int
+		var users, roles, logos, professionals int
 		var name string
+		var emailVerified, phoneVerified bool
 		if err := q.QueryRow(ctx, `SELECT count(*) FROM staff_user`).Scan(&users); err != nil {
 			return err
 		}
@@ -114,11 +142,18 @@ func TestRedeem_CreatesOwnerAndBusinessOnceAndIsolatesThem(t *testing.T) {
 		if err := q.QueryRow(ctx, `SELECT count(*) FROM business_logo`).Scan(&logos); err != nil {
 			return err
 		}
+		if err := q.QueryRow(ctx, `SELECT count(*) FROM professional`).Scan(&professionals); err != nil {
+			return err
+		}
 		if err := q.QueryRow(ctx, `SELECT name FROM business`).Scan(&name); err != nil {
 			return err
 		}
-		if users != 1 || roles != 1 || logos != 1 || name != "Negocio de prueba 889" {
-			return fmt.Errorf("tenant nuevo: users=%d roles=%d logos=%d name=%q", users, roles, logos, name)
+		if err := q.QueryRow(ctx, `SELECT email_verified_at IS NOT NULL, phone_verified_at IS NOT NULL FROM staff_user`).Scan(&emailVerified, &phoneVerified); err != nil {
+			return err
+		}
+		if users != 1 || roles != 1 || logos != 1 || professionals != 0 || name != "Negocio de prueba 893" || !emailVerified || phoneVerified {
+			return fmt.Errorf("tenant nuevo: users=%d roles=%d logos=%d professionals=%d name=%q emailVerified=%v phoneVerified=%v",
+				users, roles, logos, professionals, name, emailVerified, phoneVerified)
 		}
 		return nil
 	})
@@ -142,6 +177,50 @@ func TestRedeem_CreatesOwnerAndBusinessOnceAndIsolatesThem(t *testing.T) {
 	}
 }
 
+func TestRedeem_IndependentAccountGetsItsRoleAndALinkedProfessional(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	token := f.newInvite(t, 2, "independiente")
+	email := uniqueEmail("solo")
+	f.requestCode(t, token, email, "whatsapp", "135790")
+	in := input(token, email, "whatsapp", "135790")
+	in.FullName = "Barbero Solo"
+	if out, err := f.repo.Redeem(ctx, in); err != nil || out != signup.OutcomeCreated {
+		t.Fatalf("Redeem = %v %v", out, err)
+	}
+	businessID := resolveBusiness(t, f, email)
+	err := f.app.InTenantTx(ctx, database.BusinessID(businessID), func(ctx context.Context, q database.Queries) error {
+		var roles []string
+		rows, err := q.Query(ctx, `SELECT role FROM staff_user_role ORDER BY role`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var r string
+			if err := rows.Scan(&r); err != nil {
+				return err
+			}
+			roles = append(roles, r)
+		}
+		var linked int
+		var emailVerified, phoneVerified bool
+		if err := q.QueryRow(ctx, `SELECT count(*) FROM professional p JOIN staff_user u ON u.id = p.staff_user_id AND u.business_id = p.business_id WHERE p.full_name = 'Barbero Solo'`).Scan(&linked); err != nil {
+			return err
+		}
+		if err := q.QueryRow(ctx, `SELECT email_verified_at IS NOT NULL, phone_verified_at IS NOT NULL FROM staff_user`).Scan(&emailVerified, &phoneVerified); err != nil {
+			return err
+		}
+		if len(roles) != 1 || roles[0] != "independiente" || linked != 1 || emailVerified || !phoneVerified {
+			return fmt.Errorf("independiente: roles=%v ficha vinculada=%d emailVerified=%v phoneVerified=%v", roles, linked, emailVerified, phoneVerified)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 // resolveBusiness obtiene el negocio del correo con la función de login (la misma que usa el
 // acceso real), sin leer tablas fuera de un tenant.
 func resolveBusiness(t *testing.T, f fixture, email string) string {
@@ -156,16 +235,73 @@ func resolveBusiness(t *testing.T, f fixture, email string) string {
 	return id
 }
 
+func TestRedeem_RequiresAVerifiedCodeAndCountsAttempts(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	token := f.newInvite(t, 2, "empresa")
+	email := uniqueEmail("codigo")
+
+	// Sin pedir código no hay cuenta.
+	if out, err := f.repo.Redeem(ctx, input(token, email, "email", "111111")); err != nil || out != signup.OutcomeCodeExpired {
+		t.Fatalf("sin código pedido = %v %v", out, err)
+	}
+	f.requestCode(t, token, email, "email", "111111")
+	// Un código erróneo no gasta la invitación; al llegar a 5 se bloquea hasta con el correcto.
+	for i := 1; i < signup.CodeMaxAttempts; i++ {
+		if out, _ := f.repo.Redeem(ctx, input(token, email, "email", fmt.Sprintf("00000%d", i))); out != signup.OutcomeCodeWrong {
+			t.Fatalf("intento %d = %v", i, out)
+		}
+	}
+	if out, _ := f.repo.Redeem(ctx, input(token, email, "email", "000009")); out != signup.OutcomeCodeLocked {
+		t.Fatalf("el último intento bloquea: %v", out)
+	}
+	if out, _ := f.repo.Redeem(ctx, input(token, email, "email", "111111")); out != signup.OutcomeCodeLocked {
+		t.Fatalf("agotados los intentos ni el correcto sirve: %v", out)
+	}
+	if _, ok, _ := f.repo.AccountType(ctx, signup.HashToken(token)); !ok {
+		t.Fatal("un código erróneo no gasta la invitación")
+	}
+}
+
+func TestRequestCode_ResendWaitsAndANewCodeReplacesTheOld(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	token := f.newInvite(t, 2, "empresa")
+	email := uniqueEmail("reenvio")
+
+	if out := f.requestCode(t, token, email, "email", "111111"); out.Result != "created" {
+		t.Fatalf("primera solicitud = %+v", out)
+	}
+	if out := f.requestCode(t, token, email, "email", "222222"); out.Result != "cooldown" || out.RetryAfterSeconds < 1 || out.RetryAfterSeconds > signup.CodeResendSeconds {
+		t.Fatalf("el reenvío inmediato espera: %+v", out)
+	}
+	// Otro correo en la misma invitación no comparte la espera.
+	if out := f.requestCode(t, token, uniqueEmail("otro"), "email", "333333"); out.Result != "created" {
+		t.Fatalf("otro contacto = %+v", out)
+	}
+	if out := f.requestCode(t, "no-existe-este-token-0000000000000000000", email, "email", "111111"); out.Result != "invalid_link" {
+		t.Fatalf("enlace inexistente = %+v", out)
+	}
+	if out, _ := f.repo.Redeem(ctx, input(token, email, "email", "111111")); out != signup.OutcomeCreated {
+		t.Fatalf("el código vigente abre el registro: %v", out)
+	}
+}
+
 func TestRedeem_TwoSimultaneousSubmissionsCreateExactlyOneAccount(t *testing.T) {
 	f := setup(t)
-	token := f.newInvite(t, 2)
+	token := f.newInvite(t, 2, "empresa")
+	emails := make([]string, 6)
+	for i := range emails {
+		emails[i] = uniqueEmail(fmt.Sprintf("carrera%d", i))
+		f.requestCode(t, token, emails[i], "email", "654321")
+	}
 	var wg sync.WaitGroup
-	outcomes := make([]signup.Outcome, 6)
+	outcomes := make([]signup.Outcome, len(emails))
 	for i := range outcomes {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			out, err := f.repo.Redeem(context.Background(), input(token, uniqueEmail(fmt.Sprintf("carrera%d", i))))
+			out, err := f.repo.Redeem(context.Background(), input(token, emails[i], "email", "654321"))
 			if err != nil {
 				t.Errorf("Redeem %d: %v", i, err)
 			}
@@ -188,39 +324,50 @@ func TestRedeem_TwoSimultaneousSubmissionsCreateExactlyOneAccount(t *testing.T) 
 	}
 }
 
-func TestRedeem_TakenEmailCreatesNothingAndKeepsTheLink(t *testing.T) {
+func TestRedeem_TakenEmailCreatesNothingKeepsTheLinkAndTheCode(t *testing.T) {
 	f := setup(t)
 	ctx := context.Background()
 	email := uniqueEmail("repetido")
-	if out, err := f.repo.Redeem(ctx, input(f.newInvite(t, 2), email)); err != nil || out != signup.OutcomeCreated {
+	first := f.newInvite(t, 2, "empresa")
+	f.requestCode(t, first, email, "email", "111111")
+	if out, err := f.repo.Redeem(ctx, input(first, email, "email", "111111")); err != nil || out != signup.OutcomeCreated {
 		t.Fatalf("primer registro: %v %v", out, err)
 	}
-	second := f.newInvite(t, 2)
-	in := input(second, email)
-	in.BusinessName = "Negocio que no debe existir 889"
+	if taken, err := f.repo.EmailTaken(ctx, email); err != nil || !taken {
+		t.Fatalf("EmailTaken = %v %v", taken, err)
+	}
+	second := f.newInvite(t, 2, "empresa")
+	f.requestCode(t, second, email, "email", "222222")
+	in := input(second, email, "email", "222222")
+	in.BusinessName = "Negocio que no debe existir 893"
 	if out, err := f.repo.Redeem(ctx, in); err != nil || out != signup.OutcomeEmailTaken {
 		t.Fatalf("correo repetido = %v %v", out, err)
 	}
-	if ok, _ := f.repo.IsValid(ctx, signup.HashToken(second)); !ok {
+	if _, ok, _ := f.repo.AccountType(ctx, signup.HashToken(second)); !ok {
 		t.Fatal("con el correo repetido el enlace sigue vigente")
 	}
-	// Con otro correo, el mismo enlace sí registra, y no quedó un negocio huérfano antes.
-	if out, _ := f.repo.Redeem(ctx, input(second, uniqueEmail("libre"))); out != signup.OutcomeCreated {
+	// Con otro correo, el mismo enlace sí registra (con su propio código), y no quedó un negocio huérfano.
+	other := uniqueEmail("libre")
+	f.requestCode(t, second, other, "email", "333333")
+	if out, _ := f.repo.Redeem(ctx, input(second, other, "email", "333333")); out != signup.OutcomeCreated {
 		t.Fatalf("el enlace debía servir con otro correo: %v", out)
 	}
 }
 
-func TestRedeem_UnknownTokenIsInvalidAndExpiredIsRejectedByTheTable(t *testing.T) {
+func TestRedeem_UnknownTokenIsInvalidAndTheTableRejectsBadInvites(t *testing.T) {
 	f := setup(t)
 	ctx := context.Background()
-	if out, err := f.repo.Redeem(ctx, input("no-existe-este-token-0000000000000000000", uniqueEmail("x"))); err != nil || out != signup.OutcomeInvalidLink {
+	if out, err := f.repo.Redeem(ctx, input("no-existe-este-token-0000000000000000000", uniqueEmail("x"), "email", "123456")); err != nil || out != signup.OutcomeInvalidLink {
 		t.Fatalf("token inexistente = %v %v", out, err)
 	}
-	if _, err := f.invite.Create(ctx, signup.HashToken("t"), 25); err == nil {
+	if _, err := f.invite.Create(ctx, signup.HashToken("t"), 25, "empresa"); err == nil {
 		t.Fatal("más de 24 horas debe rechazarse")
 	}
-	if _, err := f.invite.Create(ctx, "no-es-un-hash", 2); err == nil {
+	if _, err := f.invite.Create(ctx, "no-es-un-hash", 2, "empresa"); err == nil {
 		t.Fatal("un hash que no es SHA-256 debe rechazarse")
+	}
+	if _, err := f.invite.Create(ctx, signup.HashToken("t2"), 2, "jefe"); err == nil {
+		t.Fatal("un tipo desconocido debe rechazarse")
 	}
 }
 
@@ -228,7 +375,13 @@ func TestAppRoleCannotCreateInvitesAndWorkerCannotRedeem(t *testing.T) {
 	f := setup(t)
 	ctx := context.Background()
 	appSide := signuppostgres.NewInviteRepository(f.app)
-	if _, err := appSide.Create(ctx, signup.HashToken("x-"+uniqueEmail("")), 2); err == nil {
+	if _, err := appSide.Create(ctx, signup.HashToken("x-"+uniqueEmail("")), 2, "empresa"); err == nil {
 		t.Fatal("agenda_app no puede crear invitaciones (exclusivo del worker)")
+	}
+	if _, err := appSide.PurgeExpiredChallenges(ctx, 10); err == nil {
+		t.Fatal("agenda_app no puede purgar retos (exclusivo del worker)")
+	}
+	if n, err := f.invite.PurgeExpiredChallenges(ctx, 10); err != nil || n < 0 {
+		t.Fatalf("el worker sí purga: %d %v", n, err)
 	}
 }

@@ -229,6 +229,29 @@ var goneProblem = problemSpec{
 	status:  http.StatusGone,
 }
 
+// codeWrongProblem, codeExpiredProblem y codeLockedProblem cubren los tres resultados del código de
+// verificación del registro (DEC-201): 422 con un código de proyecto cada uno.
+var (
+	codeWrongProblem = problemSpec{
+		typeURI: "/api/v1/problems/code-wrong",
+		title:   "Código incorrecto",
+		code:    "code-wrong",
+		status:  http.StatusUnprocessableEntity,
+	}
+	codeExpiredProblem = problemSpec{
+		typeURI: "/api/v1/problems/code-expired",
+		title:   "Código vencido",
+		code:    "code-expired",
+		status:  http.StatusUnprocessableEntity,
+	}
+	codeLockedProblem = problemSpec{
+		typeURI: "/api/v1/problems/code-locked",
+		title:   "Código bloqueado",
+		code:    "code-locked",
+		status:  http.StatusUnprocessableEntity,
+	}
+)
+
 // unavailableProblem cubre apperr.KindUnavailable: una capacidad sin configurar
 // (hoy, el envío por WhatsApp de HU-106).
 var unavailableProblem = problemSpec{
@@ -297,6 +320,12 @@ func Translate(err error, requestID string) Problem {
 			return newProblem(goneProblem, appErr.Message, requestID)
 		case apperr.KindUnavailable:
 			return newProblem(unavailableProblem, appErr.Message, requestID)
+		case apperr.KindCodeWrong:
+			return newProblem(codeWrongProblem, appErr.Message, requestID)
+		case apperr.KindCodeExpired:
+			return newProblem(codeExpiredProblem, appErr.Message, requestID)
+		case apperr.KindCodeLocked:
+			return newProblem(codeLockedProblem, appErr.Message, requestID)
 		}
 	}
 

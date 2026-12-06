@@ -1,0 +1,18 @@
+# 200 de GET /public/signup/{token} (issue #893): el enlace sigue vigente.
+description: El enlace sigue vigente. Dice qué tipo de cuenta crea y por qué canales se puede recibir el código.
+headers:
+  X-Request-Id:
+    $ref: '../headers/XRequestId.yaml'
+content:
+  application/json:
+    schema:
+      $ref: '../schemas/SignupInviteStatus.yaml'
+    examples:
+      empresa:
+        value:
+          accountType: empresa
+          channels: [email, whatsapp]
+      independienteSoloCorreo:
+        value:
+          accountType: independiente
+          channels: [email]

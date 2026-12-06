@@ -1,0 +1,33 @@
+# Cuerpo de POST /public/signup/{token}/code (issue #893, DEC-201): el formulario sin el logo.
+type: object
+additionalProperties: false
+required: [email, phone, fullName, password, passwordConfirmation, businessName, brandAccent, channel]
+properties:
+  email:
+    type: string
+    maxLength: 254
+  phone:
+    type: string
+    pattern: '^\+[1-9][0-9]{7,14}$'
+  fullName:
+    type: string
+    maxLength: 120
+  password:
+    type: string
+    format: password
+    maxLength: 128
+  passwordConfirmation:
+    type: string
+    format: password
+    maxLength: 128
+  businessName:
+    type: string
+    maxLength: 120
+    description: "Puede ir vacío (se usa «Negocio de <nombre>»)."
+  brandAccent:
+    type: string
+    enum: [brass, emerald, sapphire, ruby, amethyst, copper]
+  channel:
+    type: string
+    enum: [email, whatsapp]
+    description: Canal elegido para el código.

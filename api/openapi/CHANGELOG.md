@@ -5,6 +5,24 @@ Ver [`nava-docs/agenda/06-api/estandar-openapi.md`](https://github.com/nava-proj
 sección 18 para qué cuenta como cambio compatible o incompatible.
 
 
+## 5.5.0 · 2026-12-06
+
+### Agregado
+
+- Registro por invitación v2 (issue #893, DEC-201): `POST /public/signup/{token}/code` (`requestSignupCode`) valida el
+  formulario y envía un código de 6 dígitos por correo o WhatsApp sin crear nada; respuestas `200`
+  `{expiresInSeconds, resendInSeconds}`, `409` (correo con cuenta), `429` (espera de 60 s entre envíos, 3 por
+  contacto cada 15 minutos y límite por IP, con `Retry-After`) y `503` (falló el proveedor). Problemas nuevos
+  `code-wrong`, `code-expired` y `code-locked` (422).
+
+### Cambiado (incompatible; la API y la web se despliegan juntas y el registro no tiene clientes externos)
+
+- `GET /public/signup/{token}` responde `200 {accountType, channels}` en lugar de `204`: el tipo de cuenta
+  (`empresa` o `independiente`) y los canales del código (`email`, `whatsapp`).
+- `POST /public/signup/{token}` exige `passwordConfirmation`, `channel` y `code` y crea la cuenta solo si el
+  código es el correcto; un `independiente` nace con rol `independiente` y su ficha de profesional vinculada.
+  Se elimina `companyName`. El `422` puede ser `validation-error`, `code-wrong`, `code-expired` o `code-locked`.
+
 ## 5.4.0 · 2026-12-05
 
 ### Agregado (compatible)

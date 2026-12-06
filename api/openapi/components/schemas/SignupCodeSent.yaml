@@ -1,0 +1,11 @@
+# Respuesta de POST /public/signup/{token}/code (issue #893, DEC-201).
+type: object
+additionalProperties: false
+required: [expiresInSeconds, resendInSeconds]
+properties:
+  expiresInSeconds:
+    type: integer
+    description: Cuánto vale el código (600).
+  resendInSeconds:
+    type: integer
+    description: Cuánto hay que esperar antes de pedir otro código (60).

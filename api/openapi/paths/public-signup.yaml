@@ -1,6 +1,8 @@
-# Registro por invitación (issue #889, DEC-199). El enlace de un solo uso que genera el comando
-# interno `invite` es la credencial: no hay sesión. Un enlace inexistente, usado o vencido
-# responde igual (410). Cada IP tiene un número limitado de envíos (429); la comprobación del enlace no cuenta.
+# Registro por invitación (issue #889, DEC-199; v2 en el issue #893, DEC-201). El enlace de un solo
+# uso que genera el comando interno `invite` es la credencial: no hay sesión. Un enlace inexistente,
+# usado o vencido responde igual (410). Cada IP tiene un número limitado de envíos (429); la
+# comprobación del enlace no cuenta. La cuenta se crea solo con un código de 6 dígitos verificado
+# (correo o WhatsApp): primero se pide con `POST .../code` y se escribe en el envío final.
 /public/signup/{token}:
   parameters:
     - name: token
@@ -14,38 +16,39 @@
     tags: [Auth]
     summary: Comprobar que un enlace de registro sigue vigente
     description: >
-      Responde 204 si el enlace existe, no se ha usado y no ha vencido; 410 en cualquier otro caso
-      (sin distinguir la causa). No consume el enlace. La pantalla de registro lo llama antes de
-      mostrar el formulario.
+      Responde 200 con el tipo de cuenta que crea el enlace (`empresa` o `independiente`) y los
+      canales por los que se puede recibir el código (`email` siempre; `whatsapp` solo si el
+      despliegue lo tiene), o 410 en cualquier otro caso (sin distinguir la causa). No consume el
+      enlace. La pantalla de registro lo llama antes de mostrar el formulario y adapta sus textos.
     operationId: getSignupInviteStatus
     security: []
-    x-business-rules: [RN-TEN-01, RN-DAT-02]
-    x-decisions: [DEC-040, DEC-199]
+    x-business-rules: [RN-TEN-01, RN-TEN-02, RN-DAT-02]
+    x-decisions: [DEC-040, DEC-199, DEC-201]
     responses:
-      "204":
-        description: El enlace sigue vigente.
-        headers:
-          X-Request-Id:
-            $ref: '../components/headers/XRequestId.yaml'
+      "200":
+        $ref: '../components/responses/SignupInviteStatus.yaml'
       "410":
         $ref: '../components/responses/SignupLinkGoneProblem.yaml'
       "500":
         $ref: '../components/responses/InternalErrorProblem.yaml'
   post:
     tags: [Auth]
-    summary: Registrarse con un enlace de invitación
+    summary: Registrarse con un enlace de invitación y un código verificado
     description: >
-      Crea, en una sola transacción, al dueño del negocio (rol `empresa`), su negocio y, si se
-      envía, su logo, y consume el enlace. Cuerpo `multipart/form-data`: la contraseña se cifra con
-      argon2id y sigue la política vigente (10–128 caracteres, distinta del correo). El teléfono
-      queda sin verificar y el negocio sin enlace público ni datos de contacto publicados. Con un
-      correo ya registrado no se crea nada y el enlace sigue vigente (409). El nombre del negocio
-      es opcional: si falta se usa el nombre de la empresa, y si tampoco hay, «Negocio de
-      <nombre>». No inicia sesión: la persona entra después con su correo y contraseña.
+      Verifica el código de 6 dígitos que se envió al contacto elegido y, solo si es el correcto,
+      crea en una sola transacción al dueño del negocio, su negocio y, si se envía, su logo, y
+      consume el enlace. Con una invitación `empresa` el dueño tiene el rol `empresa`; con una
+      `independiente`, el rol `independiente` y una ficha de profesional vinculada a su cuenta. El
+      contacto por el que llegó el código queda verificado. Cuerpo `multipart/form-data`: la
+      contraseña (y su confirmación, que debe coincidir) se cifra con argon2id y sigue la política
+      vigente (10–128 caracteres, distinta del correo). El negocio queda sin enlace público ni datos
+      de contacto publicados. Un código erróneo, vencido o agotado, o un correo ya registrado, no
+      crean nada y el enlace sigue vigente. El nombre del negocio es opcional: si falta se usa
+      «Negocio de <nombre>». No inicia sesión: la persona entra después con su correo y contraseña.
     operationId: registerWithInvite
     security: []
-    x-business-rules: [RN-TEN-01, RN-DAT-02]
-    x-decisions: [DEC-040, DEC-063, DEC-134, DEC-188, DEC-195, DEC-199]
+    x-business-rules: [RN-TEN-01, RN-TEN-02, RN-DAT-02]
+    x-decisions: [DEC-040, DEC-062, DEC-063, DEC-134, DEC-178, DEC-188, DEC-195, DEC-199, DEC-201]
     requestBody:
       required: true
       content:
@@ -53,7 +56,7 @@
           schema:
             type: object
             additionalProperties: false
-            required: [email, phone, fullName, password]
+            required: [email, phone, fullName, password, passwordConfirmation, channel, code]
             properties:
               email:
                 type: string
@@ -71,13 +74,21 @@
                 format: password
                 minLength: 10
                 maxLength: 128
+              passwordConfirmation:
+                type: string
+                format: password
+                description: Debe ser idéntica a `password`.
               businessName:
                 type: string
                 maxLength: 120
-              companyName:
+              channel:
                 type: string
-                maxLength: 80
-                description: Nombre de la empresa, opcional y aparte del nombre del negocio.
+                enum: [email, whatsapp]
+                description: Canal por el que se envió el código; su contacto (correo o teléfono) queda verificado.
+              code:
+                type: string
+                pattern: '^[0-9]{6}$'
+                description: Código de 6 dígitos que la persona recibió.
               brandAccent:
                 type: string
                 enum: [brass, emerald, sapphire, ruby, amethyst, copper]
@@ -101,8 +112,55 @@
       "410":
         $ref: '../components/responses/SignupLinkGoneProblem.yaml'
       "422":
+        $ref: '../components/responses/SignupCodeProblem.yaml'
+      "429":
+        $ref: '../components/responses/SignupRateLimitedProblem.yaml'
+      "500":
+        $ref: '../components/responses/InternalErrorProblem.yaml'
+
+/public/signup/{token}/code:
+  parameters:
+    - name: token
+      in: path
+      required: true
+      description: Token del enlace de registro (43 caracteres base64url; solo su SHA-256 se guarda).
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9_-]{43}$'
+  post:
+    tags: [Auth]
+    summary: Enviar el código de verificación del registro
+    description: >
+      Valida el formulario (todo menos el logo) y envía un código de 6 dígitos al correo o al
+      teléfono elegido. No crea nada ni gasta el enlace. El código vale 10 minutos, admite 5
+      intentos y un solo uso; pedir otro invalida el anterior. Entre dos envíos al mismo contacto
+      pasan al menos 60 segundos y cada contacto admite 3 solicitudes cada 15 minutos (429 con
+      `Retry-After`); cada IP también tiene su límite. Un correo que ya tiene cuenta responde 409
+      sin enviar nada. `whatsapp` solo se acepta si `GET` lo anuncia en `channels`.
+    operationId: requestSignupCode
+    security: []
+    x-business-rules: [RN-TEN-01, RN-TEN-02, RN-DAT-02]
+    x-decisions: [DEC-040, DEC-062, DEC-063, DEC-178, DEC-199, DEC-201]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/SignupCodeRequest.yaml'
+    responses:
+      "200":
+        $ref: '../components/responses/SignupCodeSent.yaml'
+      "400":
+        $ref: '../components/responses/InvalidRequestProblem.yaml'
+      "409":
+        $ref: '../components/responses/SignupEmailTakenProblem.yaml'
+      "410":
+        $ref: '../components/responses/SignupLinkGoneProblem.yaml'
+      "422":
         $ref: '../components/responses/ValidationProblem.yaml'
       "429":
         $ref: '../components/responses/SignupRateLimitedProblem.yaml'
       "500":
         $ref: '../components/responses/InternalErrorProblem.yaml'
+      "503":
+        $ref: '../components/responses/ServiceUnavailableProblem.yaml'
