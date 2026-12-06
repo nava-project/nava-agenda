@@ -142,7 +142,7 @@ func code(t *testing.T, rec *httptest.ResponseRecorder) string {
 }
 
 func TestRegister_CreatedWithLogoReturns201(t *testing.T) {
-	r := &repo{outcome: signup.OutcomeCreated}
+	r := &repo{accountType: "empresa", outcome: signup.OutcomeCreated}
 	rec := post(newRouter(r, limiter{}), token(t), goodFields(), []byte("png-bytes"), t)
 	if rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), "created") {
 		t.Fatalf("respuesta = %d %s", rec.Code, rec.Body.String())
@@ -179,7 +179,7 @@ func TestRegister_ProblemCodes(t *testing.T) {
 		if c.mutate != nil {
 			c.mutate(fields)
 		}
-		rec := post(newRouter(&repo{outcome: c.outcome}, c.lim), token(t), fields, nil, t)
+		rec := post(newRouter(&repo{accountType: "empresa", outcome: c.outcome}, c.lim), token(t), fields, nil, t)
 		if rec.Code != c.status || code(t, rec) != c.code {
 			t.Errorf("%s: %d %q (esperado %d %q) %s", c.name, rec.Code, code(t, rec), c.status, c.code, rec.Body.String())
 		}
@@ -200,7 +200,7 @@ func TestRegister_NotMultipartIsInvalid(t *testing.T) {
 }
 
 func TestRegister_CompanyNameIsNoLongerAField(t *testing.T) {
-	r := &repo{outcome: signup.OutcomeCreated}
+	r := &repo{accountType: "empresa", outcome: signup.OutcomeCreated}
 	fields := goodFields()
 	fields["companyName"] = "Vibras S.A.S."
 	if rec := post(newRouter(r, limiter{}), token(t), fields, nil, t); rec.Code != http.StatusCreated {

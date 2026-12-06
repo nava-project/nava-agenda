@@ -1,32 +1,12 @@
 // Borrador de la ubicación del negocio en Configuración (DEC-130, HU-102):
 // ayudas puras para normalizar la dirección como la guardará el servidor, saber
 // si cambió y qué enviar. Sin Vue ni red, para probarlas sin montar nada.
+import { normalizeAddress } from '@/shared/model/address'
 import { samePoint, type LatLng } from '@/shared/model/mapPicker'
 import type { LocationChange, LocationSettings } from './brandOutcome'
 
-/** Largo máximo de la dirección, igual que `business_address_ck`. */
-export const ADDRESS_MAX_LENGTH = 200
-
-/** Recorta y colapsa espacios, igual que el servidor; `''` si no queda nada. */
-export function normalizeAddress(raw: string): string {
-  return raw.trim().replace(/\s+/g, ' ')
-}
-
-/**
- * Mensaje de error de la dirección, o `undefined` si es válida. Puede ir vacía,
- * salvo que haya un punto marcado a mano en el mapa (DEC-170): el punto siempre
- * viaja con su dirección escrita.
- */
-export function validateAddress(raw: string, pin: LatLng | null = null): string | undefined {
-  const normalized = normalizeAddress(raw)
-  if ([...normalized].length > ADDRESS_MAX_LENGTH) {
-    return `La dirección no puede superar ${ADDRESS_MAX_LENGTH} caracteres.`
-  }
-  if (pin && normalized === '') {
-    return 'Escribe la dirección del local: acompaña al punto que marcaste en el mapa.'
-  }
-  return undefined
-}
+// La dirección se normaliza y valida con las reglas compartidas con el registro (DEC-202).
+export { ADDRESS_MAX_LENGTH, normalizeAddress, validateAddress } from '@/shared/model/address'
 
 export interface LocationDraft {
   hasPhysicalLocation: boolean

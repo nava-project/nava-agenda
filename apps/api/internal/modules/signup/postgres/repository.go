@@ -69,10 +69,24 @@ func (r *Repository) Redeem(ctx context.Context, in signup.RedeemInput) (signup.
 	if len(in.Logo) > 0 {
 		logo, logoType = in.Logo, in.LogoType
 	}
+	// La ubicación solo la lleva el independiente (DEC-202); con otra cuenta viaja como NULL y el
+	// negocio nace como antes. Sin lugar tampoco hay dirección ni punto.
+	var hasPlace, address, latitude, longitude any
+	homeService := false
+	if loc := in.Location; loc != nil {
+		hasPlace, homeService = loc.HasPlace, loc.OffersHomeService
+		if loc.HasPlace && loc.Address != nil {
+			address = *loc.Address
+			if loc.Point != nil {
+				latitude, longitude = loc.Point.Latitude, loc.Point.Longitude
+			}
+		}
+	}
 	err := r.db.CallSecurityDefinerRow(ctx,
-		`SELECT signup_invite_redeem($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+		`SELECT signup_invite_redeem($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16::numeric, $17::numeric, $18)`,
 		[]any{in.TokenHash, in.Email, in.Phone, in.FullName, in.PasswordHash, in.BusinessName,
-			in.BrandAccent, logoType, logo, in.Channel, in.ContactHash, in.CodeHash, signup.CodeMaxAttempts},
+			in.BrandAccent, logoType, logo, in.Channel, in.ContactHash, in.CodeHash, signup.CodeMaxAttempts,
+			hasPlace, address, latitude, longitude, homeService},
 		func(row pgx.Row) error { return row.Scan(&outcome) })
 	if err != nil {
 		return "", fmt.Errorf("signup/postgres: redeem: %w", err)

@@ -236,6 +236,8 @@ func buildRouter(db *database.DB, logger *slog.Logger, cfg config.Config) (*chi.
 			clock.System{},
 		)}
 	}
+	// Un solo geocodificador para Configuración y para el registro del independiente (DEC-202).
+	geocoder := buildGeocoder(logger, cfg)
 	signupService := signup.NewService(signup.Deps{
 		Repo:   signuppostgres.New(db),
 		Hasher: auth.NewArgon2Hasher(),
@@ -252,6 +254,7 @@ func buildRouter(db *database.DB, logger *slog.Logger, cfg config.Config) (*chi.
 		Sender:            signupSender,
 		Secret:            append([]byte("signup-code-secret|"), hmacSecret...),
 		WhatsAppAvailable: signupWhatsApp,
+		Geocoder:          newSignupGeocoder(geocoder),
 	})
 	signupHandler := signuphttpapi.NewHandler(signupService, trustedProxies)
 	router.Get("/api/v1/public/signup/{token}", signupHandler.Status)
@@ -367,7 +370,7 @@ func buildRouter(db *database.DB, logger *slog.Logger, cfg config.Config) (*chi.
 	// Servicio propio: el contrato de HU-020 declara exactamente cuatro
 	// campos (CA-020-07) y no se amplía; sin versionado, la última
 	// escritura gana porque son preferencias de presentación.
-	brandService := shops.NewBrandService(shopspostgres.NewBrandRepository(db), buildGeocoder(logger, cfg))
+	brandService := shops.NewBrandService(shopspostgres.NewBrandRepository(db), geocoder)
 	panelProfileService := shops.NewPanelProfileService(shopspostgres.NewPanelProfileRepository(db))
 	getBrandHandler := shopshttpapi.NewGetBrandHandler(brandService, panelProfileService)
 	updateBrandHandler := shopshttpapi.NewUpdateBrandHandler(brandService, panelProfileService)
@@ -1047,6 +1050,33 @@ func selectWhatsAppOTPProvider(cfg config.Config, logger *slog.Logger, secret []
 		}, nil), auth.NewCryptoPhoneCodeGenerator(), secret)
 	}
 	return auth.NewLocalWhatsAppOTPProvider(auth.NewCryptoPhoneCodeGenerator(), auth.NewLoggingPhoneCodeSender(logger), secret)
+}
+
+// signupGeocoder adapta el geocodificador de shops al puerto del registro (DEC-202): el módulo signup
+// no importa a shops, así que se traducen el punto y los dos errores conocidos.
+type signupGeocoder struct{ inner shops.Geocoder }
+
+// newSignupGeocoder devuelve nil si no hay geocodificador (producción sin clave): el registro del
+// independiente con una dirección responde entonces que no pudo verificarla, como Configuración.
+func newSignupGeocoder(g shops.Geocoder) signup.Geocoder {
+	if g == nil {
+		return nil
+	}
+	return signupGeocoder{inner: g}
+}
+
+func (g signupGeocoder) Geocode(ctx context.Context, address string) (signup.Point, error) {
+	p, err := g.inner.Geocode(ctx, address)
+	switch {
+	case err == nil:
+		return signup.Point{Latitude: p.Latitude, Longitude: p.Longitude}, nil
+	case errors.Is(err, shops.ErrAddressUnresolvable):
+		return signup.Point{}, signup.ErrAddressUnresolvable
+	case errors.Is(err, shops.ErrGeocoderUnavailable):
+		return signup.Point{}, signup.ErrGeocoderUnavailable
+	default:
+		return signup.Point{}, err
+	}
 }
 
 // buildGeocoder elige el geocodificador de direcciones (DEC-130): el real de

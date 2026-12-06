@@ -1,5 +1,5 @@
--- Pruebas SQL de los issues #889 y #893 (DEC-199, DEC-201): registro por invitación con tipo de
--- cuenta y código de verificación. Cubren privilegios (las tablas no son accesibles para la
+-- Pruebas SQL de los issues #889, #893 y #895 (DEC-199, DEC-201, DEC-202): registro por invitación con
+-- tipo de cuenta, código de verificación y ubicación del independiente. Cubren privilegios (las tablas no son accesibles para la
 -- aplicación ni el worker; cada función es de un solo rol), la forma del token, el vencimiento
 -- de 24 h como máximo, el consumo de un solo uso, el código (correcto, erróneo, agotado, vencido,
 -- reenvío con espera, tope por contacto, uno nuevo invalida el anterior), el correo repetido (no
@@ -14,7 +14,7 @@
 
 \set ON_ERROR_STOP on
 
-\echo '=== Issues #889/#893 · pruebas del registro por invitación ==='
+\echo '=== Issues #889/#893/#895 · pruebas del registro por invitación ==='
 
 BEGIN;
 
@@ -53,12 +53,12 @@ BEGIN
      OR NOT has_function_privilege('agenda_app', 'signup_email_taken(text)', 'EXECUTE')
      OR NOT has_function_privilege('agenda_app', 'signup_challenge_request(text, text, text, text, integer, integer, integer, integer)', 'EXECUTE')
      OR NOT has_function_privilege('agenda_app',
-          'signup_invite_redeem(text, text, text, text, text, text, text, text, bytea, text, text, text, integer)', 'EXECUTE')
+          'signup_invite_redeem(text, text, text, text, text, text, text, text, bytea, text, text, text, integer, boolean, text, numeric, numeric, boolean)', 'EXECUTE')
      OR has_function_privilege('agenda_worker', 'signup_invite_account_type(text)', 'EXECUTE')
      OR has_function_privilege('agenda_worker', 'signup_email_taken(text)', 'EXECUTE')
      OR has_function_privilege('agenda_worker', 'signup_challenge_request(text, text, text, text, integer, integer, integer, integer)', 'EXECUTE')
      OR has_function_privilege('agenda_worker',
-          'signup_invite_redeem(text, text, text, text, text, text, text, text, bytea, text, text, text, integer)', 'EXECUTE') THEN
+          'signup_invite_redeem(text, text, text, text, text, text, text, text, bytea, text, text, text, integer, boolean, text, numeric, numeric, boolean)', 'EXECUTE') THEN
     RAISE EXCEPTION 'consultar, pedir código y consumir invitaciones es exclusivo de agenda_app.';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'business' AND column_name = 'company_name') THEN
@@ -76,6 +76,9 @@ INSERT INTO _exp SELECT 'b', signup_invite_create(repeat('b', 64), 1, 'empresa')
 INSERT INTO _exp SELECT 'c', signup_invite_create(repeat('c', 64), 2, 'empresa');
 INSERT INTO _exp SELECT 'd', signup_invite_create(repeat('d', 64), 2, 'independiente');
 INSERT INTO _exp SELECT 'g', signup_invite_create(repeat('0', 64), 2, 'empresa');
+INSERT INTO _exp SELECT 'k', signup_invite_create(repeat('1', 64), 2, 'independiente');
+INSERT INTO _exp SELECT 'l', signup_invite_create(repeat('2', 64), 2, 'independiente');
+INSERT INTO _exp SELECT 'm', signup_invite_create(repeat('3', 64), 2, 'empresa');
 DO $$
 BEGIN
   BEGIN
@@ -287,7 +290,8 @@ DO $$
 BEGIN
   PERFORM signup_challenge_request(repeat('d', 64), 'whatsapp', pg_temp.h('tel|+573009998877'), pg_temp.h('777777'), 600, 60, 3, 900);
   IF signup_invite_redeem(repeat('d', 64), 'solo@ejemplo.test', '+573009998877', 'Barbero Solo', repeat('h', 64),
-       'Negocio de Barbero Solo', 'brass', NULL, NULL, 'whatsapp', pg_temp.h('tel|+573009998877'), pg_temp.h('777777'), 5) <> 'created' THEN
+       'Negocio de Barbero Solo', 'brass', NULL, NULL, 'whatsapp', pg_temp.h('tel|+573009998877'), pg_temp.h('777777'), 5,
+       false) <> 'created' THEN
     RAISE EXCEPTION 'la invitación independiente debía crear la cuenta.';
   END IF;
 END
@@ -317,6 +321,152 @@ BEGIN
   IF (SELECT email_verified_at FROM staff_user WHERE id = v_user) IS NOT NULL THEN
     RAISE EXCEPTION 'un correo nuevo no hereda la verificación del anterior.';
   END IF;
+END
+$$;
+
+
+-- Ubicación del independiente (#895, DEC-202).
+-- «No»: el negocio nace sin lugar que mostrar (la reserva pública no muestra «Dónde estamos») y sin
+-- domicilio; el de «Barbero Solo» (arriba) respondió No.
+DO $$
+DECLARE
+  v_biz uuid := (SELECT business_id FROM signup_invite WHERE token_hash = repeat('d', 64));
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM business WHERE id = v_biz AND has_physical_location = false
+                    AND address IS NULL AND latitude IS NULL AND longitude IS NULL AND offers_home_service = false) THEN
+    RAISE EXCEPTION 'con No, el negocio nace sin lugar, sin dirección ni punto y sin domicilio.';
+  END IF;
+END
+$$;
+
+-- «Sí» con dirección, punto y domicilio: se guardan en el negocio recién creado.
+SET LOCAL ROLE agenda_app;
+DO $$
+BEGIN
+  PERFORM signup_challenge_request(repeat('1', 64), 'email', pg_temp.h('correo|con.lugar@ejemplo.test'), pg_temp.h('121212'), 600, 60, 3, 900);
+  -- Un error de contrato no gasta un intento ni el código: falta la respuesta sobre el lugar...
+  BEGIN
+    PERFORM signup_invite_redeem(repeat('1', 64), 'con.lugar@ejemplo.test', '+573001110001', 'Con Lugar', repeat('h', 64),
+      'Estudio Lugar', 'emerald', NULL, NULL, 'email', pg_temp.h('correo|con.lugar@ejemplo.test'), pg_temp.h('121212'), 5);
+    RAISE EXCEPTION 'el independiente sin respuesta sobre el lugar debía rechazarse';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM = 'el independiente sin respuesta sobre el lugar debía rechazarse' THEN RAISE; END IF;
+  END;
+  -- ...con lugar pero sin dirección...
+  BEGIN
+    PERFORM signup_invite_redeem(repeat('1', 64), 'con.lugar@ejemplo.test', '+573001110001', 'Con Lugar', repeat('h', 64),
+      'Estudio Lugar', 'emerald', NULL, NULL, 'email', pg_temp.h('correo|con.lugar@ejemplo.test'), pg_temp.h('121212'), 5, true, '   ');
+    RAISE EXCEPTION 'un lugar sin dirección debía rechazarse';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM = 'un lugar sin dirección debía rechazarse' THEN RAISE; END IF;
+  END;
+  -- ...y sin lugar pero con dirección.
+  BEGIN
+    PERFORM signup_invite_redeem(repeat('1', 64), 'con.lugar@ejemplo.test', '+573001110001', 'Con Lugar', repeat('h', 64),
+      'Estudio Lugar', 'emerald', NULL, NULL, 'email', pg_temp.h('correo|con.lugar@ejemplo.test'), pg_temp.h('121212'), 5, false, 'Calle 1 # 2-3');
+    RAISE EXCEPTION 'una dirección sin lugar debía rechazarse';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM = 'una dirección sin lugar debía rechazarse' THEN RAISE; END IF;
+  END;
+  IF signup_invite_account_type(repeat('1', 64)) IS NULL THEN
+    RAISE EXCEPTION 'un error de contrato no gasta la invitación.';
+  END IF;
+  IF signup_invite_redeem(repeat('1', 64), 'con.lugar@ejemplo.test', '+573001110001', 'Con Lugar', repeat('h', 64),
+       'Estudio Lugar', 'emerald', NULL, NULL, 'email', pg_temp.h('correo|con.lugar@ejemplo.test'), pg_temp.h('121212'), 5,
+       true, '  Calle 10 # 5-20,   Bogotá ', 4.653200, -74.083600, true) <> 'created' THEN
+    RAISE EXCEPTION 'con lugar y domicilio debía crear la cuenta (y los errores de contrato no gastaron intentos).';
+  END IF;
+END
+$$;
+RESET ROLE;
+
+DO $$
+DECLARE
+  v_biz uuid := (SELECT business_id FROM signup_invite WHERE token_hash = repeat('1', 64));
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM business WHERE id = v_biz AND has_physical_location = true
+                    AND address = 'Calle 10 # 5-20,   Bogotá' AND latitude = 4.653200 AND longitude = -74.083600
+                    AND offers_home_service = true) THEN
+    RAISE EXCEPTION 'con Sí se guardan la dirección (recortada), el punto y el domicilio.';
+  END IF;
+END
+$$;
+
+-- «Sí» sin punto resuelto (el servidor no pudo ubicarla): se guarda la dirección sola, que Configuración
+-- sabe completar; «No» con domicilio: sin lugar pero atiende a domicilio. Son dos cuentas distintas.
+SET LOCAL ROLE agenda_app;
+DO $$
+BEGIN
+  PERFORM signup_challenge_request(repeat('2', 64), 'email', pg_temp.h('correo|domicilio@ejemplo.test'), pg_temp.h('343434'), 600, 60, 3, 900);
+  IF signup_invite_redeem(repeat('2', 64), 'domicilio@ejemplo.test', '+573001110002', 'Domicilio', repeat('h', 64),
+       'Solo Domicilio', 'sapphire', NULL, NULL, 'email', pg_temp.h('correo|domicilio@ejemplo.test'), pg_temp.h('343434'), 5,
+       false, NULL, NULL, NULL, true) <> 'created' THEN
+    RAISE EXCEPTION 'sin lugar y con domicilio debía crear la cuenta.';
+  END IF;
+END
+$$;
+RESET ROLE;
+
+DO $$
+DECLARE
+  v_biz uuid := (SELECT business_id FROM signup_invite WHERE token_hash = repeat('2', 64));
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM business WHERE id = v_biz AND has_physical_location = false AND address IS NULL
+                    AND offers_home_service = true) THEN
+    RAISE EXCEPTION 'sin lugar y con domicilio: no hay lugar que mostrar pero sí domicilio (DEC-131 es independiente).';
+  END IF;
+END
+$$;
+
+-- La cuenta de empresa no pregunta por el lugar: pasarlo es un error de contrato.
+SET LOCAL ROLE agenda_app;
+DO $$
+BEGIN
+  PERFORM signup_challenge_request(repeat('3', 64), 'email', pg_temp.h('correo|emp@ejemplo.test'), pg_temp.h('565656'), 600, 60, 3, 900);
+  BEGIN
+    PERFORM signup_invite_redeem(repeat('3', 64), 'emp@ejemplo.test', '+573001110003', 'Emp', repeat('h', 64),
+      'Emp', 'brass', NULL, NULL, 'email', pg_temp.h('correo|emp@ejemplo.test'), pg_temp.h('565656'), 5, true, 'Calle 1 # 2-3');
+    RAISE EXCEPTION 'una empresa con ubicación debía rechazarse';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM = 'una empresa con ubicación debía rechazarse' THEN RAISE; END IF;
+  END;
+  IF signup_invite_account_type(repeat('3', 64)) IS NULL THEN RAISE EXCEPTION 'el rechazo no gasta la invitación.'; END IF;
+  -- Sin ubicación (como el API anterior, con 13 argumentos) la empresa nace como siempre.
+  IF signup_invite_redeem(repeat('3', 64), 'emp@ejemplo.test', '+573001110003', 'Emp', repeat('h', 64),
+       'Emp', 'brass', NULL, NULL, 'email', pg_temp.h('correo|emp@ejemplo.test'), pg_temp.h('565656'), 5) <> 'created' THEN
+    RAISE EXCEPTION 'la empresa sin ubicación debía crear la cuenta.';
+  END IF;
+END
+$$;
+RESET ROLE;
+
+DO $$
+DECLARE
+  v_biz uuid := (SELECT business_id FROM signup_invite WHERE token_hash = repeat('3', 64));
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM business WHERE id = v_biz AND has_physical_location = true AND address IS NULL
+                    AND offers_home_service = false) THEN
+    RAISE EXCEPTION 'la empresa nace como antes: local por omisión sin dirección, sin domicilio.';
+  END IF;
+END
+$$;
+
+-- Aislamiento (dos negocios): otro negocio no ve la dirección del recién creado.
+DO $$
+DECLARE
+  v_new   uuid := (SELECT business_id FROM signup_invite WHERE token_hash = repeat('1', 64));
+  v_other uuid := '11111111-1111-1111-1111-111111111111';
+BEGIN
+  PERFORM set_config('app.business_id', v_other::text, true);
+  SET LOCAL ROLE agenda_app;
+  IF EXISTS (SELECT 1 FROM business WHERE id = v_new) THEN
+    RAISE EXCEPTION 'otro negocio no debe ver la dirección del negocio nuevo (RN-TEN-01).';
+  END IF;
+  PERFORM set_config('app.business_id', v_new::text, true);
+  IF (SELECT address FROM business WHERE id = v_new) IS DISTINCT FROM 'Calle 10 # 5-20,   Bogotá' THEN
+    RAISE EXCEPTION 'el negocio nuevo ve su propia dirección.';
+  END IF;
+  RESET ROLE;
 END
 $$;
 
@@ -409,4 +559,4 @@ $$;
 
 ROLLBACK;
 
-\echo '=== Issues #889/#893 · todas las pruebas pasaron ==='
+\echo '=== Issues #889/#893/#895 · todas las pruebas pasaron ==='

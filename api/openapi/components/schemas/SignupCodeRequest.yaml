@@ -1,4 +1,4 @@
-# Cuerpo de POST /public/signup/{token}/code (issue #893, DEC-201): el formulario sin el logo.
+# Cuerpo de POST /public/signup/{token}/code (issues #893 y #895, DEC-201 y DEC-202): el formulario sin el logo.
 type: object
 additionalProperties: false
 required: [email, phone, fullName, password, passwordConfirmation, businessName, brandAccent, channel]
@@ -31,3 +31,30 @@ properties:
     type: string
     enum: [email, whatsapp]
     description: Canal elegido para el código.
+  hasPhysicalLocation:
+    type: boolean
+    description: >
+      Solo la cuenta `independiente` y obligatorio con ella: «tengo un lugar donde atiendo que quiero
+      mostrar». `true` exige `address`; `false` deja el negocio sin lugar (la reserva pública no muestra
+      «Dónde estamos»; se activa después en Configuración). La cuenta `empresa` no lo envía (422).
+  address:
+    type: string
+    maxLength: 200
+    description: >
+      Dirección del lugar (con `hasPhysicalLocation: true`). Se ubica en el mapa al pedir el código; una
+      dirección que no se puede ubicar responde 422 antes de enviar nada.
+  latitude:
+    type: number
+    minimum: -90
+    maximum: 90
+    description: >
+      Punto ya resuelto de `address` (una sugerencia elegida, un pin movido o el que devolvió
+      `POST …/code`). Va junto con `longitude`; si falta, el servidor ubica la dirección.
+  longitude:
+    type: number
+    minimum: -180
+    maximum: 180
+  offersHomeService:
+    type: boolean
+    default: false
+    description: Atiendo a domicilio (`DEC-131`); independiente del lugar. Solo la cuenta `independiente`.

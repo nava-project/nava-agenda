@@ -10,7 +10,19 @@
 // código; el servidor no guarda nada de él antes de la verificación.
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { BaseAlert, BaseButton, BaseInput, PhoneField } from '@/shared/ui'
+import {
+  AddressAutocomplete,
+  BaseAlert,
+  BaseButton,
+  BaseInput,
+  LocationPicker,
+  PhoneField,
+  SwitchField,
+} from '@/shared/ui'
+import { ADDRESS_MAX_LENGTH, normalizeAddress, validateAddress } from '@/shared/model/address'
+import { isMapAvailable } from '@/shared/model/mapEmbed'
+import { roundPoint, type LatLng } from '@/shared/model/mapPicker'
+import type { PlaceSelection } from '@/shared/model/placesAutocomplete'
 import { DEFAULT_PHONE_COUNTRY, composePhone, phoneParts } from '@/shared/model/phoneCountries'
 import {
   BRAND_ACCENTS,
@@ -78,6 +90,11 @@ const COPY = {
 } as const
 const copy = computed(() => COPY[accountType.value])
 
+const PLACE_OPTIONS = [
+  { value: 'yes', label: 'Sí', hint: 'Mostraré mi dirección y un mapa' },
+  { value: 'no', label: 'No', hint: 'Sin dirección ni mapa por ahora' },
+] as const
+
 const form = reactive({
   email: '',
   fullName: '',
@@ -99,11 +116,79 @@ const errors = reactive<{
   fullName?: string
   password?: string
   passwordConfirmation?: string
+  placeAnswer?: string
+  address?: string
 }>({})
 const attempted = ref(false)
 const confirmTouched = ref(false)
 const formError = ref('')
 const emailTaken = ref(false)
+
+// ── Lugar de atención (solo la cuenta independiente, DEC-202) ───────────────────────────────────
+// La misma dirección, el mismo mapa y las mismas reglas que Configuración › Ubicación; aquí se
+// guardan junto con el negocio al crear la cuenta. «No» deja el negocio sin lugar que mostrar
+// (la reserva pública no muestra «Dónde estamos») y se activa luego en Configuración. El domicilio
+// es un interruptor aparte: no depende de tener o no un lugar.
+const isIndependent = computed(() => accountType.value === 'independiente')
+const place = reactive({
+  /** Sin opción preseleccionada: la respuesta es obligatoria. */
+  answer: null as 'yes' | 'no' | null,
+  address: '',
+  /** Punto marcado a mano o elegido en una sugerencia (DEC-170). */
+  pin: null as LatLng | null,
+  /** Punto que el servidor ubicó al enviar el código, válido solo para la dirección con que se pidió. */
+  resolved: null as { address: string; point: LatLng } | null,
+  offersHomeService: false,
+})
+const mapAvailable = isMapAvailable()
+
+/** El punto que viaja: el marcado a mano, o el que el servidor ya ubicó para esta misma dirección. */
+function currentPoint(): LatLng | null {
+  if (place.pin) return place.pin
+  const address = normalizeAddress(place.address)
+  return place.resolved && place.resolved.address === address ? place.resolved.point : null
+}
+
+const locationPickerValue = computed<PlaceSelection | null>(() => {
+  const point = place.pin ?? currentPoint()
+  return point ? { address: normalizeAddress(place.address) || 'Tu lugar', ...point } : null
+})
+
+function validatePlace() {
+  errors.placeAnswer = undefined
+  errors.address = undefined
+  if (!isIndependent.value) return
+  if (place.answer === null) {
+    errors.placeAnswer = 'Elige si tienes un lugar donde atiendes que quieras mostrar.'
+  } else if (place.answer === 'yes') {
+    errors.address =
+      normalizeAddress(place.address) === ''
+        ? 'Escribe la dirección de tu lugar de atención.'
+        : validateAddress(place.address, place.pin)
+  }
+}
+
+function onPlaceAnswer() {
+  emailTaken.value = false
+  if (attempted.value) validatePlace()
+}
+
+function onAddressInput(value: string | number) {
+  place.address = String(value)
+  if (attempted.value) validatePlace()
+  else errors.address = undefined
+}
+
+// Una sugerencia (por nombre o dirección) ya escribió su texto en el campo (`update:text`); aquí solo
+// queda su punto, que centra el mapa. La persona puede corregir el texto y ajustar el pin.
+function onPlaceChosen(selection: PlaceSelection | null) {
+  if (!selection) return
+  place.pin = roundPoint(selection)
+}
+
+function onPinMoved(selection: PlaceSelection) {
+  place.pin = roundPoint(selection)
+}
 
 // El aviso del servidor vive arriba del formulario; quien pulsó «Enviar código» abajo no lo vería.
 watch(formError, async (message) => {
@@ -172,12 +257,15 @@ function validate() {
   errors.fullName = form.fullName.trim() ? undefined : 'Escribe tu nombre.'
   errors.password = validateNewPassword(form.password, form.email)
   errors.passwordConfirmation = confirmationError()
+  validatePlace()
   return (
     !errors.email &&
     !errors.phone &&
     !errors.fullName &&
     !errors.password &&
-    !errors.passwordConfirmation
+    !errors.passwordConfirmation &&
+    !errors.placeAnswer &&
+    !errors.address
   )
 }
 
@@ -237,7 +325,30 @@ function currentForm() {
     brandAccent: form.brandAccent,
     logo: logoBlob.value,
     channel: form.channel,
+    location: isIndependent.value
+      ? {
+          hasPlace: place.answer === 'yes',
+          address: place.answer === 'yes' ? normalizeAddress(place.address) : '',
+          point: place.answer === 'yes' ? currentPoint() : null,
+          offersHomeService: place.offersHomeService,
+        }
+      : undefined,
   }
+}
+
+/**
+ * Un rechazo del servidor sobre la dirección (no se pudo ubicar, el mapa no responde, muy larga) se
+ * muestra en su campo; los demás, arriba del formulario. El servidor responde un solo texto sin
+ * campo, y todos los de dirección la nombran.
+ */
+async function showValidationDetail(detail: string | undefined) {
+  if (isIndependent.value && place.answer === 'yes' && detail && /direcci[oó]n/i.test(detail)) {
+    errors.address = detail
+    await nextTick()
+    document.querySelector<HTMLElement>('.signup-form input[name="address"]')?.focus()
+    return
+  }
+  formError.value = detail ?? 'Revisa los datos: alguno no tiene un formato válido.'
 }
 
 async function loadLink() {
@@ -280,6 +391,10 @@ async function sendCode(fromResend: boolean): Promise<boolean> {
   const outcome = await requestSignupCode(props.token, currentForm())
   switch (outcome.kind) {
     case 'sent':
+      // El punto que ubicó el servidor viaja de vuelta al verificar: la dirección no se ubica dos veces.
+      if (outcome.point) {
+        place.resolved = { address: normalizeAddress(place.address), point: outcome.point }
+      }
       startCooldown(outcome.resendInSeconds)
       return true
     case 'gone':
@@ -294,7 +409,7 @@ async function sendCode(fromResend: boolean): Promise<boolean> {
       return false
     case 'validation-error':
       if (fromResend) backToForm()
-      formError.value = outcome.detail ?? 'Revisa los datos: alguno no tiene un formato válido.'
+      await showValidationDetail(outcome.detail)
       return false
     case 'rate-limited':
       if (fromResend) {
@@ -397,7 +512,7 @@ async function onVerify() {
       return
     case 'validation-error':
       backToForm()
-      formError.value = outcome.detail ?? 'Revisa los datos: alguno no tiene un formato válido.'
+      await showValidationDetail(outcome.detail)
       return
     case 'rate-limited':
       codeError.value = 'Demasiados intentos. Espera unos minutos e inténtalo de nuevo.'
@@ -660,6 +775,94 @@ const goToLogin = () => void router.push({ name: 'acceso' })
               </label>
             </div>
           </div>
+        </fieldset>
+
+        <!-- Lugar de atención del independiente (DEC-202): misma dirección y mapa que Configuración. -->
+        <fieldset v-if="isIndependent" class="signup-optional signup-place">
+          <legend class="signup-optional__legend">Dónde atiendes</legend>
+
+          <div class="signup-place__question">
+            <span id="signup-place-label" class="signup-logo__label"
+              >¿Tienes un lugar donde atiendes que quieras mostrar?</span
+            >
+            <div
+              class="signup-channel__list"
+              role="radiogroup"
+              aria-labelledby="signup-place-label"
+              :aria-describedby="errors.placeAnswer ? 'signup-place-error' : undefined"
+            >
+              <label
+                v-for="option in PLACE_OPTIONS"
+                :key="option.value"
+                class="signup-channel__option"
+                :class="{ 'signup-channel__option--selected': place.answer === option.value }"
+              >
+                <input
+                  v-model="place.answer"
+                  class="signup-channel__radio"
+                  type="radio"
+                  name="hasPlace"
+                  :value="option.value"
+                  :disabled="submitting"
+                  :aria-invalid="errors.placeAnswer ? 'true' : undefined"
+                  @change="onPlaceAnswer"
+                />
+                <span class="signup-channel__name">{{ option.label }}</span>
+                <span class="signup-channel__hint">{{ option.hint }}</span>
+              </label>
+            </div>
+            <p
+              v-if="errors.placeAnswer"
+              id="signup-place-error"
+              class="signup-place__error"
+              role="alert"
+            >
+              {{ errors.placeAnswer }}
+            </p>
+          </div>
+
+          <template v-if="place.answer === 'yes'">
+            <AddressAutocomplete
+              :model-value="null"
+              :text="place.address"
+              name="address"
+              label="Dirección de tu lugar"
+              hint="Escribe la dirección o el nombre de tu lugar y elige una sugerencia; luego ajusta el pin en el mapa."
+              :maxlength="ADDRESS_MAX_LENGTH"
+              :show-map="false"
+              :clear-on-input="false"
+              :disabled="submitting"
+              :error="errors.address"
+              @update:text="onAddressInput"
+              @update:model-value="onPlaceChosen"
+            />
+            <p class="signup-place__note">
+              La dirección es pública: cualquiera que abra tu enlace de reservas puede verla.
+            </p>
+            <LocationPicker
+              v-if="mapAvailable"
+              :model-value="locationPickerValue"
+              label="Ubicación en el mapa"
+              hint="Mueve el mapa hasta que el pin quede sobre la puerta de tu lugar. Así lo verán tus clientes al reservar."
+              :disabled="submitting"
+              @update:model-value="onPinMoved"
+            />
+          </template>
+          <p v-else-if="place.answer === 'no'" class="signup-place__note">
+            Tu enlace de reservas no mostrará dirección ni mapa. Puedes activarlos cuando quieras en
+            Configuración › Ubicación.
+          </p>
+
+          <SwitchField
+            v-model="place.offersHomeService"
+            label="Atiendo a domicilio"
+            :hint="
+              place.offersHomeService
+                ? 'Al reservar, tus clientes podrán elegir «a domicilio» e indicar su dirección con un mapa.'
+                : 'Apagado: todos los turnos son en tu lugar. Lo cambias cuando quieras en Configuración.'
+            "
+            :disabled="submitting"
+          />
         </fieldset>
 
         <!-- Cómo recibir el código: solo se pregunta si hay más de un canal. -->
@@ -943,6 +1146,30 @@ const goToLogin = () => void router.push({ name: 'acceso' })
   font-size: 15px;
   font-weight: 600;
   color: var(--color-text-primary);
+}
+
+.signup-place {
+  gap: var(--space-5);
+}
+
+.signup-place__question {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.signup-place__note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--color-text-secondary);
+}
+
+.signup-place__error {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--color-danger-action);
 }
 
 .signup-channel__hint,

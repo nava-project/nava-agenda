@@ -66,8 +66,18 @@ func jsonKeys(t *testing.T, v any) []string {
 	return keys
 }
 
-func requireProps(t *testing.T, schema schemaDoc, want []string) {
+// requireProps comprueba que el esquema declare exactamente los campos del DTO y que todos sean
+// obligatorios salvo los `optional` (la ubicación del independiente, DEC-202).
+func requireProps(t *testing.T, schema schemaDoc, want []string, optional ...string) {
 	t.Helper()
+	isOptional := func(name string) bool {
+		for _, o := range optional {
+			if o == name {
+				return true
+			}
+		}
+		return false
+	}
 	if len(schema.Properties) != len(want) {
 		t.Fatalf("se esperaban %d propiedades, el esquema tiene %d: %v", len(want), len(schema.Properties), schema.Properties)
 	}
@@ -79,6 +89,12 @@ func requireProps(t *testing.T, schema schemaDoc, want []string) {
 		for _, r := range schema.Required {
 			found = found || r == prop
 		}
+		if isOptional(prop) {
+			if found {
+				t.Errorf("el esquema marca %q como required y debe ser opcional", prop)
+			}
+			continue
+		}
 		if !found {
 			t.Errorf("el esquema no marca %q como required", prop)
 		}
@@ -86,8 +102,11 @@ func requireProps(t *testing.T, schema schemaDoc, want []string) {
 }
 
 func TestContract_SignupSchemas_MatchDTOFields(t *testing.T) {
-	requireProps(t, loadSchema(t, "api/openapi/components/schemas/SignupCodeRequest.yaml"), jsonKeys(t, signuphttpapi.SendCodeRequest{}))
-	requireProps(t, loadSchema(t, "api/openapi/components/schemas/SignupCodeSent.yaml"), jsonKeys(t, signuphttpapi.SendCodeResponse{}))
+	requireProps(t, loadSchema(t, "api/openapi/components/schemas/SignupCodeRequest.yaml"), jsonKeys(t, signuphttpapi.SendCodeRequest{}),
+		"hasPhysicalLocation", "address", "latitude", "longitude", "offersHomeService")
+	// Con `omitempty`, el DTO vacío no serializa el punto: se añade a mano como campo opcional.
+	sentKeys := append(jsonKeys(t, signuphttpapi.SendCodeResponse{}), "latitude", "longitude")
+	requireProps(t, loadSchema(t, "api/openapi/components/schemas/SignupCodeSent.yaml"), sentKeys, "latitude", "longitude")
 	requireProps(t, loadSchema(t, "api/openapi/components/schemas/SignupInviteStatus.yaml"), jsonKeys(t, signuphttpapi.StatusResponse{}))
 }
 
@@ -111,7 +130,8 @@ func TestContract_RegisterMultipartFields_MatchTheHandler(t *testing.T) {
 	}
 	schema := file.Token.Post.RequestBody.Content.Multipart.Schema
 	// Los que lee Register: r.FormValue(...) y r.FormFile("logo").
-	handlerFields := []string{"brandAccent", "businessName", "channel", "code", "email", "fullName", "logo", "password", "passwordConfirmation", "phone"}
+	handlerFields := []string{"address", "brandAccent", "businessName", "channel", "code", "email", "fullName", "hasPhysicalLocation",
+		"latitude", "logo", "longitude", "offersHomeService", "password", "passwordConfirmation", "phone"}
 	got := make([]string, 0, len(schema.Properties))
 	for k := range schema.Properties {
 		got = append(got, k)

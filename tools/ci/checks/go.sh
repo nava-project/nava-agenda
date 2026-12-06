@@ -92,7 +92,8 @@ for f in 20261122090000_rename_cancelled_by_professional.sql \
          20261205120000_create_signup_invite.sql \
          20261205180000_professional_notice_whatsapp.sql \
          20261206120000_signup_invite_v2.sql \
-         20261206150000_professional_notice_digest_ends_at.sql; do
+         20261206150000_professional_notice_digest_ends_at.sql \
+         20261206160000_signup_invite_location.sql; do
   psql_file "database/migrations/$f"
 done
 psql -c "ALTER ROLE agenda_app PASSWORD 'app_test';"

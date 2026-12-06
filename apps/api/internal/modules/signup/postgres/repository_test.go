@@ -185,6 +185,7 @@ func TestRedeem_IndependentAccountGetsItsRoleAndALinkedProfessional(t *testing.T
 	f.requestCode(t, token, email, "whatsapp", "135790")
 	in := input(token, email, "whatsapp", "135790")
 	in.FullName = "Barbero Solo"
+	in.Location = &signup.Location{HasPlace: false}
 	if out, err := f.repo.Redeem(ctx, in); err != nil || out != signup.OutcomeCreated {
 		t.Fatalf("Redeem = %v %v", out, err)
 	}
@@ -218,6 +219,118 @@ func TestRedeem_IndependentAccountGetsItsRoleAndALinkedProfessional(t *testing.T
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+// businessLocation lee la ubicación guardada del negocio de ese correo.
+type businessLocation struct {
+	hasPlace, homeService bool
+	address               *string
+	lat, lng              *float64
+}
+
+func readLocation(t *testing.T, f fixture, email string) businessLocation {
+	t.Helper()
+	var loc businessLocation
+	err := f.app.InTenantTx(context.Background(), database.BusinessID(resolveBusiness(t, f, email)), func(ctx context.Context, q database.Queries) error {
+		return q.QueryRow(ctx, `SELECT has_physical_location, offers_home_service, address, latitude::float8, longitude::float8 FROM business`).
+			Scan(&loc.hasPlace, &loc.homeService, &loc.address, &loc.lat, &loc.lng)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return loc
+}
+
+// DEC-202: el independiente guarda su ubicación al crear la cuenta; sin lugar, nada se guarda salvo el domicilio.
+func TestRedeem_IndependentLocationIsStoredWithTheBusiness(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	addr := "Calle 10 # 5-20, Bogotá"
+
+	withPlace := f.newInvite(t, 2, "independiente")
+	emailA := uniqueEmail("conlugar")
+	f.requestCode(t, withPlace, emailA, "email", "246810")
+	in := input(withPlace, emailA, "email", "246810")
+	in.Location = &signup.Location{HasPlace: true, Address: &addr, Point: &signup.Point{Latitude: 4.6532, Longitude: -74.0836}, OffersHomeService: true}
+	if out, err := f.repo.Redeem(ctx, in); err != nil || out != signup.OutcomeCreated {
+		t.Fatalf("Redeem con lugar = %v %v", out, err)
+	}
+	if got := readLocation(t, f, emailA); !got.hasPlace || !got.homeService || got.address == nil || *got.address != addr ||
+		got.lat == nil || *got.lat != 4.6532 || got.lng == nil || *got.lng != -74.0836 {
+		t.Fatalf("con lugar: %+v", got)
+	}
+
+	// Sí con dirección y sin punto (no se pudo ubicar): se guarda la dirección sola.
+	noPoint := f.newInvite(t, 2, "independiente")
+	emailB := uniqueEmail("sinpunto")
+	f.requestCode(t, noPoint, emailB, "email", "246810")
+	in = input(noPoint, emailB, "email", "246810")
+	in.Location = &signup.Location{HasPlace: true, Address: &addr}
+	if out, err := f.repo.Redeem(ctx, in); err != nil || out != signup.OutcomeCreated {
+		t.Fatalf("Redeem sin punto = %v %v", out, err)
+	}
+	if got := readLocation(t, f, emailB); !got.hasPlace || got.address == nil || got.lat != nil || got.lng != nil || got.homeService {
+		t.Fatalf("sin punto: %+v", got)
+	}
+
+	// No: sin lugar ni dirección, con domicilio.
+	noPlace := f.newInvite(t, 2, "independiente")
+	emailC := uniqueEmail("sinlugar")
+	f.requestCode(t, noPlace, emailC, "email", "246810")
+	in = input(noPlace, emailC, "email", "246810")
+	in.Location = &signup.Location{HasPlace: false, OffersHomeService: true}
+	if out, err := f.repo.Redeem(ctx, in); err != nil || out != signup.OutcomeCreated {
+		t.Fatalf("Redeem sin lugar = %v %v", out, err)
+	}
+	if got := readLocation(t, f, emailC); got.hasPlace || got.address != nil || got.lat != nil || !got.homeService {
+		t.Fatalf("sin lugar: %+v", got)
+	}
+
+	// Aislamiento: el negocio A no ve a B ni a C (RN-TEN-01).
+	err := f.app.InTenantTx(ctx, database.BusinessID(resolveBusiness(t, f, emailA)), func(ctx context.Context, q database.Queries) error {
+		var n int
+		if err := q.QueryRow(ctx, `SELECT count(*) FROM business`).Scan(&n); err != nil {
+			return err
+		}
+		if n != 1 {
+			return fmt.Errorf("el negocio ve %d negocios", n)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Un independiente sin respuesta sobre el lugar, o una empresa con ubicación, es error de contrato y no gasta la invitación.
+func TestRedeem_LocationContractErrorsKeepTheInvite(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	addr := "Calle 1 # 2-3"
+
+	indep := f.newInvite(t, 2, "independiente")
+	email := uniqueEmail("sinrespuesta")
+	f.requestCode(t, indep, email, "email", "135791")
+	if _, err := f.repo.Redeem(ctx, input(indep, email, "email", "135791")); err == nil {
+		t.Fatal("un independiente sin respuesta sobre el lugar debía fallar")
+	}
+	in := input(indep, email, "email", "135791")
+	in.Location = &signup.Location{HasPlace: false}
+	if out, err := f.repo.Redeem(ctx, in); err != nil || out != signup.OutcomeCreated {
+		t.Fatalf("la invitación seguía vigente: %v %v", out, err)
+	}
+
+	company := f.newInvite(t, 2, "empresa")
+	email = uniqueEmail("empresaubic")
+	f.requestCode(t, company, email, "email", "135792")
+	in = input(company, email, "email", "135792")
+	in.Location = &signup.Location{HasPlace: true, Address: &addr}
+	if _, err := f.repo.Redeem(ctx, in); err == nil {
+		t.Fatal("una empresa con ubicación debía fallar")
+	}
+	if out, err := f.repo.Redeem(ctx, input(company, email, "email", "135792")); err != nil || out != signup.OutcomeCreated {
+		t.Fatalf("la empresa sin ubicación sigue igual: %v %v", out, err)
 	}
 }
 

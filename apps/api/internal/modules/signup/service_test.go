@@ -122,7 +122,7 @@ func TestToken_Has32BytesAndOnlyTheHashIsDerivable(t *testing.T) {
 }
 
 func TestRegister_NormalizesAndHashesBeforeCallingTheRepository(t *testing.T) {
-	repo := &fakeRepo{outcome: signup.OutcomeCreated}
+	repo := &fakeRepo{accountType: "empresa", outcome: signup.OutcomeCreated}
 	req := goodRequest(t)
 	if err := newService(repo, fakeLimiter{}).Register(context.Background(), "1.2.3.4", req); err != nil {
 		t.Fatalf("Register: %v", err)
@@ -150,7 +150,7 @@ func TestRegister_BusinessNameFallsBackToThePersonsName(t *testing.T) {
 		{"", "Negocio de Ana Pérez"},
 	}
 	for _, c := range cases {
-		repo := &fakeRepo{outcome: signup.OutcomeCreated}
+		repo := &fakeRepo{accountType: "empresa", outcome: signup.OutcomeCreated}
 		req := goodRequest(t)
 		req.BusinessName = c.business
 		if err := newService(repo, fakeLimiter{}).Register(context.Background(), "ip", req); err != nil {
@@ -163,7 +163,7 @@ func TestRegister_BusinessNameFallsBackToThePersonsName(t *testing.T) {
 }
 
 func TestRegister_DefaultsAccentAndRejectsOutsideThePalette(t *testing.T) {
-	repo := &fakeRepo{outcome: signup.OutcomeCreated}
+	repo := &fakeRepo{accountType: "empresa", outcome: signup.OutcomeCreated}
 	req := goodRequest(t)
 	req.BrandAccent = ""
 	if err := newService(repo, fakeLimiter{}).Register(context.Background(), "ip", req); err != nil || repo.got[0].BrandAccent != "brass" {
@@ -194,7 +194,7 @@ func TestRegister_ValidationNeverReachesTheRepository(t *testing.T) {
 		"teléfono sin indica": func(r *signup.Request) { r.Phone = "+0123456789" },
 	}
 	for name, mutate := range mutations {
-		repo := &fakeRepo{outcome: signup.OutcomeCreated}
+		repo := &fakeRepo{accountType: "empresa", outcome: signup.OutcomeCreated}
 		req := goodRequest(t)
 		mutate(&req)
 		assertKind(t, newService(repo, fakeLimiter{}).Register(context.Background(), "ip", req), apperr.KindValidation)
@@ -205,7 +205,7 @@ func TestRegister_ValidationNeverReachesTheRepository(t *testing.T) {
 }
 
 func TestRegister_LogoTravelsWithItsValidatedType(t *testing.T) {
-	repo := &fakeRepo{outcome: signup.OutcomeCreated}
+	repo := &fakeRepo{accountType: "empresa", outcome: signup.OutcomeCreated}
 	req := goodRequest(t)
 	req.Logo, req.LogoType = []byte{1, 2, 3}, "image/png"
 	if err := newService(repo, fakeLimiter{}).Register(context.Background(), "ip", req); err != nil {
@@ -225,19 +225,19 @@ func TestRegister_OutcomesMapToErrors(t *testing.T) {
 		signup.OutcomeCodeLocked:  apperr.KindCodeLocked,
 	}
 	for outcome, kind := range cases {
-		repo := &fakeRepo{outcome: outcome}
+		repo := &fakeRepo{accountType: "empresa", outcome: outcome}
 		assertKind(t, newService(repo, fakeLimiter{}).Register(context.Background(), "ip", goodRequest(t)), kind)
 	}
-	repo := &fakeRepo{err: errors.New("base caída")}
+	repo := &fakeRepo{accountType: "empresa", err: errors.New("base caída")}
 	assertKind(t, newService(repo, fakeLimiter{}).Register(context.Background(), "ip", goodRequest(t)), apperr.KindInternal)
-	hasherFails := signup.NewService(signup.Deps{Repo: &fakeRepo{}, Hasher: fakeHasher{err: errors.New("x")},
+	hasherFails := signup.NewService(signup.Deps{Repo: &fakeRepo{accountType: "empresa"}, Hasher: fakeHasher{err: errors.New("x")},
 		ValidatePassword: func(string, string) error { return nil }, ValidateLogo: nil, Limiter: fakeLimiter{}})
 	assertKind(t, hasherFails.Register(context.Background(), "ip", goodRequest(t)), apperr.KindInternal)
 }
 
 func TestRegister_CodeIsBoundToTheChannelAndTheContact(t *testing.T) {
 	hash := func(mutate func(*signup.Request)) signup.RedeemInput {
-		repo := &fakeRepo{outcome: signup.OutcomeCreated}
+		repo := &fakeRepo{accountType: "empresa", outcome: signup.OutcomeCreated}
 		req := goodRequest(t)
 		req.Token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 		mutate(&req)
@@ -265,7 +265,7 @@ func TestRegister_CodeIsBoundToTheChannelAndTheContact(t *testing.T) {
 }
 
 func TestRegister_MalformedTokenIsGoneWithoutTouchingTheDatabase(t *testing.T) {
-	repo := &fakeRepo{outcome: signup.OutcomeCreated}
+	repo := &fakeRepo{accountType: "empresa", outcome: signup.OutcomeCreated}
 	req := goodRequest(t)
 	req.Token = "corto"
 	assertKind(t, newService(repo, fakeLimiter{}).Register(context.Background(), "ip", req), apperr.KindGone)
