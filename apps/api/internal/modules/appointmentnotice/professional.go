@@ -75,7 +75,10 @@ func (d ProfessionalDelivery) wantsWhatsApp() bool {
 
 // DigestItem es un turno del resumen diario.
 type DigestItem struct {
-	StartsAt     time.Time
+	StartsAt time.Time
+	// EndsAt es el fin del turno (#896): el rango del resumen por WhatsApp acaba en el fin del
+	// último turno, no en su inicio.
+	EndsAt       time.Time
 	ServiceName  string
 	AttendeeName string
 }
@@ -418,19 +421,15 @@ func (d *ProfessionalDispatcher) sendWhatsApp(ctx context.Context, c Professiona
 // El orden es el contrato con el texto aprobado (ver el runbook de despliegue):
 //   - reserva nueva, cancelación, cambio de hora y aviso previo: profesional, cliente, servicio,
 //     cuándo («hoy a las 3:30 p. m.») y negocio;
-//   - resumen del día: profesional, día («lunes 7 de diciembre»), negocio, cuántos turnos y el
-//     rango («9:00 a. m. y 5:30 p. m.»).
+//   - resumen del día: profesional, día («lunes 7 de diciembre»), negocio, cuántos turnos
+//     («3 turnos», «1 turno») y el rango («9:00 a. m. y 5:30 p. m.»), que la plantilla lee como
+//     «entre las {{5}}»: del inicio del primer turno al FIN del último (#896).
 //
 // Es pura para poder probarse sin base de datos.
 func BuildProfessionalWhatsApp(c ProfessionalContext, items []DigestItem, loc *time.Location, now time.Time) []string {
 	if noticetext.Kind(c.Kind) == noticetext.KindDigest {
 		day := time.Date(c.LocalDate.Year(), c.LocalDate.Month(), c.LocalDate.Day(), 12, 0, 0, 0, loc)
-		first, last := "—", "—"
-		if len(items) > 0 {
-			first = ClockText(items[0].StartsAt.In(loc))
-			last = ClockText(items[len(items)-1].StartsAt.In(loc))
-		}
-		return []string{c.ProfessionalName, DayText(day), c.BusinessName, turnosText(len(items)), first + " y " + last}
+		return []string{c.ProfessionalName, DayText(day), c.BusinessName, turnosText(len(items)), digestRange(items, loc)}
 	}
 	return []string{c.ProfessionalName, c.AttendeeName, c.ServiceName, WhenText(c.StartsAt, now, loc), c.BusinessName}
 }
@@ -469,6 +468,26 @@ func BuildProfessionalMessage(c ProfessionalContext, items []DigestItem, loc *ti
 	rendered := noticetext.Render(tpl, values)
 	msg.Subject, msg.Body = rendered.Subject, rendered.Body
 	return msg
+}
+
+// digestRange es el rango del día, «9:00 a. m. y 5:30 p. m.»: la hora de inicio del primer turno
+// y la hora de fin que llega más tarde (no la del último por inicio: dos turnos pueden
+// solaparse). Un turno de 30 minutos a las 9:00 da «9:00 a. m. y 9:30 a. m.», así que la frase
+// «entre las …» se lee bien también con uno solo.
+func digestRange(items []DigestItem, loc *time.Location) string {
+	if len(items) == 0 {
+		return "— y —"
+	}
+	first, lastEnd := items[0].StartsAt, items[0].EndsAt
+	for _, it := range items[1:] {
+		if it.StartsAt.Before(first) {
+			first = it.StartsAt
+		}
+		if it.EndsAt.After(lastEnd) {
+			lastEnd = it.EndsAt
+		}
+	}
+	return ClockText(first.In(loc)) + " y " + ClockText(lastEnd.In(loc))
 }
 
 func turnosText(n int) string {

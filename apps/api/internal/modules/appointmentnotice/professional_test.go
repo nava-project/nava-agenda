@@ -496,14 +496,39 @@ func TestBuildProfessionalWhatsApp_KindsAndDigest(t *testing.T) {
 		t.Fatalf("parámetros de un aviso de turno: %q", got)
 	}
 	d := baseContext("digest")
-	items := []appointmentnotice.DigestItem{
-		{StartsAt: time.Date(2099, 1, 7, 14, 0, 0, 0, time.UTC)},
-		{StartsAt: time.Date(2099, 1, 7, 22, 30, 0, 0, time.UTC)},
+	at := func(h, m int) time.Time { return time.Date(2099, 1, 7, h, m, 0, 0, time.UTC) }
+	// 14:00Z = 9:00 a. m. en Bogotá (UTC-5).
+	cases := []struct {
+		name  string
+		items []appointmentnotice.DigestItem
+		count string
+		span  string
+	}{
+		{"dos turnos: del inicio del primero al fin del último",
+			[]appointmentnotice.DigestItem{
+				{StartsAt: at(14, 0), EndsAt: at(14, 30)},
+				{StartsAt: at(22, 30), EndsAt: at(23, 0)},
+			}, "2 turnos", "9:00 a. m. y 6:00 p. m."},
+		// «entre las {{5}}» no puede leerse con una hora sola (#896): un turno de 30 min da un rango.
+		{"un solo turno: «1 turno» y su inicio y su fin",
+			[]appointmentnotice.DigestItem{{StartsAt: at(14, 0), EndsAt: at(14, 30)}},
+			"1 turno", "9:00 a. m. y 9:30 a. m."},
+		// Dos turnos pueden solaparse: el fin del día es el que llega más tarde, no el del último
+		// por hora de inicio.
+		{"turnos solapados: el fin mayor, no el del último por inicio",
+			[]appointmentnotice.DigestItem{
+				{StartsAt: at(14, 0), EndsAt: at(20, 0)},
+				{StartsAt: at(15, 0), EndsAt: at(15, 30)},
+			}, "2 turnos", "9:00 a. m. y 3:00 p. m."},
 	}
-	got = appointmentnotice.BuildProfessionalWhatsApp(d, items, loc, proNow)
-	want := []string{"Jhonner", "miércoles 7 de enero", "Vibras", "2 turnos", "9:00 a. m. y 5:30 p. m."}
-	if strings.Join(got, "|") != strings.Join(want, "|") {
-		t.Fatalf("parámetros del resumen = %q, quería %q", got, want)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := appointmentnotice.BuildProfessionalWhatsApp(d, tc.items, loc, proNow)
+			want := []string{"Jhonner", "miércoles 7 de enero", "Vibras", tc.count, tc.span}
+			if strings.Join(got, "|") != strings.Join(want, "|") {
+				t.Fatalf("parámetros del resumen = %q, quería %q", got, want)
+			}
+		})
 	}
 }
 
