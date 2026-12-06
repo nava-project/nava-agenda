@@ -387,3 +387,66 @@ func TestProfessionalWorker_DeliveryAndChannelSent(t *testing.T) {
 		t.Fatalf("Finish: ok=%v err=%v", ok, err)
 	}
 }
+
+// El resumen diario trae el inicio y el FIN de cada turno (#896): con ellos el worker arma el
+// rango «entre las {{5}}» de la plantilla de WhatsApp. Un token ajeno no lee nada.
+func TestProfessionalWorker_DigestItemsCarryStartAndEnd(t *testing.T) {
+	app, wdb := appDB(t), workerDB(t)
+	email := "resumen." + hex8(t) + "@ejemplo.test"
+	f := newProFixture(t, app, shopA, email)
+
+	var startsAt, endsAt time.Time
+	var tz string
+	if err := app.InTenantTx(context.Background(), shopA, func(ctx context.Context, q database.Queries) error {
+		return q.QueryRow(ctx,
+			`SELECT a.starts_at, a.ends_at, b.timezone FROM appointment a JOIN business b ON b.id = a.business_id
+			  WHERE a.id = $1`, f.appointmentID).Scan(&startsAt, &endsAt, &tz)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	loc, err := time.LoadLocation(tz)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Las 8:00 del día local del turno: dentro de la ventana en que el reclamo programa el resumen.
+	y, m, d := startsAt.In(loc).Date()
+	now := time.Date(y, m, d, 8, 0, 0, 0, loc).UTC()
+
+	repo := noticepostgres.NewProfessionalWorkerRepository(wdb)
+	var mine appointmentnotice.ProfessionalNotice
+	for {
+		notices, err := repo.Claim(context.Background(), 50, 120, 5, now)
+		if err != nil {
+			t.Fatalf("Claim: %v", err)
+		}
+		if len(notices) == 0 {
+			break
+		}
+		for _, n := range notices {
+			c, found, err := repo.Context(context.Background(), n.ID, n.ClaimToken)
+			if err == nil && found && c.RecipientEmail == email && c.Kind == "digest" {
+				mine = n
+				continue
+			}
+			_, _ = repo.Finish(context.Background(), appointmentnotice.ProfessionalFinishInput{
+				NoticeID: n.ID, ClaimToken: n.ClaimToken, Outcome: appointmentnotice.OutcomeSkipped, Code: "past", MaxAttempts: 5, Now: now})
+		}
+	}
+	if mine.ID == "" {
+		t.Fatal("el resumen del profesional debía reclamarse")
+	}
+
+	items, err := repo.DigestItems(context.Background(), mine.ID, mine.ClaimToken)
+	if err != nil {
+		t.Fatalf("DigestItems: %v", err)
+	}
+	if len(items) != 1 || !items[0].StartsAt.Equal(startsAt) || !items[0].EndsAt.Equal(endsAt) ||
+		endsAt.Sub(startsAt) != 40*time.Minute || items[0].ServiceName != "Corte clásico" {
+		t.Fatalf("items = %+v, quería un turno de %v a %v", items, startsAt, endsAt)
+	}
+	if other, err := repo.DigestItems(context.Background(), mine.ID, "00000000-0000-4000-8000-000000000000"); err != nil || len(other) != 0 {
+		t.Fatalf("un token ajeno no debe leer el resumen: %v err=%v", other, err)
+	}
+	_, _ = repo.Finish(context.Background(), appointmentnotice.ProfessionalFinishInput{
+		NoticeID: mine.ID, ClaimToken: mine.ClaimToken, Outcome: appointmentnotice.OutcomeSkipped, Code: "past", MaxAttempts: 5, Now: now})
+}

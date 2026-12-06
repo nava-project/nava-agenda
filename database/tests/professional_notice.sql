@@ -276,6 +276,14 @@ BEGIN
   IF v_email = 'avisos.a@ejemplo.test' AND v_n <> 2 THEN
     RAISE EXCEPTION 'el resumen de A debe listar 2 turnos confirmados (hay %).', v_n;
   END IF;
+  -- Cada turno trae su fin (#896): el rango del resumen va del inicio del primero al fin del último.
+  IF v_email = 'avisos.a@ejemplo.test' AND (
+       SELECT min(starts_at) <> '2099-01-07T15:00:00Z'::timestamptz
+           OR max(ends_at) <> '2099-01-07T17:30:00Z'::timestamptz
+           OR bool_or(ends_at - starts_at <> interval '30 minutes')
+         FROM professional_notice_digest_items(v_id, v_token)) THEN
+    RAISE EXCEPTION 'el resumen debe devolver el inicio y el fin de cada turno (15:00Z a 17:30Z, de 30 minutos).';
+  END IF;
 
   -- Cierre por CAS: un token equivocado no cierra; el bueno sí y deja evidencia.
   IF professional_notice_finish(v_id, gen_random_uuid(), 'sent', NULL, NULL, 5, '2099-01-07T12:31:00Z') THEN

@@ -117,12 +117,12 @@ func deref(s *string) string {
 func (r *ProfessionalWorkerRepository) DigestItems(ctx context.Context, noticeID, claimToken string) ([]appointmentnotice.DigestItem, error) {
 	var items []appointmentnotice.DigestItem
 	err := r.db.CallSecurityDefinerRows(ctx,
-		`SELECT starts_at, service_name, attendee_name FROM professional_notice_digest_items($1::uuid, $2::uuid)`,
+		`SELECT starts_at, ends_at, service_name, attendee_name FROM professional_notice_digest_items($1::uuid, $2::uuid)`,
 		[]any{noticeID, claimToken},
 		func(rows pgx.Rows) error {
 			for rows.Next() {
 				var it appointmentnotice.DigestItem
-				if err := rows.Scan(&it.StartsAt, &it.ServiceName, &it.AttendeeName); err != nil {
+				if err := rows.Scan(&it.StartsAt, &it.EndsAt, &it.ServiceName, &it.AttendeeName); err != nil {
 					return err
 				}
 				items = append(items, it)
