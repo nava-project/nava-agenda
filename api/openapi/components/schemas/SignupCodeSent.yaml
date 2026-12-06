@@ -1,4 +1,4 @@
-# Respuesta de POST /public/signup/{token}/code (issue #893, DEC-201).
+# Respuesta de POST /public/signup/{token}/code (issues #893 y #895, DEC-201 y DEC-202).
 type: object
 additionalProperties: false
 required: [expiresInSeconds, resendInSeconds]
@@ -9,3 +9,14 @@ properties:
   resendInSeconds:
     type: integer
     description: Cuánto hay que esperar antes de pedir otro código (60).
+  latitude:
+    type: number
+    minimum: -90
+    maximum: 90
+    description: >
+      Punto de la dirección del independiente, ya ubicado: el cliente lo reenvía al verificar para no
+      ubicarla otra vez. Ausente sin dirección.
+  longitude:
+    type: number
+    minimum: -180
+    maximum: 180

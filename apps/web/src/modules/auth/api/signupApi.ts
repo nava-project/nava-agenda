@@ -5,6 +5,7 @@
 import { httpClient } from '@/shared/api/httpClient'
 import { isProblem } from '@/shared/api/problem'
 import type { BrandAccentKey } from '@/shared/model/brandPalette'
+import type { LatLng } from '@/shared/model/mapPicker'
 
 /** Tipo de cuenta que crea la invitación (DEC-134, DEC-201). */
 export type SignupAccountType = 'empresa' | 'independiente'
@@ -18,6 +19,18 @@ export type SignupLinkOutcome =
   | { kind: 'network-error' }
   | { kind: 'unexpected-error' }
 
+/**
+ * Ubicación que declara el independiente al registrarse (DEC-202). Con `hasPlace` hay `address`; el
+ * `point` es el ya resuelto (una sugerencia elegida, un pin movido o el que devolvió el envío del
+ * código) y, si falta, el servidor ubica la dirección. Sin lugar, solo cuenta el domicilio.
+ */
+export interface SignupLocation {
+  hasPlace: boolean
+  address: string
+  point: LatLng | null
+  offersHomeService: boolean
+}
+
 export interface SignupForm {
   email: string
   phone: string
@@ -30,10 +43,18 @@ export interface SignupForm {
   logo: Blob | null
   /** Canal elegido para el código. */
   channel: SignupChannel
+  /** Solo la cuenta independiente; la de empresa no pregunta por el lugar. */
+  location?: SignupLocation
 }
 
 export type SignupCodeOutcome =
-  | { kind: 'sent'; expiresInSeconds: number; resendInSeconds: number }
+  | {
+      kind: 'sent'
+      expiresInSeconds: number
+      resendInSeconds: number
+      /** Punto que el servidor ubicó para la dirección del independiente; se reenvía al verificar. */
+      point: LatLng | null
+    }
   | { kind: 'gone' }
   | { kind: 'email-taken' }
   /** El servidor rechazó un campo; `detail` es su texto, ya redactado para la persona. */
@@ -90,6 +111,19 @@ export async function checkSignupLink(token: string): Promise<SignupLinkOutcome>
   }
 }
 
+/** Campos de ubicación del cuerpo JSON: solo si el independiente respondió (la empresa no los envía). */
+function locationJson(location: SignupLocation | undefined) {
+  if (!location) return {}
+  if (!location.hasPlace) return { hasPhysicalLocation: false }
+  return {
+    hasPhysicalLocation: true,
+    address: location.address,
+    ...(location.point
+      ? { latitude: location.point.latitude, longitude: location.point.longitude }
+      : {}),
+  }
+}
+
 /** Valida el formulario y envía el código al contacto elegido. No crea nada. */
 export async function requestSignupCode(
   token: string,
@@ -107,6 +141,8 @@ export async function requestSignupCode(
         businessName: form.businessName.trim(),
         brandAccent: form.brandAccent,
         channel: form.channel,
+        offersHomeService: form.location?.offersHomeService ?? false,
+        ...locationJson(form.location),
       },
     })
     if (response.status === 200 && data) {
@@ -114,6 +150,10 @@ export async function requestSignupCode(
         kind: 'sent',
         expiresInSeconds: data.expiresInSeconds,
         resendInSeconds: data.resendInSeconds,
+        point:
+          typeof data.latitude === 'number' && typeof data.longitude === 'number'
+            ? { latitude: data.latitude, longitude: data.longitude }
+            : null,
       }
     }
     const problem = isProblem(error) ? error : undefined
@@ -158,6 +198,18 @@ export async function registerWithInvite(
   body.set('brandAccent', form.brandAccent)
   body.set('channel', form.channel)
   body.set('code', code)
+  const location = form.location
+  if (location) {
+    body.set('hasPhysicalLocation', String(location.hasPlace))
+    body.set('offersHomeService', String(location.offersHomeService))
+    if (location.hasPlace) {
+      body.set('address', location.address)
+      if (location.point) {
+        body.set('latitude', String(location.point.latitude))
+        body.set('longitude', String(location.point.longitude))
+      }
+    }
+  }
   if (form.logo)
     body.set('logo', form.logo, form.logo.type === 'image/jpeg' ? 'logo.jpg' : 'logo.png')
 

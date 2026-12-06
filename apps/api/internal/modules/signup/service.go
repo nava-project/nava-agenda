@@ -90,6 +90,8 @@ type RedeemInput struct {
 	Channel      string
 	ContactHash  string
 	CodeHash     string
+	// Location es la ubicación del independiente (DEC-202); nil para la cuenta de empresa.
+	Location *Location
 }
 
 // CodeRequestInput es la solicitud de un código ya con sus HMAC.
@@ -151,6 +153,8 @@ type Deps struct {
 	Secret []byte
 	// WhatsAppAvailable dice si el despliegue puede enviar el código por WhatsApp.
 	WhatsAppAvailable bool
+	// Geocoder ubica la dirección del independiente al pedir el código (DEC-202). Nil = no disponible.
+	Geocoder Geocoder
 }
 
 // Service es el caso de uso del registro por invitación.
@@ -224,12 +228,23 @@ type Request struct {
 	Channel string
 	// Code son los 6 dígitos que la persona recibió.
 	Code string
+
+	// Ubicación del independiente (DEC-202). HasPhysicalLocation nil = no se respondió; la cuenta de
+	// empresa no los envía. Latitude y Longitude, si vienen, van juntas (punto ya resuelto).
+	HasPhysicalLocation *bool
+	Address             string
+	Latitude            *float64
+	Longitude           *float64
+	OffersHomeService   bool
 }
 
 // CodeSent dice cuánto vale el código y cuándo se puede pedir otro.
 type CodeSent struct {
 	ExpiresInSeconds int
 	ResendInSeconds  int
+	// Point es el punto de la dirección del independiente, ya resuelto: el cliente lo reenvía al
+	// verificar y no se geocodifica otra vez (DEC-202). Nil sin dirección.
+	Point *Point
 }
 
 // SendCode valida el formulario, registra la solicitud y entrega un código de 6 dígitos al contacto
@@ -242,12 +257,20 @@ func (s *Service) SendCode(ctx context.Context, rawIP string, req Request) (Code
 		return CodeSent{}, apperr.Gone(linkGoneMessage)
 	}
 	tokenHash := HashToken(req.Token)
-	if _, ok, err := s.d.Repo.AccountType(ctx, tokenHash); err != nil {
+	accountType, ok, err := s.d.Repo.AccountType(ctx, tokenHash)
+	if err != nil {
 		return CodeSent{}, apperr.Internal(err)
-	} else if !ok {
+	}
+	if !ok {
 		return CodeSent{}, apperr.Gone(linkGoneMessage)
 	}
 	in, err := s.normalize(req)
+	if err != nil {
+		return CodeSent{}, err
+	}
+	// La dirección se valida y se ubica AQUÍ, antes de enviar el código: así una dirección que no se
+	// puede ubicar se corrige en su campo sin gastar el código ni la espera de reenvío.
+	location, err := s.locationFor(ctx, accountType, req)
 	if err != nil {
 		return CodeSent{}, err
 	}
@@ -288,7 +311,11 @@ func (s *Service) SendCode(ctx context.Context, rawIP string, req Request) (Code
 	if err := s.d.Sender.SendCode(ctx, req.Channel, destination, code); err != nil {
 		return CodeSent{}, apperr.Unavailable("No pudimos enviar el código. Inténtalo de nuevo en un momento.")
 	}
-	return CodeSent{ExpiresInSeconds: CodeTTLSeconds, ResendInSeconds: CodeResendSeconds}, nil
+	sent := CodeSent{ExpiresInSeconds: CodeTTLSeconds, ResendInSeconds: CodeResendSeconds}
+	if location != nil {
+		sent.Point = location.Point
+	}
+	return sent, nil
 }
 
 // Register valida el formulario y el código y, solo entonces, crea la cuenta y el negocio y gasta el
@@ -307,6 +334,19 @@ func (s *Service) Register(ctx context.Context, rawIP string, req Request) error
 	}
 	if !codeShape.MatchString(strings.TrimSpace(req.Code)) {
 		return apperr.Validation("escribe el código de 6 dígitos")
+	}
+	accountType, ok, err := s.d.Repo.AccountType(ctx, HashToken(req.Token))
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	if !ok {
+		return apperr.Gone(linkGoneMessage)
+	}
+	// Normalmente el cliente ya trae el punto que devolvió el envío del código; solo si falta se
+	// geocodifica otra vez.
+	in.Location, err = s.locationFor(ctx, accountType, req)
+	if err != nil {
+		return err
 	}
 	if len(req.Logo) > 0 {
 		contentType, err := s.d.ValidateLogo(req.LogoType, req.Logo)

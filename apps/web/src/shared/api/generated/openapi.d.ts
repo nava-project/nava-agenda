@@ -3283,12 +3283,27 @@ export interface components {
              * @enum {string}
              */
             channel: "email" | "whatsapp";
+            /** @description Solo la cuenta `independiente` y obligatorio con ella: «tengo un lugar donde atiendo que quiero mostrar». `true` exige `address`; `false` deja el negocio sin lugar (la reserva pública no muestra «Dónde estamos»; se activa después en Configuración). La cuenta `empresa` no lo envía (422). */
+            hasPhysicalLocation?: boolean;
+            /** @description Dirección del lugar (con `hasPhysicalLocation: true`). Se ubica en el mapa al pedir el código; una dirección que no se puede ubicar responde 422 antes de enviar nada. */
+            address?: string;
+            /** @description Punto ya resuelto de `address` (una sugerencia elegida, un pin movido o el que devolvió `POST …/code`). Va junto con `longitude`; si falta, el servidor ubica la dirección. */
+            latitude?: number;
+            longitude?: number;
+            /**
+             * @description Atiendo a domicilio (`DEC-131`); independiente del lugar. Solo la cuenta `independiente`.
+             * @default false
+             */
+            offersHomeService: boolean;
         };
         SignupCodeSent: {
             /** @description Cuánto vale el código (600). */
             expiresInSeconds: number;
             /** @description Cuánto hay que esperar antes de pedir otro código (60). */
             resendInSeconds: number;
+            /** @description Punto de la dirección del independiente, ya ubicado: el cliente lo reenvía al verificar para no ubicarla otra vez. Ausente sin dirección. */
+            latitude?: number;
+            longitude?: number;
         };
         /** @description Solicitud de recuperación de acceso por el canal elegido. */
         RecoveryRequestRequest: {
@@ -7057,6 +7072,13 @@ export interface operations {
                      * @enum {string}
                      */
                     brandAccent?: "brass" | "emerald" | "sapphire" | "ruby" | "amethyst" | "copper";
+                    /** @description Solo `independiente` y obligatorio con esa cuenta (ver `SignupCodeRequest`); la `empresa` no lo envía. */
+                    hasPhysicalLocation?: boolean;
+                    address?: string;
+                    latitude?: number;
+                    longitude?: number;
+                    /** @default false */
+                    offersHomeService?: boolean;
                     /**
                      * Format: binary
                      * @description Logo opcional (`image/jpeg` o `image/png`, máximo 512 KiB, entre 32 y 1024 px por lado; el formato se decide por sus bytes).

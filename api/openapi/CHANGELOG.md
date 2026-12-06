@@ -5,6 +5,16 @@ Ver [`nava-docs/agenda/06-api/estandar-openapi.md`](https://github.com/nava-proj
 sección 18 para qué cuenta como cambio compatible o incompatible.
 
 
+## 5.6.0 · 2026-12-06
+
+### Agregado (compatible)
+
+- Ubicación del independiente en el registro por invitación (issue #895, DEC-202): `POST /public/signup/{token}/code`
+  y `POST /public/signup/{token}` aceptan `hasPhysicalLocation` (obligatorio solo con una invitación `independiente`),
+  `address`, `latitude`, `longitude` y `offersHomeService`. La respuesta `200` del envío del código trae `latitude` y
+  `longitude` cuando la dirección se ubicó, para reenviarlas al verificar. Una dirección que no se puede ubicar es
+  `422` antes de enviar el código. La invitación `empresa` no los envía (`422`).
+
 ## 5.5.0 · 2026-12-06
 
 ### Agregado

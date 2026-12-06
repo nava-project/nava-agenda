@@ -8,7 +8,14 @@
 // solo la ventana del profesional.
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useToast, useVocabulary } from '@/shared/composables'
-import { ProfessionalSelect, BaseAlert, BaseButton, BaseInput, DiamondLoader } from '@/shared/ui'
+import {
+  ProfessionalSelect,
+  BaseAlert,
+  BaseButton,
+  BaseInput,
+  DiamondLoader,
+  SwitchField,
+} from '@/shared/ui'
 import {
   fetchProfessionalWindows,
   removeProfessionalWindow,
@@ -29,7 +36,6 @@ import {
 } from '../validation/bookingPolicyValidation'
 import BookingSamplePicker from './BookingSamplePicker.vue'
 import SettingsPanel from './SettingsPanel.vue'
-import SwitchField from './SwitchField.vue'
 
 const props = defineProps<{
   /** La ventana del negocio confirmado por el servidor: la que hereda quien no tiene propia. */

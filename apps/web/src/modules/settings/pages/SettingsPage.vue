@@ -63,6 +63,7 @@ import {
   LocationMap,
   LocationPicker,
   PhoneField,
+  SwitchField,
 } from '@/shared/ui'
 import { updateBusinessLogo, updateBusinessName } from '@/modules/auth'
 import { fetchBrand, saveBrand } from '../api/brandApi'
@@ -104,7 +105,6 @@ import PublicLinkPanel from '../components/PublicLinkPanel.vue'
 import SaveBar from '../components/SaveBar.vue'
 import SettingsIndex from '../components/SettingsIndex.vue'
 import SettingsPanel from '../components/SettingsPanel.vue'
-import SwitchField from '../components/SwitchField.vue'
 import TimezoneField from '../components/TimezoneField.vue'
 
 type LoadStatus = 'loading' | 'ready' | 'load-error'

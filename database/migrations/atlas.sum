@@ -1,4 +1,4 @@
-h1:87bSRycFIZFxrxHIDAiqfW/9Gk/YB3SfSLgRFBoC6Uw=
+h1:PlxStk3g/KvZXJZwamXNEyrGO746qrVtdZxccqbOmN0=
 20260807170000_create_tenant_foundation.sql h1:9KyewD/Xqtm6MjQ7MkTora3f47kjPOobGVfE2q66AUI=
 20260807170100_create_idempotency_record.sql h1:he0jfwTn3otdzgu/qHhFo7Z4ra9+1AL/mT2db82DOrU=
 20260811145252_harden_roles_and_definer_functions.sql h1:KhiZKVpFfL81T+f/73nMkVD0ndVWsCdM4ShqMHZfZ/g=
@@ -62,3 +62,4 @@ h1:87bSRycFIZFxrxHIDAiqfW/9Gk/YB3SfSLgRFBoC6Uw=
 20261205180000_professional_notice_whatsapp.sql h1:V8QBDbswKgxs9ZOQUwLJIKOfOZCdJ4yZ0cGj4EzX1UI=
 20261206120000_signup_invite_v2.sql h1:jQpJNQRca6c3jmpSVdE0kkACmMVCBJYL+ojCVs9DQ54=
 20261206150000_professional_notice_digest_ends_at.sql h1:sHU7ew/eLPP6K1UfnXNgkgU3VMvv0dJw6kqk1y/Rtqo=
+20261206160000_signup_invite_location.sql h1:uXpfiT6BQnCkz0inbr8u1mR+iZuBvlOLNig0JQUXvNY=

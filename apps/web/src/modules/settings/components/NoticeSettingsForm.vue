@@ -5,7 +5,7 @@
 // valida antes y guardar regenera los avisos previos de sus turnos. Sin el contacto del canal
 // elegido no deja guardar con algún aviso activo, y lo dice en el campo.
 import { computed, reactive, ref, watch } from 'vue'
-import { BaseButton, BaseInput, BaseSelect, PhoneField } from '@/shared/ui'
+import { BaseButton, BaseInput, BaseSelect, PhoneField, SwitchField } from '@/shared/ui'
 import {
   DEFAULT_PHONE_COUNTRY,
   composePhone,
@@ -27,7 +27,6 @@ import {
   type ProfessionalNoticeInput,
 } from '../model/professionalNotice'
 import OptionGroup from './OptionGroup.vue'
-import SwitchField from './SwitchField.vue'
 
 const props = defineProps<{
   notice: ProfessionalNotice

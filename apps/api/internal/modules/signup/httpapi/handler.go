@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"net/http"
 	"strconv"
 
@@ -58,12 +59,22 @@ type SendCodeRequest struct {
 	BusinessName         string `json:"businessName"`
 	BrandAccent          string `json:"brandAccent"`
 	Channel              string `json:"channel"`
+
+	// Ubicación del independiente (DEC-202); la cuenta de empresa no las envía.
+	HasPhysicalLocation *bool    `json:"hasPhysicalLocation"`
+	Address             string   `json:"address"`
+	Latitude            *float64 `json:"latitude"`
+	Longitude           *float64 `json:"longitude"`
+	OffersHomeService   bool     `json:"offersHomeService"`
 }
 
-// SendCodeResponse dice cuánto vale el código y cuándo se puede pedir otro.
+// SendCodeResponse dice cuánto vale el código y cuándo se puede pedir otro. Con una dirección
+// ubicada trae también su punto para que el cliente lo reenvíe al verificar (DEC-202).
 type SendCodeResponse struct {
-	ExpiresInSeconds int `json:"expiresInSeconds"`
-	ResendInSeconds  int `json:"resendInSeconds"`
+	ExpiresInSeconds int      `json:"expiresInSeconds"`
+	ResendInSeconds  int      `json:"resendInSeconds"`
+	Latitude         *float64 `json:"latitude,omitempty"`
+	Longitude        *float64 `json:"longitude,omitempty"`
 }
 
 // SendCode valida el formulario y envía el código de verificación; responde 200. No crea la cuenta.
@@ -96,12 +107,21 @@ func (h *Handler) SendCode(w http.ResponseWriter, r *http.Request) {
 		BusinessName:         body.BusinessName,
 		BrandAccent:          body.BrandAccent,
 		Channel:              body.Channel,
+		HasPhysicalLocation:  body.HasPhysicalLocation,
+		Address:              body.Address,
+		Latitude:             body.Latitude,
+		Longitude:            body.Longitude,
+		OffersHomeService:    body.OffersHomeService,
 	})
 	if err != nil {
 		writeError(w, err, requestID)
 		return
 	}
-	writeJSON(w, http.StatusOK, SendCodeResponse{ExpiresInSeconds: sent.ExpiresInSeconds, ResendInSeconds: sent.ResendInSeconds})
+	resp := SendCodeResponse{ExpiresInSeconds: sent.ExpiresInSeconds, ResendInSeconds: sent.ResendInSeconds}
+	if sent.Point != nil {
+		resp.Latitude, resp.Longitude = &sent.Point.Latitude, &sent.Point.Longitude
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 // Register recibe el formulario con el código (multipart: campos de texto y un logo opcional) y
@@ -137,6 +157,27 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		Code:         r.FormValue("code"),
 
 		PasswordConfirmation: r.FormValue("passwordConfirmation"),
+		Address:              r.FormValue("address"),
+	}
+	// Ubicación del independiente (DEC-202): campos opcionales; uno mal formado es 400.
+	var formErr error
+	if req.HasPhysicalLocation, formErr = formBool(r, "hasPhysicalLocation"); formErr != nil {
+		httpserver.WriteProblem(w, httpserver.Translate(apperr.Invalid("hasPhysicalLocation debe ser true o false"), requestID))
+		return
+	}
+	offers, formErr := formBool(r, "offersHomeService")
+	if formErr != nil {
+		httpserver.WriteProblem(w, httpserver.Translate(apperr.Invalid("offersHomeService debe ser true o false"), requestID))
+		return
+	}
+	req.OffersHomeService = offers != nil && *offers
+	if req.Latitude, formErr = formFloat(r, "latitude"); formErr != nil {
+		httpserver.WriteProblem(w, httpserver.Translate(apperr.Invalid("latitude debe ser un número"), requestID))
+		return
+	}
+	if req.Longitude, formErr = formFloat(r, "longitude"); formErr != nil {
+		httpserver.WriteProblem(w, httpserver.Translate(apperr.Invalid("longitude debe ser un número"), requestID))
+		return
 	}
 	if file, header, err := r.FormFile("logo"); err == nil {
 		defer file.Close()
@@ -153,6 +194,32 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]string{"status": "created"})
+}
+
+// formBool lee un campo multipart booleano opcional: nil si no vino o vino vacío.
+func formBool(r *http.Request, name string) (*bool, error) {
+	raw := r.FormValue(name)
+	if raw == "" {
+		return nil, nil
+	}
+	v, err := strconv.ParseBool(raw)
+	if err != nil || (raw != "true" && raw != "false") {
+		return nil, errors.New("booleano inválido")
+	}
+	return &v, nil
+}
+
+// formFloat lee un campo multipart numérico opcional: nil si no vino o vino vacío.
+func formFloat(r *http.Request, name string) (*float64, error) {
+	raw := r.FormValue(name)
+	if raw == "" {
+		return nil, nil
+	}
+	v, err := strconv.ParseFloat(raw, 64)
+	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
+		return nil, errors.New("número inválido")
+	}
+	return &v, nil
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

@@ -12,13 +12,19 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useToast, useVocabulary } from '@/shared/composables'
 import { isEmployeeProfile } from '@/shared/model'
-import { BaseAlert, BaseButton, BaseInput, ContentReveal, DiamondLoader } from '@/shared/ui'
+import {
+  BaseAlert,
+  BaseButton,
+  BaseInput,
+  ContentReveal,
+  DiamondLoader,
+  SwitchField,
+} from '@/shared/ui'
 import { fetchBookingPolicy, saveBookingPolicy } from '../api/bookingPolicyApi'
 import ProfessionalWindowPanel from '../components/ProfessionalWindowPanel.vue'
 import BookingPolicyPreview from '../components/BookingPolicyPreview.vue'
 import SaveBar from '../components/SaveBar.vue'
 import SettingsPanel from '../components/SettingsPanel.vue'
-import SwitchField from '../components/SwitchField.vue'
 import { toFormValues, type BookingPolicyFormValues } from '../model/bookingPolicy'
 import {
   validateAdvanceWithinWindow,

@@ -270,6 +270,142 @@ describe('SignupPage', () => {
     expect(router.currentRoute.value.name).toBe('acceso')
   })
 
+  describe('lugar de atención del independiente (DEC-202)', () => {
+    const INDEPENDIENTE = { kind: 'valid', accountType: 'independiente', channels: ['email'] }
+    const choose = async (wrapper: VueWrapper, value: 'yes' | 'no') => {
+      await wrapper.get(`input[name="hasPlace"][value="${value}"]`).setValue(true)
+      await flushPromises()
+    }
+
+    it('la empresa no ve nada del lugar', async () => {
+      checkMock.mockResolvedValue(EMPRESA)
+      const { wrapper } = await mountPage()
+      expect(wrapper.find('input[name="hasPlace"]').exists()).toBe(false)
+      expect(wrapper.text()).not.toContain('Atiendo a domicilio')
+      await toCodeStep(wrapper)
+      expect(codeMock.mock.calls[0]![1].location).toBeUndefined()
+    })
+
+    it('el independiente ve la pregunta sin opción elegida y el domicilio apagado, aparte', async () => {
+      checkMock.mockResolvedValue(INDEPENDIENTE)
+      const { wrapper } = await mountPage()
+      expect(wrapper.text()).toContain('¿Tienes un lugar donde atiendes que quieras mostrar?')
+      const radios = wrapper.findAll<HTMLInputElement>('input[name="hasPlace"]')
+      expect(radios).toHaveLength(2)
+      expect(radios.every((r) => !r.element.checked)).toBe(true)
+      expect(wrapper.find('input[name="address"]').exists()).toBe(false)
+      const home = wrapper.get('button[role="switch"]')
+      expect(home.attributes('aria-checked')).toBe('false')
+      expect(wrapper.text()).toContain('Atiendo a domicilio')
+      expect(await axe(wrapper.element as HTMLElement, axeOptions)).toHaveNoViolations()
+    })
+
+    it('sin responder no pide el código y lo dice junto a la pregunta', async () => {
+      checkMock.mockResolvedValue(INDEPENDIENTE)
+      const { wrapper } = await mountPage()
+      await fillValid(wrapper)
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+      expect(codeMock).not.toHaveBeenCalled()
+      expect(wrapper.get('#signup-place-error').text()).toContain('Elige si tienes un lugar')
+    })
+
+    it('«Sí» muestra la dirección, exige escribirla y viaja con el código', async () => {
+      checkMock.mockResolvedValue(INDEPENDIENTE)
+      codeMock.mockResolvedValue(SENT)
+      const { wrapper } = await mountPage()
+      await fillValid(wrapper)
+      await choose(wrapper, 'yes')
+      expect(wrapper.find('input[name="address"]').exists()).toBe(true)
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+      expect(codeMock).not.toHaveBeenCalled()
+      expect(wrapper.text()).toContain('Escribe la dirección de tu lugar de atención.')
+
+      await wrapper.get('input[name="address"]').setValue('  Calle 10 # 5-20,   Bogotá ')
+      await wrapper.get('button[role="switch"]').trigger('click')
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+      expect(codeMock.mock.calls[0]![1].location).toEqual({
+        hasPlace: true,
+        address: 'Calle 10 # 5-20, Bogotá',
+        point: null,
+        offersHomeService: true,
+      })
+    })
+
+    it('«No» no envía dirección aunque se haya escrito antes, y el domicilio sigue siendo suyo', async () => {
+      checkMock.mockResolvedValue(INDEPENDIENTE)
+      codeMock.mockResolvedValue(SENT)
+      const { wrapper } = await mountPage()
+      await fillValid(wrapper)
+      await choose(wrapper, 'yes')
+      await wrapper.get('input[name="address"]').setValue('Calle vieja 1')
+      await choose(wrapper, 'no')
+      expect(wrapper.find('input[name="address"]').exists()).toBe(false)
+      expect(wrapper.text()).toContain('Configuración › Ubicación')
+      await wrapper.get('button[role="switch"]').trigger('click')
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+      expect(codeMock.mock.calls[0]![1].location).toEqual({
+        hasPlace: false,
+        address: '',
+        point: null,
+        offersHomeService: true,
+      })
+    })
+
+    it('el punto que ubicó el servidor se reenvía al verificar, y se descarta si cambia la dirección', async () => {
+      checkMock.mockResolvedValue(INDEPENDIENTE)
+      registerMock.mockResolvedValue({ kind: 'created' })
+      codeMock.mockResolvedValue({ ...SENT, point: { latitude: 4.6532, longitude: -74.0836 } })
+      const { wrapper } = await mountPage()
+      await fillValid(wrapper)
+      await choose(wrapper, 'yes')
+      await wrapper.get('input[name="address"]').setValue('Calle 10 # 5-20, Bogotá')
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+      await typeCode(wrapper, '482913')
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+      expect(registerMock.mock.calls[0]![1].location).toMatchObject({
+        hasPlace: true,
+        point: { latitude: 4.6532, longitude: -74.0836 },
+      })
+    })
+
+    it('una dirección que no se ubica se corrige en su campo sin pasar al código', async () => {
+      checkMock.mockResolvedValue(INDEPENDIENTE)
+      codeMock.mockResolvedValue({
+        kind: 'validation-error',
+        detail:
+          'no pudimos ubicar esa dirección en el mapa; escríbela completa (calle, número y ciudad)',
+      })
+      const { wrapper } = await mountPage()
+      await fillValid(wrapper)
+      await choose(wrapper, 'yes')
+      await wrapper.get('input[name="address"]').setValue('zzz')
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+      expect(wrapper.get('h1').text()).toBe('Crea tu cuenta')
+      expect(wrapper.find('#signup-form-error').exists()).toBe(false)
+      expect(wrapper.text()).toContain('no pudimos ubicar esa dirección')
+      expect(wrapper.get('input[name="address"]').attributes('aria-invalid')).toBe('true')
+    })
+
+    it('un rechazo que no habla de la dirección va arriba del formulario', async () => {
+      checkMock.mockResolvedValue(INDEPENDIENTE)
+      codeMock.mockResolvedValue({ kind: 'validation-error', detail: 'la contraseña es muy común' })
+      const { wrapper } = await mountPage()
+      await fillValid(wrapper)
+      await choose(wrapper, 'yes')
+      await wrapper.get('input[name="address"]').setValue('Calle 1 # 2-3')
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+      expect(wrapper.get('#signup-form-error').text()).toContain('la contraseña es muy común')
+    })
+  })
+
   it('la cuenta independiente termina diciendo que su perfil de profesional ya existe', async () => {
     checkMock.mockResolvedValue({
       kind: 'valid',
@@ -278,6 +414,8 @@ describe('SignupPage', () => {
     })
     registerMock.mockResolvedValue({ kind: 'created' })
     const { wrapper } = await mountPage()
+    // El independiente responde primero si tiene un lugar que mostrar (DEC-202).
+    await wrapper.get('input[name="hasPlace"][value="no"]').setValue(true)
     await toCodeStep(wrapper)
     await typeCode(wrapper, '482913')
     await wrapper.get('form').trigger('submit')

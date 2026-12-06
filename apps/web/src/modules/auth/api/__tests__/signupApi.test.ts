@@ -101,6 +101,7 @@ describe('signupApi · requestSignupCode', () => {
       kind: 'sent',
       expiresInSeconds: 600,
       resendInSeconds: 60,
+      point: null,
     })
     const [path, init] = postMock.mock.calls[0]!
     expect(path).toBe('/public/signup/{token}/code')
@@ -114,7 +115,66 @@ describe('signupApi · requestSignupCode', () => {
       businessName: 'Vibras',
       brandAccent: 'emerald',
       channel: 'email',
+      // La empresa no pregunta por el lugar: ningún campo de ubicación, y el domicilio apagado.
+      offersHomeService: false,
     })
+  })
+
+  it('el independiente con lugar envía su dirección y el punto ya resuelto (DEC-202)', async () => {
+    postMock.mockResolvedValue(
+      res(200, undefined, {
+        expiresInSeconds: 600,
+        resendInSeconds: 60,
+        latitude: 4.6532,
+        longitude: -74.0836,
+      }),
+    )
+    const out = await requestSignupCode(TOKEN, {
+      ...form,
+      location: {
+        hasPlace: true,
+        address: 'Calle 10 # 5-20, Bogotá',
+        point: { latitude: 4.65, longitude: -74.08 },
+        offersHomeService: true,
+      },
+    })
+    expect(out).toEqual({
+      kind: 'sent',
+      expiresInSeconds: 600,
+      resendInSeconds: 60,
+      point: { latitude: 4.6532, longitude: -74.0836 },
+    })
+    expect(postMock.mock.calls[0]![1].body).toMatchObject({
+      hasPhysicalLocation: true,
+      address: 'Calle 10 # 5-20, Bogotá',
+      latitude: 4.65,
+      longitude: -74.08,
+      offersHomeService: true,
+    })
+  })
+
+  it('sin punto no envía coordenadas y con «No» no envía dirección', async () => {
+    postMock.mockResolvedValue(res(200, undefined, { expiresInSeconds: 600, resendInSeconds: 60 }))
+    await requestSignupCode(TOKEN, {
+      ...form,
+      location: { hasPlace: true, address: 'Calle 1', point: null, offersHomeService: false },
+    })
+    const withAddress = postMock.mock.calls[0]![1].body
+    expect(withAddress).toMatchObject({ hasPhysicalLocation: true, address: 'Calle 1' })
+    expect(withAddress).not.toHaveProperty('latitude')
+    await requestSignupCode(TOKEN, {
+      ...form,
+      location: {
+        hasPlace: false,
+        address: 'Calle vieja',
+        point: { latitude: 1, longitude: 2 },
+        offersHomeService: true,
+      },
+    })
+    const noPlace = postMock.mock.calls[1]![1].body
+    expect(noPlace).toMatchObject({ hasPhysicalLocation: false, offersHomeService: true })
+    expect(noPlace).not.toHaveProperty('address')
+    expect(noPlace).not.toHaveProperty('latitude')
   })
 
   it.each([
@@ -181,6 +241,56 @@ describe('signupApi · registerWithInvite', () => {
     expect(body.get('code')).toBe('482913')
     expect(body.has('companyName')).toBe(false)
     expect(body.has('logo')).toBe(false)
+  })
+
+  it('el multipart del independiente lleva el lugar, el punto y el domicilio (DEC-202)', async () => {
+    postMock.mockResolvedValue(res(201))
+    await registerWithInvite(
+      TOKEN,
+      {
+        ...form,
+        location: {
+          hasPlace: true,
+          address: 'Calle 10 # 5-20, Bogotá',
+          point: { latitude: 4.6532, longitude: -74.0836 },
+          offersHomeService: true,
+        },
+      },
+      '482913',
+    )
+    const body = postMock.mock.calls[0]![1].bodySerializer(
+      postMock.mock.calls[0]![1].body,
+    ) as FormData
+    expect(body.get('hasPhysicalLocation')).toBe('true')
+    expect(body.get('address')).toBe('Calle 10 # 5-20, Bogotá')
+    expect(body.get('latitude')).toBe('4.6532')
+    expect(body.get('longitude')).toBe('-74.0836')
+    expect(body.get('offersHomeService')).toBe('true')
+  })
+
+  it('con «No» el multipart no lleva dirección ni punto, y la empresa no lleva nada de ubicación', async () => {
+    postMock.mockResolvedValue(res(201))
+    await registerWithInvite(
+      TOKEN,
+      {
+        ...form,
+        location: { hasPlace: false, address: '', point: null, offersHomeService: false },
+      },
+      '482913',
+    )
+    const noPlace = postMock.mock.calls[0]![1].bodySerializer(
+      postMock.mock.calls[0]![1].body,
+    ) as FormData
+    expect(noPlace.get('hasPhysicalLocation')).toBe('false')
+    expect(noPlace.get('offersHomeService')).toBe('false')
+    expect(noPlace.has('address')).toBe(false)
+    expect(noPlace.has('latitude')).toBe(false)
+    await registerWithInvite(TOKEN, form, '482913')
+    const company = postMock.mock.calls[1]![1].bodySerializer(
+      postMock.mock.calls[1]![1].body,
+    ) as FormData
+    expect(company.has('hasPhysicalLocation')).toBe(false)
+    expect(company.has('offersHomeService')).toBe(false)
   })
 
   it('adjunta el logo con su tipo', async () => {
