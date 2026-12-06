@@ -238,7 +238,7 @@ describe('SignupPage', () => {
     expect(codeMock.mock.calls[0]![1]).toMatchObject({ channel: 'whatsapp' })
     expect(wrapper.get('h1').text()).toBe('Confirma tu número')
     expect(wrapper.text()).toContain('por WhatsApp')
-    expect(wrapper.text()).toContain('+573001112233')
+    expect(wrapper.text()).toContain('+57 300 111 2233')
   })
 
   it('sin WhatsApp no hay selector de canal y se explica que el código llega al correo', async () => {

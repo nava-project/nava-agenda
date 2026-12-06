@@ -11,7 +11,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { BaseAlert, BaseButton, BaseInput, PhoneField } from '@/shared/ui'
-import { DEFAULT_PHONE_COUNTRY, composePhone } from '@/shared/model/phoneCountries'
+import { DEFAULT_PHONE_COUNTRY, composePhone, phoneParts } from '@/shared/model/phoneCountries'
 import {
   BRAND_ACCENTS,
   DEFAULT_BRAND_ACCENT,
@@ -218,9 +218,13 @@ function startCooldown(seconds: number) {
   }, 1_000)
 }
 
-const destination = computed(() =>
-  form.channel === 'whatsapp' ? normalizeRecoveryPhone(phone.value) : form.email.trim(),
-)
+// El número se muestra legible («+57 310 999 8877»), como en el resto de la app; viaja en E.164.
+const destination = computed(() => {
+  if (form.channel !== 'whatsapp') return form.email.trim()
+  const e164 = normalizeRecoveryPhone(phone.value)
+  const parts = phoneParts(e164)
+  return parts ? `${parts.dial} ${parts.national}` : e164
+})
 
 function currentForm() {
   return {
