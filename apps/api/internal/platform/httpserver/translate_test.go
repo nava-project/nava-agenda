@@ -246,3 +246,19 @@ func TestTranslate_GoneIsA410WithItsOwnCode(t *testing.T) {
 		t.Fatalf("Translate(Gone) = %+v", p)
 	}
 }
+
+func TestTranslate_VerificationCodeOutcomesAreThreeDistinct422(t *testing.T) {
+	for _, tc := range []struct {
+		err  error
+		code string
+	}{
+		{apperr.CodeWrong("incorrecto"), "code-wrong"},
+		{apperr.CodeExpired("vencido"), "code-expired"},
+		{apperr.CodeLocked("bloqueado"), "code-locked"},
+	} {
+		p := httpserver.Translate(tc.err, "req-9")
+		if p.Status != http.StatusUnprocessableEntity || p.Code != tc.code {
+			t.Fatalf("Translate(%v) = %d %q, quería 422 %q", tc.err, p.Status, p.Code, tc.code)
+		}
+	}
+}

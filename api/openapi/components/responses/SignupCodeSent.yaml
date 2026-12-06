@@ -1,0 +1,14 @@
+# 200 de POST /public/signup/{token}/code (issue #893): el código se envió.
+description: El código se envió al contacto elegido. No se creó nada.
+headers:
+  X-Request-Id:
+    $ref: '../headers/XRequestId.yaml'
+content:
+  application/json:
+    schema:
+      $ref: '../schemas/SignupCodeSent.yaml'
+    examples:
+      enviado:
+        value:
+          expiresInSeconds: 600
+          resendInSeconds: 60

@@ -138,6 +138,14 @@ const (
 	// KindUnavailable cubre una capacidad temporalmente no disponible (503): hoy,
 	// el envío por WhatsApp que Odin necesita sin configurar (HU-106).
 	KindUnavailable Kind = "unavailable"
+
+	// KindCodeWrong, KindCodeExpired y KindCodeLocked cubren el código de verificación del
+	// registro por invitación (DEC-201, 422): el código no coincide, no hay uno vigente o se
+	// agotaron los intentos. Tres códigos de proyecto distintos para que la pantalla sepa si
+	// puede volver a escribirlo (`code-wrong`) o debe pedir otro (`code-expired`, `code-locked`).
+	KindCodeWrong   Kind = "code_wrong"
+	KindCodeExpired Kind = "code_expired"
+	KindCodeLocked  Kind = "code_locked"
 )
 
 // Error es el error de aplicación que domain/servicios devuelven.
@@ -306,3 +314,12 @@ func As(err error) (*Error, bool) {
 	ok := errors.As(err, &appErr)
 	return appErr, ok
 }
+
+// CodeWrong construye el error de un código de verificación que no coincide (DEC-201).
+func CodeWrong(message string) *Error { return &Error{Kind: KindCodeWrong, Message: message} }
+
+// CodeExpired construye el error de un código vencido, ya usado o nunca pedido (DEC-201).
+func CodeExpired(message string) *Error { return &Error{Kind: KindCodeExpired, Message: message} }
+
+// CodeLocked construye el error de un código con los intentos agotados (DEC-201).
+func CodeLocked(message string) *Error { return &Error{Kind: KindCodeLocked, Message: message} }

@@ -1,8 +1,10 @@
--- Pruebas SQL del issue #889 (DEC-199): registro por invitación. Cubren privilegios (la
--- tabla no es accesible para la aplicación ni el worker; cada función es de un solo rol),
--- la forma del token, el vencimiento de 24 h como máximo, el consumo de un solo uso, el
--- correo repetido (no crea nada y el enlace sigue vigente), el enlace vencido y el
--- aislamiento entre el negocio nuevo y otro.
+-- Pruebas SQL de los issues #889 y #893 (DEC-199, DEC-201): registro por invitación con tipo de
+-- cuenta y código de verificación. Cubren privilegios (las tablas no son accesibles para la
+-- aplicación ni el worker; cada función es de un solo rol), la forma del token, el vencimiento
+-- de 24 h como máximo, el consumo de un solo uso, el código (correcto, erróneo, agotado, vencido,
+-- reenvío con espera, tope por contacto, uno nuevo invalida el anterior), el correo repetido (no
+-- crea nada ni gasta el código), los dos tipos de cuenta, el contacto verificado, el retiro de
+-- `company_name`, la purga y el aislamiento entre el negocio nuevo y otro.
 --
 -- Uso:
 --   psql "$DATABASE_TEST_URL" -v ON_ERROR_STOP=1 -f testdata/dos_negocios.sql
@@ -12,67 +14,90 @@
 
 \set ON_ERROR_STOP on
 
-\echo '=== Issue #889 · pruebas del registro por invitación ==='
+\echo '=== Issues #889/#893 · pruebas del registro por invitación ==='
 
 BEGIN;
+
+-- HMAC de mentira: la API calcula los verdaderos; aquí solo importa que sean hex de 64 y distintos.
+CREATE FUNCTION pg_temp.h(p_text text) RETURNS text LANGUAGE sql IMMUTABLE AS
+  $$ SELECT encode(sha256(convert_to(p_text, 'UTF8')), 'hex') $$;
+GRANT EXECUTE ON FUNCTION pg_temp.h(text) TO agenda_app, agenda_worker;
 
 DO $$
 DECLARE
   v_role text;
+  v_table text;
 BEGIN
   FOREACH v_role IN ARRAY ARRAY['agenda_app', 'agenda_worker']
   LOOP
-    IF has_table_privilege(v_role, 'signup_invite', 'SELECT')
-       OR has_table_privilege(v_role, 'signup_invite', 'INSERT')
-       OR has_table_privilege(v_role, 'signup_invite', 'UPDATE')
-       OR has_table_privilege(v_role, 'signup_invite', 'DELETE') THEN
-      RAISE EXCEPTION '% no debe tener acceso directo a signup_invite (DEC-040).', v_role;
-    END IF;
+    FOREACH v_table IN ARRAY ARRAY['signup_invite', 'signup_challenge']
+    LOOP
+      IF has_table_privilege(v_role, v_table, 'SELECT')
+         OR has_table_privilege(v_role, v_table, 'INSERT')
+         OR has_table_privilege(v_role, v_table, 'UPDATE')
+         OR has_table_privilege(v_role, v_table, 'DELETE') THEN
+        RAISE EXCEPTION '% no debe tener acceso directo a % (DEC-040).', v_role, v_table;
+      END IF;
+      IF NOT (SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE relname = v_table) THEN
+        RAISE EXCEPTION '% debe tener RLS habilitada y forzada.', v_table;
+      END IF;
+    END LOOP;
   END LOOP;
-  IF NOT (SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE relname = 'signup_invite') THEN
-    RAISE EXCEPTION 'signup_invite debe tener RLS habilitada y forzada.';
+  IF NOT has_function_privilege('agenda_worker', 'signup_invite_create(text, integer, text)', 'EXECUTE')
+     OR has_function_privilege('agenda_app', 'signup_invite_create(text, integer, text)', 'EXECUTE')
+     OR NOT has_function_privilege('agenda_worker', 'signup_challenge_purge_expired(integer)', 'EXECUTE')
+     OR has_function_privilege('agenda_app', 'signup_challenge_purge_expired(integer)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'crear invitaciones y purgar retos es exclusivo de agenda_worker.';
   END IF;
-  IF NOT has_function_privilege('agenda_worker', 'signup_invite_create(text, integer)', 'EXECUTE')
-     OR has_function_privilege('agenda_app', 'signup_invite_create(text, integer)', 'EXECUTE') THEN
-    RAISE EXCEPTION 'crear invitaciones es exclusivo de agenda_worker.';
-  END IF;
-  IF NOT has_function_privilege('agenda_app', 'signup_invite_is_valid(text)', 'EXECUTE')
+  IF NOT has_function_privilege('agenda_app', 'signup_invite_account_type(text)', 'EXECUTE')
+     OR NOT has_function_privilege('agenda_app', 'signup_email_taken(text)', 'EXECUTE')
+     OR NOT has_function_privilege('agenda_app', 'signup_challenge_request(text, text, text, text, integer, integer, integer, integer)', 'EXECUTE')
      OR NOT has_function_privilege('agenda_app',
-          'signup_invite_redeem(text, text, text, text, text, text, text, text, text, bytea)', 'EXECUTE')
-     OR has_function_privilege('agenda_worker', 'signup_invite_is_valid(text)', 'EXECUTE')
+          'signup_invite_redeem(text, text, text, text, text, text, text, text, bytea, text, text, text, integer)', 'EXECUTE')
+     OR has_function_privilege('agenda_worker', 'signup_invite_account_type(text)', 'EXECUTE')
+     OR has_function_privilege('agenda_worker', 'signup_email_taken(text)', 'EXECUTE')
+     OR has_function_privilege('agenda_worker', 'signup_challenge_request(text, text, text, text, integer, integer, integer, integer)', 'EXECUTE')
      OR has_function_privilege('agenda_worker',
-          'signup_invite_redeem(text, text, text, text, text, text, text, text, text, bytea)', 'EXECUTE') THEN
-    RAISE EXCEPTION 'consultar y consumir invitaciones es exclusivo de agenda_app.';
+          'signup_invite_redeem(text, text, text, text, text, text, text, text, bytea, text, text, text, integer)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'consultar, pedir código y consumir invitaciones es exclusivo de agenda_app.';
+  END IF;
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'business' AND column_name = 'company_name') THEN
+    RAISE EXCEPTION 'business.company_name se retiró (DEC-201).';
   END IF;
 END
 $$;
 
 -- Invitaciones de prueba, creadas como lo hace el comando interno.
-SET LOCAL ROLE agenda_worker;
 CREATE TEMP TABLE _exp (label text, expires_at timestamptz) ON COMMIT DROP;
-RESET ROLE;
 GRANT ALL ON _exp TO agenda_worker;
 SET LOCAL ROLE agenda_worker;
-INSERT INTO _exp SELECT 'a', signup_invite_create(repeat('a', 64), 24);
-INSERT INTO _exp SELECT 'b', signup_invite_create(repeat('b', 64), 1);
-INSERT INTO _exp SELECT 'c', signup_invite_create(repeat('c', 64), 2);
-INSERT INTO _exp SELECT 'd', signup_invite_create(repeat('d', 64), 2);
+INSERT INTO _exp SELECT 'a', signup_invite_create(repeat('a', 64), 24, 'empresa');
+INSERT INTO _exp SELECT 'b', signup_invite_create(repeat('b', 64), 1, 'empresa');
+INSERT INTO _exp SELECT 'c', signup_invite_create(repeat('c', 64), 2, 'empresa');
+INSERT INTO _exp SELECT 'd', signup_invite_create(repeat('d', 64), 2, 'independiente');
+INSERT INTO _exp SELECT 'g', signup_invite_create(repeat('0', 64), 2, 'empresa');
 DO $$
 BEGIN
   BEGIN
-    PERFORM signup_invite_create(repeat('e', 64), 25);
+    PERFORM signup_invite_create(repeat('e', 64), 25, 'empresa');
     RAISE EXCEPTION 'debía rechazar más de 24 horas';
   EXCEPTION WHEN raise_exception THEN
     IF SQLERRM = 'debía rechazar más de 24 horas' THEN RAISE; END IF;
   END;
   BEGIN
-    PERFORM signup_invite_create('no-es-un-hash', 2);
+    PERFORM signup_invite_create('no-es-un-hash', 2, 'empresa');
     RAISE EXCEPTION 'debía rechazar un token que no es SHA-256';
   EXCEPTION WHEN raise_exception THEN
     IF SQLERRM = 'debía rechazar un token que no es SHA-256' THEN RAISE; END IF;
   END;
   BEGIN
-    PERFORM signup_invite_create(repeat('a', 64), 2);
+    PERFORM signup_invite_create(repeat('e', 64), 2, 'jefe');
+    RAISE EXCEPTION 'debía rechazar un tipo desconocido';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM = 'debía rechazar un tipo desconocido' THEN RAISE; END IF;
+  END;
+  BEGIN
+    PERFORM signup_invite_create(repeat('a', 64), 2, 'empresa');
     RAISE EXCEPTION 'un token repetido no puede crearse dos veces';
   EXCEPTION WHEN unique_violation THEN NULL;
   END;
@@ -93,36 +118,117 @@ SET LOCAL ROLE agenda_app;
 
 DO $$
 DECLARE
-  v_outcome    text;
+  v_outcome text;
+  v_retry   integer;
+  c_dueno   text := pg_temp.h('correo|nuevo.dueno@ejemplo.test');
 BEGIN
-  IF NOT signup_invite_is_valid(repeat('a', 64)) THEN
-    RAISE EXCEPTION 'una invitación recién creada es vigente.';
+  IF signup_invite_account_type(repeat('a', 64)) IS DISTINCT FROM 'empresa'
+     OR signup_invite_account_type(repeat('d', 64)) IS DISTINCT FROM 'independiente' THEN
+    RAISE EXCEPTION 'el tipo de la invitación se lee por su hash.';
   END IF;
-  IF signup_invite_is_valid(repeat('9', 64)) THEN
-    RAISE EXCEPTION 'un token inexistente no es vigente.';
+  IF signup_invite_account_type(repeat('9', 64)) IS NOT NULL THEN
+    RAISE EXCEPTION 'un token inexistente no tiene tipo.';
   END IF;
 
-  -- Registro completo con logo.
-  v_outcome := signup_invite_redeem(repeat('a', 64), 'Nuevo.Dueno@Ejemplo.Test', '+573001112233',
-    'Dueña Nueva', repeat('h', 64), 'Vibras', 'Vibras S.A.S.', 'emerald', 'image/png', '\x89504e47'::bytea);
-  IF v_outcome <> 'created' THEN RAISE EXCEPTION 'debía crear la cuenta, dio %', v_outcome; END IF;
+  -- Sin código no hay cuenta, y el enlace sigue vigente.
+  IF signup_invite_redeem(repeat('a', 64), 'Nuevo.Dueno@Ejemplo.Test', '+573001112233', 'Dueña Nueva', repeat('h', 64),
+       'Vibras', 'emerald', 'image/png', '\x89504e47'::bytea, 'email', c_dueno, pg_temp.h('123456'), 5) <> 'code_expired' THEN
+    RAISE EXCEPTION 'sin un código pedido no se crea la cuenta.';
+  END IF;
 
-  -- El mismo enlace no sirve dos veces.
-  IF signup_invite_is_valid(repeat('a', 64)) THEN
+  -- Pedir código: el primero se crea; el reenvío inmediato espera.
+  SELECT outcome, retry_after INTO v_outcome, v_retry FROM signup_challenge_request(
+    repeat('a', 64), 'email', c_dueno, pg_temp.h('111111'), 600, 60, 3, 900);
+  IF v_outcome <> 'created' THEN RAISE EXCEPTION 'debía registrar la solicitud, dio %', v_outcome; END IF;
+  SELECT outcome, retry_after INTO v_outcome, v_retry FROM signup_challenge_request(
+    repeat('a', 64), 'email', c_dueno, pg_temp.h('222222'), 600, 60, 3, 900);
+  IF v_outcome <> 'cooldown' OR v_retry < 1 OR v_retry > 60 THEN
+    RAISE EXCEPTION 'el reenvío inmediato debía esperar, dio % (%)', v_outcome, v_retry;
+  END IF;
+  -- Una invitación inexistente no registra solicitudes.
+  SELECT outcome INTO v_outcome FROM signup_challenge_request(
+    repeat('9', 64), 'email', c_dueno, pg_temp.h('111111'), 600, 60, 3, 900);
+  IF v_outcome <> 'invalid_link' THEN RAISE EXCEPTION 'un enlace inexistente no pide código.'; END IF;
+
+  -- Código erróneo: cuenta un intento y NO gasta la invitación.
+  IF signup_invite_redeem(repeat('a', 64), 'Nuevo.Dueno@Ejemplo.Test', '+573001112233', 'Dueña Nueva', repeat('h', 64),
+       'Vibras', 'emerald', 'image/png', '\x89504e47'::bytea, 'email', c_dueno, pg_temp.h('000000'), 5) <> 'code_wrong' THEN
+    RAISE EXCEPTION 'un código erróneo se rechaza.';
+  END IF;
+  IF signup_invite_account_type(repeat('a', 64)) IS NULL THEN
+    RAISE EXCEPTION 'un código erróneo no gasta la invitación.';
+  END IF;
+  -- Un código de otro contacto tampoco sirve (el de WhatsApp no abre el de correo).
+  IF signup_invite_redeem(repeat('a', 64), 'Nuevo.Dueno@Ejemplo.Test', '+573001112233', 'Dueña Nueva', repeat('h', 64),
+       'Vibras', 'emerald', 'image/png', '\x89504e47'::bytea, 'whatsapp', pg_temp.h('tel|+573001112233'), pg_temp.h('111111'), 5) <> 'code_expired' THEN
+    RAISE EXCEPTION 'un código no sirve para otro canal ni otro contacto.';
+  END IF;
+
+  -- Código correcto por correo: crea todo; el correo queda verificado y el teléfono no.
+  IF signup_invite_redeem(repeat('a', 64), 'Nuevo.Dueno@Ejemplo.Test', '+573001112233', 'Dueña Nueva', repeat('h', 64),
+       'Vibras', 'emerald', 'image/png', '\x89504e47'::bytea, 'email', c_dueno, pg_temp.h('111111'), 5) <> 'created' THEN
+    RAISE EXCEPTION 'con el código correcto debía crear la cuenta.';
+  END IF;
+
+  -- El mismo enlace no sirve dos veces, ni con el mismo código.
+  IF signup_invite_account_type(repeat('a', 64)) IS NOT NULL THEN
     RAISE EXCEPTION 'una invitación usada deja de ser vigente.';
   END IF;
   IF signup_invite_redeem(repeat('a', 64), 'otra@ejemplo.test', '+573001112244', 'Otra', repeat('h', 64),
-       'Otro', NULL, 'brass', NULL, NULL) <> 'invalid_link' THEN
+       'Otro', 'brass', NULL, NULL, 'email', c_dueno, pg_temp.h('111111'), 5) <> 'invalid_link' THEN
     RAISE EXCEPTION 'un enlace usado no vuelve a registrar.';
   END IF;
+END
+$$;
 
-  -- Correo repetido (sin importar mayúsculas): no crea nada y el enlace sigue vigente.
+-- Reenvío: uno nuevo invalida el anterior; el tope por contacto; los intentos se agotan; el correo repetido.
+DO $$
+DECLARE
+  v_outcome text;
+  v_retry   integer;
+  c_copia   text := pg_temp.h('correo|nuevo.dueno@ejemplo.test');
+BEGIN
+  -- Invitación 'b': código pedido, vencido a mano más abajo.
+  PERFORM signup_challenge_request(repeat('b', 64), 'email', c_copia, pg_temp.h('333333'), 600, 0, 3, 900);
+  PERFORM signup_challenge_request(repeat('b', 64), 'email', c_copia, pg_temp.h('444444'), 600, 0, 3, 900);
+  -- El primero (333333) quedó invalidado por el segundo.
   IF signup_invite_redeem(repeat('b', 64), 'NUEVO.DUENO@ejemplo.test', '+573001112255', 'Copia', repeat('h', 64),
-       'Copia', NULL, 'brass', NULL, NULL) <> 'email_taken' THEN
+       'Copia', 'brass', NULL, NULL, 'email', c_copia, pg_temp.h('333333'), 5) <> 'code_wrong' THEN
+    RAISE EXCEPTION 'pedir otro código invalida el anterior.';
+  END IF;
+  -- Con el vigente y un correo ya registrado: no crea nada y el enlace sigue vigente.
+  IF signup_invite_redeem(repeat('b', 64), 'NUEVO.DUENO@ejemplo.test', '+573001112255', 'Copia', repeat('h', 64),
+       'Copia', 'brass', NULL, NULL, 'email', c_copia, pg_temp.h('444444'), 5) <> 'email_taken' THEN
     RAISE EXCEPTION 'un correo repetido se rechaza.';
   END IF;
-  IF NOT signup_invite_is_valid(repeat('b', 64)) THEN
+  IF signup_invite_account_type(repeat('b', 64)) IS NULL THEN
     RAISE EXCEPTION 'con correo repetido el enlace sigue vigente.';
+  END IF;
+  -- Un correo ya registrado no gastó el código: con otro correo distinto no aplica (otro contacto).
+  IF NOT signup_email_taken('NUEVO.DUENO@ejemplo.test') OR signup_email_taken('libre@ejemplo.test') THEN
+    RAISE EXCEPTION 'signup_email_taken distingue correos con cuenta.';
+  END IF;
+
+  -- Tope por contacto: la tercera solicitud entra, la cuarta no.
+  PERFORM signup_challenge_request(repeat('b', 64), 'email', c_copia, pg_temp.h('555555'), 600, 0, 3, 900);
+  SELECT outcome, retry_after INTO v_outcome, v_retry FROM signup_challenge_request(
+    repeat('b', 64), 'email', c_copia, pg_temp.h('666666'), 600, 0, 3, 900);
+  IF v_outcome <> 'contact_limit' OR v_retry < 1 OR v_retry > 900 THEN
+    RAISE EXCEPTION 'el tope por contacto debía cortar la cuarta solicitud, dio % (%)', v_outcome, v_retry;
+  END IF;
+
+  -- Intentos: con 3 como máximo, el tercer error bloquea y luego ni el correcto sirve.
+  IF signup_invite_redeem(repeat('b', 64), 'libre@ejemplo.test', '+573001112255', 'Libre', repeat('h', 64),
+       'Libre', 'brass', NULL, NULL, 'email', c_copia, pg_temp.h('x1'), 3) <> 'code_wrong'
+     OR signup_invite_redeem(repeat('b', 64), 'libre@ejemplo.test', '+573001112255', 'Libre', repeat('h', 64),
+       'Libre', 'brass', NULL, NULL, 'email', c_copia, pg_temp.h('x2'), 3) <> 'code_wrong'
+     OR signup_invite_redeem(repeat('b', 64), 'libre@ejemplo.test', '+573001112255', 'Libre', repeat('h', 64),
+       'Libre', 'brass', NULL, NULL, 'email', c_copia, pg_temp.h('x3'), 3) <> 'code_locked' THEN
+    RAISE EXCEPTION 'los intentos se agotan al llegar al máximo.';
+  END IF;
+  IF signup_invite_redeem(repeat('b', 64), 'libre@ejemplo.test', '+573001112255', 'Libre', repeat('h', 64),
+       'Libre', 'brass', NULL, NULL, 'email', c_copia, pg_temp.h('555555'), 3) <> 'code_locked' THEN
+    RAISE EXCEPTION 'agotados los intentos ni el código correcto sirve.';
   END IF;
 END
 $$;
@@ -138,26 +244,78 @@ BEGIN
   SELECT business_id, staff_user_id INTO v_biz, v_user FROM signup_invite WHERE token_hash = repeat('a', 64);
   IF v_biz IS NULL OR v_user IS NULL THEN RAISE EXCEPTION 'la invitación usada guarda qué creó.'; END IF;
 
-  IF NOT EXISTS (SELECT 1 FROM business WHERE id = v_biz AND name = 'Vibras' AND company_name = 'Vibras S.A.S.'
+  IF NOT EXISTS (SELECT 1 FROM business WHERE id = v_biz AND name = 'Vibras'
                    AND brand_accent = 'emerald' AND public_slug IS NULL AND contact_email IS NULL AND contact_phone IS NULL) THEN
-    RAISE EXCEPTION 'el negocio nuevo lleva su nombre, empresa y color, sin slug ni contacto público.';
+    RAISE EXCEPTION 'el negocio nuevo lleva su nombre y color, sin slug ni contacto público.';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM staff_user WHERE id = v_user AND business_id = v_biz
-                   AND email = 'nuevo.dueno@ejemplo.test' AND phone = '+573001112233' AND phone_verified_at IS NULL AND is_active) THEN
-    RAISE EXCEPTION 'el dueño se crea con el correo en minúsculas y el teléfono sin verificar.';
+                   AND email = 'nuevo.dueno@ejemplo.test' AND phone = '+573001112233'
+                   AND email_verified_at IS NOT NULL AND phone_verified_at IS NULL AND is_active) THEN
+    RAISE EXCEPTION 'el dueño se crea con el correo en minúsculas verificado y el teléfono sin verificar.';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM staff_credential WHERE staff_user_id = v_user AND password_algorithm = 'argon2id') THEN
     RAISE EXCEPTION 'el dueño tiene credencial.';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM staff_user_role WHERE staff_user_id = v_user AND role = 'empresa') THEN
-    RAISE EXCEPTION 'el dueño tiene el rol empresa (DEC-134).';
+  IF NOT EXISTS (SELECT 1 FROM staff_user_role WHERE staff_user_id = v_user AND role = 'empresa')
+     OR EXISTS (SELECT 1 FROM staff_user_role WHERE staff_user_id = v_user AND role <> 'empresa') THEN
+    RAISE EXCEPTION 'el dueño de una invitación de empresa solo tiene el rol empresa (DEC-134).';
+  END IF;
+  IF EXISTS (SELECT 1 FROM professional WHERE business_id = v_biz) THEN
+    RAISE EXCEPTION 'una cuenta de empresa nace sin fichas de profesional.';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM business_logo WHERE business_id = v_biz AND content_type = 'image/png') THEN
     RAISE EXCEPTION 'el logo se guarda con el negocio.';
   END IF;
+  IF NOT EXISTS (SELECT 1 FROM signup_challenge WHERE consumed_at IS NOT NULL AND invite_id =
+                   (SELECT id FROM signup_invite WHERE token_hash = repeat('a', 64))) THEN
+    RAISE EXCEPTION 'el código verificado queda consumido.';
+  END IF;
   -- El registro fallido por correo repetido no dejó ningún negocio huérfano.
-  IF EXISTS (SELECT 1 FROM business WHERE name IN ('Copia', 'Otro')) THEN
+  IF EXISTS (SELECT 1 FROM business WHERE name IN ('Copia', 'Otro', 'Libre')) THEN
     RAISE EXCEPTION 'un registro rechazado no debe dejar un negocio.';
+  END IF;
+  -- Sin datos en claro en el reto.
+  IF EXISTS (SELECT 1 FROM signup_challenge WHERE code_hash !~ '^[0-9a-f]{64}$' OR contact_hash !~ '^[0-9a-f]{64}$') THEN
+    RAISE EXCEPTION 'el reto solo guarda HMAC.';
+  END IF;
+END
+$$;
+
+-- Cuenta independiente por WhatsApp: rol independiente, ficha vinculada y teléfono verificado.
+SET LOCAL ROLE agenda_app;
+DO $$
+BEGIN
+  PERFORM signup_challenge_request(repeat('d', 64), 'whatsapp', pg_temp.h('tel|+573009998877'), pg_temp.h('777777'), 600, 60, 3, 900);
+  IF signup_invite_redeem(repeat('d', 64), 'solo@ejemplo.test', '+573009998877', 'Barbero Solo', repeat('h', 64),
+       'Negocio de Barbero Solo', 'brass', NULL, NULL, 'whatsapp', pg_temp.h('tel|+573009998877'), pg_temp.h('777777'), 5) <> 'created' THEN
+    RAISE EXCEPTION 'la invitación independiente debía crear la cuenta.';
+  END IF;
+END
+$$;
+RESET ROLE;
+
+DO $$
+DECLARE
+  v_biz  uuid;
+  v_user uuid;
+BEGIN
+  SELECT business_id, staff_user_id INTO v_biz, v_user FROM signup_invite WHERE token_hash = repeat('d', 64);
+  IF NOT EXISTS (SELECT 1 FROM staff_user WHERE id = v_user AND phone_verified_at IS NOT NULL AND email_verified_at IS NULL) THEN
+    RAISE EXCEPTION 'por WhatsApp queda verificado el teléfono y no el correo.';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM staff_user_role WHERE staff_user_id = v_user AND role = 'independiente')
+     OR EXISTS (SELECT 1 FROM staff_user_role WHERE staff_user_id = v_user AND role <> 'independiente') THEN
+    RAISE EXCEPTION 'el independiente solo tiene el rol independiente (DEC-134).';
+  END IF;
+  IF (SELECT count(*) FROM professional WHERE business_id = v_biz AND staff_user_id = v_user AND full_name = 'Barbero Solo') <> 1
+     OR (SELECT count(*) FROM professional WHERE business_id = v_biz) <> 1 THEN
+    RAISE EXCEPTION 'el negocio independiente nace con UNA ficha vinculada a su dueño.';
+  END IF;
+  -- Cambiar el correo anula su verificación (como el teléfono).
+  UPDATE staff_user SET email = 'otro.solo@ejemplo.test', email_verified_at = now() WHERE id = v_user;
+  UPDATE staff_user SET email = 'solo.nuevo@ejemplo.test' WHERE id = v_user;
+  IF (SELECT email_verified_at FROM staff_user WHERE id = v_user) IS NOT NULL THEN
+    RAISE EXCEPTION 'un correo nuevo no hereda la verificación del anterior.';
   END IF;
 END
 $$;
@@ -186,22 +344,52 @@ BEGIN
 END
 $$;
 
--- Vencimiento: una invitación vencida no registra ni es vigente.
+-- Vencimiento: una invitación vencida no registra ni pide códigos; un código vencido no sirve.
+SET LOCAL ROLE agenda_app;
+SELECT outcome FROM signup_challenge_request(repeat('0', 64), 'email', pg_temp.h('correo|tarde@ejemplo.test'), pg_temp.h('888888'), 600, 60, 3, 900);
+RESET ROLE;
+UPDATE signup_challenge SET created_at = now() - interval '20 minutes', expires_at = now() - interval '10 minutes'
+ WHERE invite_id = (SELECT id FROM signup_invite WHERE token_hash = repeat('0', 64));
 UPDATE signup_invite SET created_at = now() - interval '3 hours', expires_at = now() - interval '1 hour'
  WHERE token_hash = repeat('c', 64);
 SET LOCAL ROLE agenda_app;
 DO $$
 BEGIN
-  IF signup_invite_is_valid(repeat('c', 64)) THEN RAISE EXCEPTION 'una invitación vencida no es vigente.'; END IF;
+  IF signup_invite_account_type(repeat('c', 64)) IS NOT NULL THEN RAISE EXCEPTION 'una invitación vencida no es vigente.'; END IF;
   IF signup_invite_redeem(repeat('c', 64), 'tarde@ejemplo.test', '+573001112266', 'Tarde', repeat('h', 64),
-       'Tarde', NULL, 'brass', NULL, NULL) <> 'invalid_link' THEN
+       'Tarde', 'brass', NULL, NULL, 'email', pg_temp.h('correo|tarde@ejemplo.test'), pg_temp.h('888888'), 5) <> 'invalid_link' THEN
     RAISE EXCEPTION 'una invitación vencida no registra.';
+  END IF;
+  IF (SELECT outcome FROM signup_challenge_request(repeat('c', 64), 'email', pg_temp.h('x'), pg_temp.h('y'), 600, 60, 3, 900)) <> 'invalid_link' THEN
+    RAISE EXCEPTION 'una invitación vencida no pide códigos.';
+  END IF;
+  -- Invitación vigente ('0') con el código vencido: se pide uno nuevo.
+  IF signup_invite_redeem(repeat('0', 64), 'tarde@ejemplo.test', '+573001112266', 'Tarde', repeat('h', 64),
+       'Tarde', 'brass', NULL, NULL, 'email', pg_temp.h('correo|tarde@ejemplo.test'), pg_temp.h('888888'), 5) <> 'code_expired' THEN
+    RAISE EXCEPTION 'un código vencido no crea la cuenta.';
+  END IF;
+  IF signup_invite_account_type(repeat('0', 64)) IS NULL THEN
+    RAISE EXCEPTION 'un código vencido no gasta la invitación.';
   END IF;
 END
 $$;
 RESET ROLE;
 
--- El tope de 24 h también lo exige la tabla, no solo la función.
+-- Purga: solo los vencidos hace más de una hora, y solo el worker.
+UPDATE signup_challenge SET created_at = now() - interval '3 hours', expires_at = now() - interval '2 hours'
+ WHERE invite_id = (SELECT id FROM signup_invite WHERE token_hash = repeat('0', 64));
+SET LOCAL ROLE agenda_worker;
+DO $$
+DECLARE
+  v_deleted integer;
+BEGIN
+  v_deleted := signup_challenge_purge_expired(100);
+  IF v_deleted <> 1 THEN RAISE EXCEPTION 'la purga borra solo el reto vencido hace más de una hora, borró %', v_deleted; END IF;
+END
+$$;
+RESET ROLE;
+
+-- El tope de 24 h y la forma del tipo también los exige la tabla, no solo la función.
 DO $$
 BEGIN
   BEGIN
@@ -210,9 +398,15 @@ BEGIN
     RAISE EXCEPTION 'la tabla debía rechazar un vencimiento de más de 24 horas';
   EXCEPTION WHEN check_violation THEN NULL;
   END;
+  BEGIN
+    INSERT INTO signup_invite (token_hash, expires_at, account_type)
+    VALUES (repeat('f', 64), now() + interval '1 hour', 'otro');
+    RAISE EXCEPTION 'la tabla debía rechazar un tipo desconocido';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
 END
 $$;
 
 ROLLBACK;
 
-\echo '=== Issue #889 · todas las pruebas pasaron ==='
+\echo '=== Issues #889/#893 · todas las pruebas pasaron ==='

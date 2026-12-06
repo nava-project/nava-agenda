@@ -1,11 +1,14 @@
 <script setup lang="ts">
-// Registro por invitación (issue #889, DEC-199). Quien recibe el enlace `/registro/<token>`
-// crea aquí su cuenta de dueño y su negocio. La página es dueña del estado: comprueba el
-// enlace al entrar (un enlace usado, vencido o inexistente muestra el mismo aviso), valida
-// la forma en cliente —la política real de contraseña y el correo único los decide el
-// servidor— y, al terminar, NO inicia sesión: ofrece «Iniciar sesión» y recuerda que el
-// enlace público se activa en Configuración › Enlace.
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+// Registro por invitación (issue #889, DEC-199; v2 en #893, DEC-201). Quien recibe el enlace
+// `/registro/<token>` crea aquí su cuenta y su negocio en dos pasos: el formulario («Enviar
+// código») y el código de 6 dígitos que llega al correo o al WhatsApp elegido; solo al verificarlo
+// se crea la cuenta y se gasta el enlace. La página es dueña del estado: comprueba el enlace al
+// entrar (un enlace usado, vencido o inexistente muestra el mismo aviso; uno vigente dice si crea
+// una cuenta de empresa o de independiente, y la pantalla adapta sus textos), valida la forma en
+// cliente —la política real de contraseña y el correo único los decide el servidor— y, al terminar,
+// NO inicia sesión: ofrece «Iniciar sesión». El formulario no sale del navegador hasta enviar el
+// código; el servidor no guarda nada de él antes de la verificación.
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { BaseAlert, BaseButton, BaseInput, PhoneField } from '@/shared/ui'
 import { DEFAULT_PHONE_COUNTRY, composePhone } from '@/shared/model/phoneCountries'
@@ -20,11 +23,20 @@ import {
   type PrepareLogoFailure,
 } from '@/shared/model/prepareLogo'
 import AuthSplitLayout from '../components/AuthSplitLayout.vue'
-import { checkSignupLink, registerWithInvite } from '../api/signupApi'
+import PasswordStrengthMeter from '../components/PasswordStrengthMeter.vue'
+import SignupCodeStep from '../components/SignupCodeStep.vue'
+import {
+  checkSignupLink,
+  registerWithInvite,
+  requestSignupCode,
+  type SignupAccountType,
+  type SignupChannel,
+} from '../api/signupApi'
 import { notifyConnectionLost, notifyUnexpectedError } from '../model/authFeedback'
 import {
   normalizeRecoveryPhone,
   validateNewPassword,
+  validateRecoveryCode,
   validateRecoveryEmail,
   validateRecoveryPhone,
 } from '../validation/recoveryValidation'
@@ -32,17 +44,48 @@ import {
 const props = defineProps<{ token: string }>()
 const router = useRouter()
 
-type Stage = 'checking' | 'form' | 'gone' | 'busy-link' | 'done'
+type Stage = 'checking' | 'form' | 'code' | 'gone' | 'busy-link' | 'done'
 const stage = ref<Stage>('checking')
 const submitting = ref(false)
+
+// Del enlace: qué cuenta crea y por dónde puede llegar el código.
+const accountType = ref<SignupAccountType>('empresa')
+const channels = ref<SignupChannel[]>(['email'])
+
+const COPY = {
+  empresa: {
+    tagline: 'Tu negocio, listo para recibir reservas.',
+    title: 'Crea tu cuenta',
+    lead: 'Registra tu negocio y a tu equipo en Nava Agenda. Te toma un par de minutos.',
+    legend: 'Tu negocio (opcional)',
+    businessLabel: 'Nombre del negocio',
+    businessHint: 'Si lo dejas vacío usamos «Negocio de» y tu nombre.',
+    doneLead:
+      'Ya puedes entrar con tu correo y tu contraseña. Tu enlace público de reservas se activa en',
+    doneTail: 'Configuración › Enlace',
+  },
+  independiente: {
+    tagline: 'Tu agenda, a tu manera.',
+    title: 'Crea tu cuenta',
+    lead: 'Tu agenda para trabajar por tu cuenta: tus turnos, tus servicios y tu enlace de reservas.',
+    legend: 'Tu marca (opcional)',
+    businessLabel: 'Nombre con el que te encuentran',
+    businessHint: 'Si lo dejas vacío usamos «Negocio de» y tu nombre.',
+    doneLead:
+      'Tu perfil de profesional ya está creado. Entra con tu correo y tu contraseña, agrega tus servicios y tu horario, y activa tu enlace público en',
+    doneTail: 'Configuración › Enlace',
+  },
+} as const
+const copy = computed(() => COPY[accountType.value])
 
 const form = reactive({
   email: '',
   fullName: '',
   password: '',
+  passwordConfirmation: '',
   businessName: '',
-  companyName: '',
   brandAccent: DEFAULT_BRAND_ACCENT as BrandAccentKey,
+  channel: 'email' as SignupChannel,
 })
 const phoneCountryIso = ref(DEFAULT_PHONE_COUNTRY)
 const phoneNational = ref('')
@@ -50,12 +93,26 @@ const phone = computed(() =>
   phoneNational.value === '' ? '' : composePhone(phoneCountryIso.value, phoneNational.value),
 )
 
-const errors = reactive<{ email?: string; phone?: string; fullName?: string; password?: string }>(
-  {},
-)
+const errors = reactive<{
+  email?: string
+  phone?: string
+  fullName?: string
+  password?: string
+  passwordConfirmation?: string
+}>({})
 const attempted = ref(false)
+const confirmTouched = ref(false)
 const formError = ref('')
 const emailTaken = ref(false)
+
+// El aviso del servidor vive arriba del formulario; quien pulsó «Enviar código» abajo no lo vería.
+watch(formError, async (message) => {
+  if (!message) return
+  await nextTick()
+  document
+    .getElementById('signup-form-error')
+    ?.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
+})
 
 // Logo opcional: se reduce en el navegador (como en Configuración) y viaja con el formulario.
 const logoBlob = ref<Blob | null>(null)
@@ -102,17 +159,81 @@ function removeLogo() {
   logoFailed.value = false
 }
 
+// La confirmación se compara en vivo en cuanto la persona la toca, y al enviar siempre.
+function confirmationError(): string | undefined {
+  if (!form.passwordConfirmation) return 'Confirma tu contraseña.'
+  if (form.passwordConfirmation !== form.password) return 'Las contraseñas no coinciden.'
+  return undefined
+}
+
 function validate() {
   errors.email = validateRecoveryEmail(form.email)
   errors.phone = validateRecoveryPhone(phone.value)
   errors.fullName = form.fullName.trim() ? undefined : 'Escribe tu nombre.'
   errors.password = validateNewPassword(form.password, form.email)
-  return !errors.email && !errors.phone && !errors.fullName && !errors.password
+  errors.passwordConfirmation = confirmationError()
+  return (
+    !errors.email &&
+    !errors.phone &&
+    !errors.fullName &&
+    !errors.password &&
+    !errors.passwordConfirmation
+  )
 }
 
 function onInput() {
   emailTaken.value = false
   if (attempted.value) validate()
+  else if (confirmTouched.value) errors.passwordConfirmation = confirmationError()
+}
+
+function onConfirmInput() {
+  confirmTouched.value = true
+  errors.passwordConfirmation = confirmationError()
+}
+
+// ── Código ──────────────────────────────────────────────────────────────────
+const code = ref('')
+const codeError = ref('')
+const codeNote = ref('')
+const resending = ref(false)
+const resendRemaining = ref(0)
+const resendTotal = ref(60)
+const cooldownRound = ref(0)
+let cooldownTimer: ReturnType<typeof setInterval> | undefined
+
+function stopCooldown() {
+  if (cooldownTimer) clearInterval(cooldownTimer)
+  cooldownTimer = undefined
+}
+
+function startCooldown(seconds: number) {
+  stopCooldown()
+  resendTotal.value = seconds
+  resendRemaining.value = seconds
+  cooldownRound.value += 1
+  cooldownTimer = setInterval(() => {
+    resendRemaining.value = Math.max(0, resendRemaining.value - 1)
+    if (resendRemaining.value === 0) stopCooldown()
+  }, 1_000)
+}
+
+const destination = computed(() =>
+  form.channel === 'whatsapp' ? normalizeRecoveryPhone(phone.value) : form.email.trim(),
+)
+
+function currentForm() {
+  return {
+    email: form.email,
+    phone: normalizeRecoveryPhone(phone.value),
+    fullName: form.fullName,
+    password: form.password,
+    passwordConfirmation: form.passwordConfirmation,
+    businessName: form.businessName,
+    brandAccent: form.brandAccent,
+    logo: logoBlob.value,
+    channel: form.channel,
+  }
 }
 
 async function loadLink() {
@@ -120,6 +241,9 @@ async function loadLink() {
   const outcome = await checkSignupLink(props.token)
   switch (outcome.kind) {
     case 'valid':
+      accountType.value = outcome.accountType
+      channels.value = outcome.channels
+      if (!outcome.channels.includes(form.channel)) form.channel = 'email'
       stage.value = 'form'
       return
     case 'gone':
@@ -138,6 +262,58 @@ async function loadLink() {
   }
 }
 
+function backToForm() {
+  stopCooldown()
+  resendRemaining.value = 0
+  code.value = ''
+  codeError.value = ''
+  codeNote.value = ''
+  stage.value = 'form'
+}
+
+/** Pide el código: lo usan «Enviar código» y «Reenviar». Devuelve si el código quedó enviado. */
+async function sendCode(fromResend: boolean): Promise<boolean> {
+  const outcome = await requestSignupCode(props.token, currentForm())
+  switch (outcome.kind) {
+    case 'sent':
+      startCooldown(outcome.resendInSeconds)
+      return true
+    case 'gone':
+      stage.value = 'gone'
+      return false
+    case 'email-taken':
+      backToForm()
+      emailTaken.value = true
+      errors.email = 'Ya existe una cuenta con ese correo. Usa otro correo o inicia sesión.'
+      await nextTick()
+      document.querySelector<HTMLElement>('.signup-form input[name="email"]')?.focus()
+      return false
+    case 'validation-error':
+      if (fromResend) backToForm()
+      formError.value = outcome.detail ?? 'Revisa los datos: alguno no tiene un formato válido.'
+      return false
+    case 'rate-limited':
+      if (fromResend) {
+        startCooldown(outcome.retryAfterSeconds)
+        codeNote.value = ''
+        codeError.value = 'Pediste demasiados códigos. Espera un momento antes de pedir otro.'
+      } else {
+        formError.value = `Pediste demasiados códigos. Espera ${outcome.retryAfterSeconds} segundos e inténtalo de nuevo.`
+      }
+      return false
+    case 'unavailable':
+      formError.value = 'No pudimos enviar el código. Inténtalo de nuevo en un momento.'
+      if (fromResend) codeError.value = formError.value
+      return false
+    case 'network-error':
+      notifyConnectionLost(() => void (fromResend ? onResend() : onSubmit()))
+      return false
+    case 'unexpected-error':
+      notifyUnexpectedError(outcome.requestId)
+      return false
+  }
+}
+
 async function onSubmit() {
   if (submitting.value) return
   attempted.value = true
@@ -148,39 +324,82 @@ async function onSubmit() {
     return
   }
   submitting.value = true
-  const outcome = await registerWithInvite(props.token, {
-    email: form.email,
-    phone: normalizeRecoveryPhone(phone.value),
-    fullName: form.fullName,
-    password: form.password,
-    businessName: form.businessName,
-    companyName: form.companyName,
-    brandAccent: form.brandAccent,
-    logo: logoBlob.value,
-  })
+  const sent = await sendCode(false)
+  submitting.value = false
+  if (!sent) return
+  code.value = ''
+  codeError.value = ''
+  codeNote.value = ''
+  stage.value = 'code'
+  await nextTick()
+  document.querySelector<HTMLElement>('.code-step input')?.focus()
+}
+
+async function onResend() {
+  if (resending.value || resendRemaining.value > 0) return
+  resending.value = true
+  codeError.value = ''
+  const sent = await sendCode(true)
+  resending.value = false
+  if (!sent) return
+  code.value = ''
+  codeNote.value = 'Te enviamos otro código. El anterior ya no sirve.'
+}
+
+function onCodeInput(value: string) {
+  code.value = value
+  if (codeError.value) codeError.value = ''
+  if (codeNote.value) codeNote.value = ''
+}
+
+async function onVerify() {
+  if (submitting.value) return
+  const invalid = validateRecoveryCode(code.value)
+  if (invalid) {
+    codeError.value = invalid
+    return
+  }
+  submitting.value = true
+  const outcome = await registerWithInvite(props.token, currentForm(), code.value)
   submitting.value = false
   switch (outcome.kind) {
     case 'created':
       // Nada de la contraseña queda en memoria de la página.
       form.password = ''
+      form.passwordConfirmation = ''
+      code.value = ''
+      stopCooldown()
       stage.value = 'done'
       return
     case 'gone':
       stage.value = 'gone'
       return
     case 'email-taken':
+      backToForm()
       emailTaken.value = true
       errors.email = 'Ya existe una cuenta con ese correo. Usa otro correo o inicia sesión.'
+      await nextTick()
       document.querySelector<HTMLElement>('.signup-form input[name="email"]')?.focus()
       return
+    case 'code-wrong':
+      codeError.value = 'El código no es correcto. Revísalo e inténtalo de nuevo.'
+      return
+    case 'code-expired':
+      codeError.value = 'Ese código venció o ya no sirve. Pide uno nuevo.'
+      return
+    case 'code-locked':
+      code.value = ''
+      codeError.value = 'Agotaste los intentos con ese código. Pide uno nuevo.'
+      return
     case 'validation-error':
+      backToForm()
       formError.value = outcome.detail ?? 'Revisa los datos: alguno no tiene un formato válido.'
       return
     case 'rate-limited':
-      formError.value = 'Demasiados intentos. Espera unos minutos e inténtalo de nuevo.'
+      codeError.value = 'Demasiados intentos. Espera unos minutos e inténtalo de nuevo.'
       return
     case 'network-error':
-      notifyConnectionLost(() => void onSubmit())
+      notifyConnectionLost(() => void onVerify())
       return
     case 'unexpected-error':
       notifyUnexpectedError(outcome.requestId)
@@ -188,13 +407,16 @@ async function onSubmit() {
 }
 
 onMounted(() => void loadLink())
-onBeforeUnmount(clearLogo)
+onBeforeUnmount(() => {
+  clearLogo()
+  stopCooldown()
+})
 
 const goToLogin = () => void router.push({ name: 'acceso' })
 </script>
 
 <template>
-  <AuthSplitLayout class="signup-page" tagline="Tu negocio, listo para recibir reservas.">
+  <AuthSplitLayout class="signup-page" :tagline="copy.tagline">
     <!-- Comprobando el enlace -->
     <div v-if="stage === 'checking'" class="au-head" role="status" aria-live="polite">
       <h1 class="au-title">Preparando tu registro…</h1>
@@ -226,8 +448,9 @@ const goToLogin = () => void router.push({ name: 'acceso' })
       <div class="au-head">
         <h1 class="au-title" tabindex="-1">Tu cuenta está lista</h1>
         <p class="au-lead">
-          Ya puedes entrar con tu correo y tu contraseña. Tu enlace público de reservas se activa en
-          <strong>Configuración › Enlace</strong>.
+          {{ copy.doneLead }}
+          <strong>{{ copy.doneTail }}</strong
+          >.
         </p>
       </div>
       <BaseButton variant="primary" size="lg" class="signup-done__login" @click="goToLogin">
@@ -235,14 +458,45 @@ const goToLogin = () => void router.push({ name: 'acceso' })
       </BaseButton>
     </div>
 
-    <!-- Formulario -->
+    <!-- Paso 2: el código -->
+    <template v-else-if="stage === 'code'">
+      <div class="au-head">
+        <h1 class="au-title">
+          Confirma tu {{ form.channel === 'whatsapp' ? 'número' : 'correo' }}
+        </h1>
+        <p class="au-lead">Escribe el código para terminar de crear tu cuenta.</p>
+      </div>
+      <SignupCodeStep
+        :channel="form.channel"
+        :destination="destination"
+        :code="code"
+        :error="codeError"
+        :note="codeNote"
+        :verifying="submitting"
+        :resending="resending"
+        :resend-remaining="resendRemaining"
+        :resend-total="resendTotal"
+        :cooldown-round="cooldownRound"
+        @update:code="onCodeInput"
+        @submit="onVerify"
+        @resend="onResend"
+        @change-contact="backToForm"
+      />
+    </template>
+
+    <!-- Paso 1: el formulario -->
     <template v-else>
       <div class="au-head">
-        <h1 class="au-title">Crea tu cuenta</h1>
-        <p class="au-lead">Registra tu negocio en Nava Agenda. Te toma un par de minutos.</p>
+        <h1 class="au-title">{{ copy.title }}</h1>
+        <p class="au-lead">{{ copy.lead }}</p>
       </div>
 
-      <BaseAlert v-if="formError" variant="danger" title="No pudimos crear tu cuenta">
+      <BaseAlert
+        v-if="formError"
+        id="signup-form-error"
+        variant="danger"
+        title="No pudimos continuar"
+      >
         {{ formError }}
       </BaseAlert>
 
@@ -302,25 +556,32 @@ const goToLogin = () => void router.push({ name: 'acceso' })
           :error="errors.password"
           @update:model-value="onInput"
         />
+        <PasswordStrengthMeter :password="form.password" :email="form.email" />
+
+        <BaseInput
+          v-model="form.passwordConfirmation"
+          type="password"
+          name="passwordConfirmation"
+          label="Confirmar contraseña"
+          autocomplete="new-password"
+          :maxlength="128"
+          required
+          :show-required-marker="false"
+          :disabled="submitting"
+          :error="errors.passwordConfirmation"
+          @update:model-value="onConfirmInput"
+        />
 
         <fieldset class="signup-optional">
-          <legend class="signup-optional__legend">Tu negocio (opcional)</legend>
+          <legend class="signup-optional__legend">{{ copy.legend }}</legend>
           <BaseInput
             v-model="form.businessName"
             name="businessName"
-            label="Nombre del negocio"
+            :label="copy.businessLabel"
             autocomplete="organization"
             placeholder="Como lo verán tus clientes"
+            :hint="copy.businessHint"
             :maxlength="120"
-            :disabled="submitting"
-          />
-          <BaseInput
-            v-model="form.companyName"
-            name="companyName"
-            label="Empresa"
-            placeholder="Razón social, si tienes una"
-            hint="Aparte del nombre del negocio."
-            :maxlength="80"
             :disabled="submitting"
           />
 
@@ -397,15 +658,46 @@ const goToLogin = () => void router.push({ name: 'acceso' })
           </div>
         </fieldset>
 
+        <!-- Cómo recibir el código: solo se pregunta si hay más de un canal. -->
+        <fieldset v-if="channels.length > 1" class="signup-channel">
+          <legend class="signup-channel__legend">¿Dónde quieres recibir tu código?</legend>
+          <div class="signup-channel__list">
+            <label
+              v-for="option in channels"
+              :key="option"
+              class="signup-channel__option"
+              :class="{ 'signup-channel__option--selected': form.channel === option }"
+            >
+              <input
+                v-model="form.channel"
+                class="signup-channel__radio"
+                type="radio"
+                name="channel"
+                :value="option"
+                :disabled="submitting"
+              />
+              <span class="signup-channel__name">{{
+                option === 'email' ? 'Correo' : 'WhatsApp'
+              }}</span>
+              <span class="signup-channel__hint">
+                {{ option === 'email' ? 'A tu correo' : 'A tu teléfono' }}
+              </span>
+            </label>
+          </div>
+        </fieldset>
+        <p v-else class="signup-channel__only">
+          Te enviaremos un código de 6 dígitos a tu correo para confirmar que es tuyo.
+        </p>
+
         <BaseButton
           type="submit"
           variant="primary"
           size="lg"
           :loading="submitting"
-          loading-label="Creando tu cuenta…"
+          loading-label="Enviando el código…"
           :disabled="submitting"
         >
-          {{ submitting ? 'Creando tu cuenta…' : 'Crear cuenta' }}
+          {{ submitting ? 'Enviando el código…' : 'Enviar código' }}
         </BaseButton>
       </form>
 
@@ -585,5 +877,78 @@ const goToLogin = () => void router.push({ name: 'acceso' })
 
 .signup-done__login {
   align-self: stretch;
+}
+
+/* Cómo recibir el código: dos tarjetas con el mismo lenguaje que el color de acento. */
+.signup-channel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+
+.signup-channel__legend {
+  padding: 0;
+  margin-bottom: var(--space-2);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.signup-channel__list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.signup-channel__option {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 64px;
+  padding: 12px 14px;
+  cursor: pointer;
+  border: var(--border-width-normal) solid var(--color-border-control);
+  border-radius: var(--radius-md);
+}
+
+.signup-channel__option--selected {
+  background: var(--color-surface-strong, transparent);
+  border-color: var(--color-text-primary);
+}
+
+.signup-channel__option:focus-within {
+  outline: 2px solid var(--color-text-primary);
+  outline-offset: 2px;
+}
+
+.signup-channel__radio {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  margin: 0;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.signup-channel__name {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.signup-channel__hint,
+.signup-channel__only {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--color-text-secondary);
+}
+
+.signup-channel__only {
+  margin: 0;
 }
 </style>

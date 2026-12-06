@@ -24,6 +24,7 @@ import (
 	notificationpostgres "nava-agenda/internal/modules/notification/postgres"
 	"nava-agenda/internal/modules/retention"
 	retentionpostgres "nava-agenda/internal/modules/retention/postgres"
+	signuppostgres "nava-agenda/internal/modules/signup/postgres"
 	"nava-agenda/internal/platform/clock"
 	"nava-agenda/internal/platform/config"
 	"nava-agenda/internal/platform/database"
@@ -101,6 +102,8 @@ func run() error {
 
 	// HU-105 (DEC-178): purga de los retos de acceso al turno vencidos.
 	customerAccessPurge := customeraccesspostgres.NewPurgeRepository(db)
+	// Issue #893 (DEC-201): purga de los códigos de verificación del registro vencidos.
+	signupChallengePurge := signuppostgres.NewInviteRepository(db)
 
 	// Issue #693 (DEC-185): anonimización de los clientes 24 meses después de su
 	// última actividad, como promete la política de privacidad.
@@ -179,6 +182,11 @@ func run() error {
 				logger.Error("worker: fallo al purgar customer_access_challenge")
 			} else if accessDeleted > 0 {
 				logger.Info("worker: purga de retos de acceso completada", "customer_access_deleted", accessDeleted)
+			}
+			if signupDeleted, err := signupChallengePurge.PurgeExpiredChallenges(ctx, cfg.PhoneChallengePurgeLimit); err != nil {
+				logger.Error("worker: fallo al purgar signup_challenge")
+			} else if signupDeleted > 0 {
+				logger.Info("worker: purga de códigos de registro completada", "signup_challenge_deleted", signupDeleted)
 			}
 			loginThrottleDeleted, phoneChallengeDeleted, recoveryCodeDeleted, err := purgeService.PurgeOnce(ctx)
 			if err != nil {

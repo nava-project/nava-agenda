@@ -19,7 +19,7 @@ import (
 // esto solo evita leer más de lo necesario.
 const maxLogoPart = 600 << 10
 
-// Handler agrupa los dos endpoints públicos.
+// Handler agrupa los tres endpoints públicos.
 type Handler struct {
 	service        *signup.Service
 	trustedProxies clientip.TrustedProxies
@@ -30,17 +30,82 @@ func NewHandler(service *signup.Service, trustedProxies clientip.TrustedProxies)
 	return &Handler{service: service, trustedProxies: trustedProxies}
 }
 
-// Status responde 204 si el enlace sigue vigente y 410 si no.
+// StatusResponse es lo que la pantalla necesita saber de una invitación vigente.
+type StatusResponse struct {
+	AccountType string   `json:"accountType"`
+	Channels    []string `json:"channels"`
+}
+
+// Status responde 200 con el tipo de cuenta y los canales del código si el enlace sigue vigente, y
+// 410 si no.
 func (h *Handler) Status(w http.ResponseWriter, r *http.Request) {
 	requestID := httpserver.RequestIDFromContext(r.Context())
-	if err := h.service.Status(r.Context(), httpserver.URLParam(r, "token")); err != nil {
+	info, err := h.service.Status(r.Context(), httpserver.URLParam(r, "token"))
+	if err != nil {
 		writeError(w, err, requestID)
 		return
 	}
-	w.WriteHeader(http.StatusNoContent)
+	writeJSON(w, http.StatusOK, StatusResponse{AccountType: info.AccountType, Channels: info.Channels})
 }
 
-// Register recibe el formulario (multipart: campos de texto y un logo opcional) y responde 201.
+// SendCodeRequest es el formulario sin el logo ni el código: lo que se valida antes de enviar el código.
+type SendCodeRequest struct {
+	Email                string `json:"email"`
+	Phone                string `json:"phone"`
+	FullName             string `json:"fullName"`
+	Password             string `json:"password"`
+	PasswordConfirmation string `json:"passwordConfirmation"`
+	BusinessName         string `json:"businessName"`
+	BrandAccent          string `json:"brandAccent"`
+	Channel              string `json:"channel"`
+}
+
+// SendCodeResponse dice cuánto vale el código y cuándo se puede pedir otro.
+type SendCodeResponse struct {
+	ExpiresInSeconds int `json:"expiresInSeconds"`
+	ResendInSeconds  int `json:"resendInSeconds"`
+}
+
+// SendCode valida el formulario y envía el código de verificación; responde 200. No crea la cuenta.
+func (h *Handler) SendCode(w http.ResponseWriter, r *http.Request) {
+	requestID := httpserver.RequestIDFromContext(r.Context())
+	rawIP, err := clientip.Resolve(r, h.trustedProxies)
+	if err != nil {
+		httpserver.WriteProblem(w, httpserver.Translate(apperr.Internal(err), requestID))
+		return
+	}
+	var body SendCodeRequest
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&body); err != nil || dec.More() {
+		var maxBytesErr *http.MaxBytesError
+		if errors.As(err, &maxBytesErr) {
+			httpserver.WriteProblem(w, httpserver.Translate(err, requestID))
+			return
+		}
+		httpserver.WriteProblem(w, httpserver.Translate(apperr.Invalid("el cuerpo debe ser JSON con los campos del formulario"), requestID))
+		return
+	}
+	sent, err := h.service.SendCode(r.Context(), rawIP, signup.Request{
+		Token:                httpserver.URLParam(r, "token"),
+		Email:                body.Email,
+		Phone:                body.Phone,
+		FullName:             body.FullName,
+		Password:             body.Password,
+		PasswordConfirmation: body.PasswordConfirmation,
+		BusinessName:         body.BusinessName,
+		BrandAccent:          body.BrandAccent,
+		Channel:              body.Channel,
+	})
+	if err != nil {
+		writeError(w, err, requestID)
+		return
+	}
+	writeJSON(w, http.StatusOK, SendCodeResponse{ExpiresInSeconds: sent.ExpiresInSeconds, ResendInSeconds: sent.ResendInSeconds})
+}
+
+// Register recibe el formulario con el código (multipart: campos de texto y un logo opcional) y
+// responde 201.
 func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 	requestID := httpserver.RequestIDFromContext(r.Context())
 	rawIP, err := clientip.Resolve(r, h.trustedProxies)
@@ -67,8 +132,11 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		FullName:     r.FormValue("fullName"),
 		Password:     r.FormValue("password"),
 		BusinessName: r.FormValue("businessName"),
-		CompanyName:  r.FormValue("companyName"),
 		BrandAccent:  r.FormValue("brandAccent"),
+		Channel:      r.FormValue("channel"),
+		Code:         r.FormValue("code"),
+
+		PasswordConfirmation: r.FormValue("passwordConfirmation"),
 	}
 	if file, header, err := r.FormFile("logo"); err == nil {
 		defer file.Close()
@@ -84,9 +152,13 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err, requestID)
 		return
 	}
+	writeJSON(w, http.StatusCreated, map[string]string{"status": "created"})
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusCreated)
-	_ = json.NewEncoder(w).Encode(map[string]string{"status": "created"})
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
 }
 
 func writeError(w http.ResponseWriter, err error, requestID string) {

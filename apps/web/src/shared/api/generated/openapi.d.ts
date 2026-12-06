@@ -460,15 +460,38 @@ export interface paths {
         };
         /**
          * Comprobar que un enlace de registro sigue vigente
-         * @description Responde 204 si el enlace existe, no se ha usado y no ha vencido; 410 en cualquier otro caso (sin distinguir la causa). No consume el enlace. La pantalla de registro lo llama antes de mostrar el formulario.
+         * @description Responde 200 con el tipo de cuenta que crea el enlace (`empresa` o `independiente`) y los canales por los que se puede recibir el código (`email` siempre; `whatsapp` solo si el despliegue lo tiene), o 410 en cualquier otro caso (sin distinguir la causa). No consume el enlace. La pantalla de registro lo llama antes de mostrar el formulario y adapta sus textos.
          */
         get: operations["getSignupInviteStatus"];
         put?: never;
         /**
-         * Registrarse con un enlace de invitación
-         * @description Crea, en una sola transacción, al dueño del negocio (rol `empresa`), su negocio y, si se envía, su logo, y consume el enlace. Cuerpo `multipart/form-data`: la contraseña se cifra con argon2id y sigue la política vigente (10–128 caracteres, distinta del correo). El teléfono queda sin verificar y el negocio sin enlace público ni datos de contacto publicados. Con un correo ya registrado no se crea nada y el enlace sigue vigente (409). El nombre del negocio es opcional: si falta se usa el nombre de la empresa, y si tampoco hay, «Negocio de <nombre>». No inicia sesión: la persona entra después con su correo y contraseña.
+         * Registrarse con un enlace de invitación y un código verificado
+         * @description Verifica el código de 6 dígitos que se envió al contacto elegido y, solo si es el correcto, crea en una sola transacción al dueño del negocio, su negocio y, si se envía, su logo, y consume el enlace. Con una invitación `empresa` el dueño tiene el rol `empresa`; con una `independiente`, el rol `independiente` y una ficha de profesional vinculada a su cuenta. El contacto por el que llegó el código queda verificado. Cuerpo `multipart/form-data`: la contraseña (y su confirmación, que debe coincidir) se cifra con argon2id y sigue la política vigente (10–128 caracteres, distinta del correo). El negocio queda sin enlace público ni datos de contacto publicados. Un código erróneo, vencido o agotado, o un correo ya registrado, no crean nada y el enlace sigue vigente. El nombre del negocio es opcional: si falta se usa «Negocio de <nombre>». No inicia sesión: la persona entra después con su correo y contraseña.
          */
         post: operations["registerWithInvite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/signup/{token}/code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Token del enlace de registro (43 caracteres base64url; solo su SHA-256 se guarda). */
+                token: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enviar el código de verificación del registro
+         * @description Valida el formulario (todo menos el logo) y envía un código de 6 dígitos al correo o al teléfono elegido. No crea nada ni gasta el enlace. El código vale 10 minutos, admite 5 intentos y un solo uso; pedir otro invalida el anterior. Entre dos envíos al mismo contacto pasan al menos 60 segundos y cada contacto admite 3 solicitudes cada 15 minutos (429 con `Retry-After`); cada IP también tiene su límite. Un correo que ya tiene cuenta responde 409 sin enviar nada. `whatsapp` solo se acepta si `GET` lo anuncia en `channels`.
+         */
+        post: operations["requestSignupCode"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3234,6 +3257,39 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        SignupInviteStatus: {
+            /**
+             * @description Tipo de cuenta que crea el enlace. La pantalla adapta sus textos: una empresa tiene equipo; un independiente trabaja por su cuenta y su negocio nace con su propia ficha de profesional.
+             * @enum {string}
+             */
+            accountType: "empresa" | "independiente";
+            /** @description Canales por los que se puede recibir el código. `email` siempre; `whatsapp` solo si el despliegue lo tiene. */
+            channels: ("email" | "whatsapp")[];
+        };
+        SignupCodeRequest: {
+            email: string;
+            phone: string;
+            fullName: string;
+            /** Format: password */
+            password: string;
+            /** Format: password */
+            passwordConfirmation: string;
+            /** @description Puede ir vacío (se usa «Negocio de <nombre>»). */
+            businessName: string;
+            /** @enum {string} */
+            brandAccent: "brass" | "emerald" | "sapphire" | "ruby" | "amethyst" | "copper";
+            /**
+             * @description Canal elegido para el código.
+             * @enum {string}
+             */
+            channel: "email" | "whatsapp";
+        };
+        SignupCodeSent: {
+            /** @description Cuánto vale el código (600). */
+            expiresInSeconds: number;
+            /** @description Cuánto hay que esperar antes de pedir otro código (60). */
+            resendInSeconds: number;
+        };
         /** @description Solicitud de recuperación de acceso por el canal elegido. */
         RecoveryRequestRequest: {
             /**
@@ -5359,6 +5415,16 @@ export interface components {
                 "application/json": components["schemas"]["PublicGoogleReviews"];
             };
         };
+        /** @description El enlace sigue vigente. Dice qué tipo de cuenta crea y por qué canales se puede recibir el código. */
+        SignupInviteStatus: {
+            headers: {
+                "X-Request-Id": components["headers"]["XRequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["SignupInviteStatus"];
+            };
+        };
         /** @description El enlace de registro ya no está disponible (inexistente, usado o vencido). No se creó nada. */
         SignupLinkGoneProblem: {
             headers: {
@@ -5392,6 +5458,16 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
+        /** @description El formulario no es válido (`validation-error`) o el código no sirve: `code-wrong` (no coincide), `code-expired` (venció, ya se usó o nunca se pidió) o `code-locked` (se agotaron los 5 intentos). */
+        SignupCodeProblem: {
+            headers: {
+                "X-Request-Id": components["headers"]["XRequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
         /** @description Demasiados intentos desde esta IP. Esperar `Retry-After` segundos. */
         SignupRateLimitedProblem: {
             headers: {
@@ -5401,6 +5477,16 @@ export interface components {
             };
             content: {
                 "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description El código se envió al contacto elegido. No se creó nada. */
+        SignupCodeSent: {
+            headers: {
+                "X-Request-Id": components["headers"]["XRequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["SignupCodeSent"];
             };
         };
         /** @description La solicitud fue recibida. Si la cuenta existe y tiene el teléfono verificado, se envía un código por WhatsApp oficial y correo; en cualquier otro caso no ocurre ningún envío, sin que la respuesta lo revele. */
@@ -6928,14 +7014,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description El enlace sigue vigente. */
-            204: {
-                headers: {
-                    "X-Request-Id": components["headers"]["XRequestId"];
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
+            200: components["responses"]["SignupInviteStatus"];
             410: components["responses"]["SignupLinkGoneProblem"];
             500: components["responses"]["InternalErrorProblem"];
         };
@@ -6960,9 +7039,19 @@ export interface operations {
                     fullName: string;
                     /** Format: password */
                     password: string;
+                    /**
+                     * Format: password
+                     * @description Debe ser idéntica a `password`.
+                     */
+                    passwordConfirmation: string;
                     businessName?: string;
-                    /** @description Nombre de la empresa, opcional y aparte del nombre del negocio. */
-                    companyName?: string;
+                    /**
+                     * @description Canal por el que se envió el código; su contacto (correo o teléfono) queda verificado.
+                     * @enum {string}
+                     */
+                    channel: "email" | "whatsapp";
+                    /** @description Código de 6 dígitos que la persona recibió. */
+                    code: string;
                     /**
                      * @default brass
                      * @enum {string}
@@ -6981,9 +7070,35 @@ export interface operations {
             400: components["responses"]["InvalidRequestProblem"];
             409: components["responses"]["SignupEmailTakenProblem"];
             410: components["responses"]["SignupLinkGoneProblem"];
+            422: components["responses"]["SignupCodeProblem"];
+            429: components["responses"]["SignupRateLimitedProblem"];
+            500: components["responses"]["InternalErrorProblem"];
+        };
+    };
+    requestSignupCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Token del enlace de registro (43 caracteres base64url; solo su SHA-256 se guarda). */
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignupCodeRequest"];
+            };
+        };
+        responses: {
+            200: components["responses"]["SignupCodeSent"];
+            400: components["responses"]["InvalidRequestProblem"];
+            409: components["responses"]["SignupEmailTakenProblem"];
+            410: components["responses"]["SignupLinkGoneProblem"];
             422: components["responses"]["ValidationProblem"];
             429: components["responses"]["SignupRateLimitedProblem"];
             500: components["responses"]["InternalErrorProblem"];
+            503: components["responses"]["ServiceUnavailableProblem"];
         };
     };
     loginWithPassword: {

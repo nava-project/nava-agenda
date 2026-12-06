@@ -36,11 +36,16 @@ func run(args []string, stdout, stderr *os.File) error {
 	fs := flag.NewFlagSet("invite", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	hours := fs.Int("horas", maxHours, "horas de vigencia del enlace (1 a 24)")
+	kind := fs.String("tipo", signup.AccountEmpresa, "tipo de cuenta que crea el enlace: empresa o independiente")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if *hours < 1 || *hours > maxHours {
 		return fmt.Errorf("--horas debe estar entre 1 y %d", maxHours)
+	}
+
+	if !signup.ValidAccountType(*kind) {
+		return errors.New("--tipo debe ser empresa o independiente")
 	}
 
 	cfg, err := config.Load()
@@ -69,7 +74,7 @@ func run(args []string, stdout, stderr *os.File) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	expires, err := signuppostgres.NewInviteRepository(db).Create(ctx, signup.HashToken(token), *hours)
+	expires, err := signuppostgres.NewInviteRepository(db).Create(ctx, signup.HashToken(token), *hours, *kind)
 	if err != nil {
 		return errors.New("no se pudo crear la invitación")
 	}
@@ -79,6 +84,7 @@ func run(args []string, stdout, stderr *os.File) error {
 		loc = time.UTC
 	}
 	fmt.Fprintf(stdout, "Enlace: %s/registro/%s\n", base, token)
+	fmt.Fprintf(stdout, "Tipo:   %s\n", *kind)
 	fmt.Fprintf(stdout, "Vence:  %s (hora de Colombia)\n", expires.In(loc).Format("2006-01-02 15:04"))
 	fmt.Fprintln(stdout, "Un solo uso. No se envió ningún correo: entrega el enlace a la persona.")
 	return nil

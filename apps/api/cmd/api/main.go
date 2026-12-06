@@ -224,6 +224,18 @@ func buildRouter(db *database.DB, logger *slog.Logger, cfg config.Config) (*chi.
 	// Issue #889 (DEC-199): registro por invitación. Público: el enlace de un solo uso es la
 	// credencial. Su contador por IP usa otro secreto, así que sus huellas no se mezclan con las
 	// del login en la misma tabla.
+	signupSender, signupWhatsApp, err := selectSignupCodeSender(cfg, logger)
+	if err != nil {
+		return nil, err
+	}
+	signupThrottle := func(prefix string, threshold int) signupLimiter {
+		return signupLimiter{auth.NewThrottleService(
+			authpostgres.NewThrottleRepository(db),
+			auth.ThrottleConfig{WindowSeconds: 900, EscalationSeconds: 900, Threshold: threshold, RetentionSeconds: 3600},
+			append([]byte(prefix), hmacSecret...),
+			clock.System{},
+		)}
+	}
 	signupService := signup.NewService(signup.Deps{
 		Repo:   signuppostgres.New(db),
 		Hasher: auth.NewArgon2Hasher(),
@@ -234,15 +246,16 @@ func buildRouter(db *database.DB, logger *slog.Logger, cfg config.Config) (*chi.
 			logo, err := shops.ValidateLogo(declaredType, data)
 			return logo.ContentType, err
 		},
-		Limiter: signupLimiter{auth.NewThrottleService(
-			authpostgres.NewThrottleRepository(db),
-			auth.ThrottleConfig{WindowSeconds: 900, EscalationSeconds: 900, Threshold: 10, RetentionSeconds: 3600},
-			append([]byte("signup|"), hmacSecret...),
-			clock.System{},
-		)},
+		Limiter: signupThrottle("signup|", 10),
+		// Pedir códigos tiene su propio contador: cada envío cuesta un correo o un mensaje de WhatsApp.
+		CodeLimiter:       signupThrottle("signup-code|", 10),
+		Sender:            signupSender,
+		Secret:            append([]byte("signup-code-secret|"), hmacSecret...),
+		WhatsAppAvailable: signupWhatsApp,
 	})
 	signupHandler := signuphttpapi.NewHandler(signupService, trustedProxies)
 	router.Get("/api/v1/public/signup/{token}", signupHandler.Status)
+	router.Post("/api/v1/public/signup/{token}/code", signupHandler.SendCode)
 	router.Post("/api/v1/public/signup/{token}", signupHandler.Register)
 
 	router.Post("/api/v1/public/auth/challenge", challengeHandler.ServeHTTP)
@@ -930,6 +943,49 @@ func selectCustomerAccessCodeSender(cfg config.Config, logger *slog.Logger) cust
 		FromAddress:      cfg.ResendFromAddress,
 		PublicWebBaseURL: cfg.PublicWebBaseURL,
 	}, whatsappPort, nil)
+}
+
+// selectSignupCodeSender elige cómo se entrega el código del registro por invitación (DEC-201):
+// correo por Resend y WhatsApp por Meta —la plantilla de autenticación del código de acceso—, cada uno
+// solo si está configurado por completo. Devuelve también si WhatsApp está disponible, para que la
+// pantalla solo lo ofrezca entonces. Sin ninguno (local/test) solo deja constancia del canal. Con
+// APP_SIGNUP_CODE_CAPTURE_FILE (únicamente local/test) el código también se guarda en un archivo para
+// la verificación visual, y WhatsApp se ofrece aunque no haya Meta.
+func selectSignupCodeSender(cfg config.Config, logger *slog.Logger) (signup.CodeSender, bool, error) {
+	resendComplete := cfg.ResendAPIKey != "" && cfg.ResendFromAddress != ""
+	whatsapp := cfg.MetaWhatsAppConfigured()
+
+	var sender signup.CodeSender = notification.NewLoggingSignupCodeSender(logger)
+	if resendComplete || whatsapp {
+		var whatsappPort interface {
+			Send(ctx context.Context, phoneE164, code string) error
+		}
+		if whatsapp {
+			whatsappPort = notification.NewMetaWhatsAppSender(notification.MetaWhatsAppConfig{
+				APIVersion:     cfg.MetaWhatsAppAPIVersion,
+				PhoneNumberID:  cfg.MetaWhatsAppPhoneNumberID,
+				AccessToken:    cfg.MetaWhatsAppAccessToken,
+				Mode:           notification.MetaWhatsAppMode(cfg.MetaWhatsAppMode),
+				TemplateName:   cfg.MetaWhatsAppCustomerCodeTemplateName,
+				LanguageCode:   cfg.MetaWhatsAppCustomerCodeLanguageCode,
+				TestRecipients: cfg.MetaWhatsAppTestRecipients,
+				Logger:         logger,
+			}, nil)
+		}
+		sender = notification.NewSignupCodeSender(notification.ResendEmailConfig{
+			APIKey:           cfg.ResendAPIKey,
+			FromAddress:      cfg.ResendFromAddress,
+			PublicWebBaseURL: cfg.PublicWebBaseURL,
+		}, whatsappPort, nil)
+	}
+	if capturePath := os.Getenv("APP_SIGNUP_CODE_CAPTURE_FILE"); capturePath != "" {
+		// Doble candado de entorno: la captura del código en claro NUNCA se activa fuera de local/test.
+		if cfg.Environment != "local" && cfg.Environment != "test" {
+			return nil, false, errors.New("signup: APP_SIGNUP_CODE_CAPTURE_FILE solo puede usarse en local/test (uso exclusivo de verificación visual y e2e)")
+		}
+		return signup.NewCapturingCodeSender(sender, capturePath), true, nil
+	}
+	return sender, whatsapp, nil
 }
 
 // selectRecoverySender selects the email-only delivery path. WhatsApp OTP

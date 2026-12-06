@@ -1,0 +1,18 @@
+# Estado de una invitación de registro vigente (issue #893, DEC-201).
+type: object
+additionalProperties: false
+required: [accountType, channels]
+properties:
+  accountType:
+    type: string
+    enum: [empresa, independiente]
+    description: >
+      Tipo de cuenta que crea el enlace. La pantalla adapta sus textos: una empresa tiene equipo;
+      un independiente trabaja por su cuenta y su negocio nace con su propia ficha de profesional.
+  channels:
+    type: array
+    minItems: 1
+    items:
+      type: string
+      enum: [email, whatsapp]
+    description: Canales por los que se puede recibir el código. `email` siempre; `whatsapp` solo si el despliegue lo tiene.
