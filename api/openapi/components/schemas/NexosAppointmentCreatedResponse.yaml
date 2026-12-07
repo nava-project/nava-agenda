@@ -1,0 +1,42 @@
+# Lo que Nava Nexos necesita para confirmarle la cita al cliente. Sin datos personales
+# del cliente. Es la misma para el `201` original y para su repetición con la misma clave,
+# salvo `notified.email`, que en la repetición es `unknown`.
+type: object
+required: [appointmentRef, startsAt, serviceName, professionalName, notified]
+properties:
+  appointmentRef:
+    type: string
+    format: uuid
+    description: Referencia de la cita.
+  startsAt:
+    type: string
+    format: date-time
+  serviceName:
+    type: string
+  professionalName:
+    type: string
+  manageUrl:
+    type: string
+    format: uri
+    description: >
+      Enlace para que el cliente cancele o cambie su cita (el acceso por token del correo
+      de confirmación). Es un secreto del cliente: no se registra ni se guarda con la
+      respuesta de idempotencia, así que solo viene en la PRIMERA respuesta y está
+      ausente en una repetición (`Idempotent-Replay: true`) y si el despliegue no conoce
+      su web pública. El cliente también lo recibe en el correo de confirmación.
+  notified:
+    type: object
+    required: [email, whatsapp]
+    properties:
+      email:
+        type: string
+        enum: [sent, skipped, failed, unknown]
+        description: >
+          `sent`: el correo se entregó al proveedor. `skipped`: no se pidió correo.
+          `failed`: la cita quedó creada pero el correo no salió; Nexos da `manageUrl` y no
+          afirma que llegó un correo. `unknown`: es la repetición de una clave y no se
+          sabe si el original llegó; nunca se reenvía.
+      whatsapp:
+        type: string
+        enum: [disabled]
+        description: Apagado hasta que Meta apruebe la plantilla.

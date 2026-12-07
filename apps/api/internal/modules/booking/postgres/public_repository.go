@@ -27,6 +27,17 @@ const createPublicAppointmentOperation idempotency.Operation = "create_public_ap
 // negocio para diferir de ese precedente.
 const createPublicAppointmentIdempotencyTTL = 10 * time.Minute
 
+// createNexosAppointmentOperation es la operación de idempotencia de las citas
+// que crea Nava Nexos: una clave de Nexos nunca se confunde con una reserva
+// pública ni con una manual (OutcomeConflictOperation).
+const createNexosAppointmentOperation idempotency.Operation = "create_nexos_appointment"
+
+// createNexosAppointmentIdempotencyTTL es cuánto se recuerda una clave de Nexos:
+// 24 h, el máximo que idempotency_begin admite (p_ttl_seconds ≤ 86400). Un
+// reintento de Nexos tras un timeout, aunque llegue horas después, repite la
+// cita original en vez de crear otra.
+const createNexosAppointmentIdempotencyTTL = 24 * time.Hour
+
 // CreatePublic implementa booking.Repository.CreatePublic (HU-097): Begin,
 // resuelve/crea `customer` según la decisión ya tomada por el llamador
 // (DEC-085, sin repetir el Find dentro de la transacción -ver el
@@ -48,8 +59,13 @@ func (r *Repository) CreatePublic(
 
 	var result booking.CreatePublicResult
 
+	origin, operation, ttl := booking.OriginPublic, createPublicAppointmentOperation, createPublicAppointmentIdempotencyTTL
+	if input.Nexos != nil {
+		origin, operation, ttl = booking.OriginNexos, createNexosAppointmentOperation, createNexosAppointmentIdempotencyTTL
+	}
+
 	err = r.db.InTenantTx(ctx, shop, func(ctx context.Context, q database.Queries) error {
-		decision, err := r.coord.Begin(ctx, q, shop, key, createPublicAppointmentOperation, fingerprint, createPublicAppointmentIdempotencyTTL)
+		decision, err := r.coord.Begin(ctx, q, shop, key, operation, fingerprint, ttl)
 		if err != nil {
 			return fmt.Errorf("idempotency begin: %w", err)
 		}
@@ -73,7 +89,7 @@ func (r *Repository) CreatePublic(
 			AttendeeName:   input.AttendeeName,
 			StartsAt:       input.StartsAt,
 			EndsAt:         input.EndsAt,
-			Origin:         booking.OriginPublic,
+			Origin:         origin,
 			Service:        input.Service,
 			CustomerNote:   input.CustomerNote,
 			HomeService:    input.HomeService,
@@ -103,9 +119,13 @@ func (r *Repository) CreatePublic(
 			return err
 		}
 
-		body, err := json.Marshal(newPublicAppointmentResponseWire(appointment, input))
+		var wire any = newPublicAppointmentResponseWire(appointment, input)
+		if input.Nexos != nil {
+			wire = newNexosAppointmentResponseWire(appointment, input)
+		}
+		body, err := json.Marshal(wire)
 		if err != nil {
-			return fmt.Errorf("marshal confirmed public appointment: %w", err)
+			return fmt.Errorf("marshal confirmed appointment: %w", err)
 		}
 		stored := idempotency.StoredResponse{
 			Status:      201,
@@ -142,6 +162,28 @@ func (r *Repository) ReplayPublic(
 	key idempotency.Key,
 	fingerprint idempotency.Fingerprint,
 ) (booking.CreatePublicResult, error) {
+	return r.replay(ctx, businessID, key, fingerprint, createPublicAppointmentOperation, createPublicAppointmentIdempotencyTTL)
+}
+
+// ReplayNexos es ReplayPublic para las citas de Nava Nexos: misma consulta sin
+// efectos, con su propia operación y su vigencia de 24 h.
+func (r *Repository) ReplayNexos(
+	ctx context.Context,
+	businessID string,
+	key idempotency.Key,
+	fingerprint idempotency.Fingerprint,
+) (booking.CreatePublicResult, error) {
+	return r.replay(ctx, businessID, key, fingerprint, createNexosAppointmentOperation, createNexosAppointmentIdempotencyTTL)
+}
+
+func (r *Repository) replay(
+	ctx context.Context,
+	businessID string,
+	key idempotency.Key,
+	fingerprint idempotency.Fingerprint,
+	operation idempotency.Operation,
+	ttl time.Duration,
+) (booking.CreatePublicResult, error) {
 	shop, err := database.ValidBusinessID(businessID)
 	if err != nil {
 		return booking.CreatePublicResult{}, fmt.Errorf("booking/postgres: %w", err)
@@ -149,7 +191,7 @@ func (r *Repository) ReplayPublic(
 
 	var result booking.CreatePublicResult
 	err = r.db.InTenantTx(ctx, shop, func(ctx context.Context, q database.Queries) error {
-		decision, err := r.coord.Begin(ctx, q, shop, key, createPublicAppointmentOperation, fingerprint, createPublicAppointmentIdempotencyTTL)
+		decision, err := r.coord.Begin(ctx, q, shop, key, operation, fingerprint, ttl)
 		if err != nil {
 			return fmt.Errorf("idempotency begin: %w", err)
 		}
@@ -191,6 +233,25 @@ type publicAppointmentResponseWire struct {
 	Timezone        string  `json:"timezone"`
 	AccessToken     string  `json:"accessToken"`
 	CustomerNote    *string `json:"customerNote"`
+}
+
+// nexosAppointmentResponseWire es el cuerpo almacenado de una cita de Nexos:
+// debe coincidir con nexoshttpapi.CreatedAppointmentResponse salvo `notified`,
+// que no se guarda porque el correo sale después de confirmar (ver el handler).
+type nexosAppointmentResponseWire struct {
+	AppointmentRef   string `json:"appointmentRef"`
+	StartsAt         string `json:"startsAt"`
+	ServiceName      string `json:"serviceName"`
+	ProfessionalName string `json:"professionalName"`
+}
+
+func newNexosAppointmentResponseWire(a booking.Appointment, input booking.CreatePublicInput) nexosAppointmentResponseWire {
+	return nexosAppointmentResponseWire{
+		AppointmentRef:   a.ID,
+		StartsAt:         a.StartsAt.Format(time.RFC3339),
+		ServiceName:      a.ServiceNameSnapshot,
+		ProfessionalName: input.Nexos.ProfessionalName,
+	}
 }
 
 func newPublicAppointmentResponseWire(a booking.Appointment, input booking.CreatePublicInput) publicAppointmentResponseWire {

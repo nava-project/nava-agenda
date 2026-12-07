@@ -1,0 +1,22 @@
+# Respuesta 401 de la ruta de servicio de Nava Nexos.
+description: >
+  La firma falta o no es válida. La misma respuesta cubre una cabecera ausente, una firma
+  que no coincide, una marca de tiempo fuera de ±300 s (repetición) y un secreto distinto;
+  no se dice cuál.
+headers:
+  X-Request-Id:
+    $ref: '../headers/XRequestId.yaml'
+content:
+  application/problem+json:
+    schema:
+      $ref: '../schemas/Problem.yaml'
+    examples:
+      firmaInvalida:
+        value:
+          type: /api/v1/problems/unauthorized
+          title: No autorizado
+          status: 401
+          detail: firma de servicio inválida
+          instance: 8f3ac2b1e4d5f6a7c8d9e0f1a2b3c4d5
+          code: unauthorized
+          requestId: 8f3ac2b1e4d5f6a7c8d9e0f1a2b3c4d5

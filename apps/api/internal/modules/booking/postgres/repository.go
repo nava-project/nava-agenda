@@ -595,7 +595,7 @@ func noShowCut(now time.Time) time.Time {
 // `customer` (apperr.KindConflict), mientras que la manual (HU-061) sigue
 // devolviendo el *apperr.Error genérico que ya traducía antes de HU-097.
 func scheduleConflictError(origin booking.Origin) error {
-	if origin == booking.OriginPublic {
+	if origin == booking.OriginPublic || origin == booking.OriginNexos {
 		return apperr.ScheduleConflict("la franja elegida ya no está disponible")
 	}
 	return errScheduleConflict()

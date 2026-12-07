@@ -384,6 +384,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/integrations/nexos/businesses/{slug}/appointments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Crear una cita en nombre del cliente
+         * @description Crea una cita `confirmed` con origen `nexos` con las mismas validaciones que la reserva pública: negocio, servicio asignado al profesional, jornada, bloqueos, anticipación y ventana de reserva, y la exclusión de PostgreSQL contra la doble reserva (RN-CON-03), todo en una transacción. Reutiliza o crea al cliente por teléfono o correo (DEC-085) sin duplicarlo ni borrar el dato que no llegó; nunca modifica el contacto de una ficha existente (el dato lo teclea quien escribe en el chat y no está verificado). Devuelve la referencia de la cita y, solo en la primera respuesta, `manageUrl`, con el que el cliente cancela o cambia su cita. El correo de confirmación sale solo si `notify.email` es `true`.
+         *     Un negocio sin Nexos habilitado, uno inexistente y un slug mal formado responden el mismo `404`. La clave de idempotencia se recuerda 24 horas.
+         */
+        post: operations["createAppointmentForNexos"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/public/businesses/{slug}/professionals/{professionalId}/reviews": {
         parameters: {
             query?: never;
@@ -3125,6 +3146,76 @@ export interface components {
              */
             expiresAt: string;
         };
+        NexosCreateAppointmentRequest: {
+            /**
+             * Format: uuid
+             * @description Servicio activo asignado al profesional.
+             */
+            serviceId: string;
+            /**
+             * Format: uuid
+             * @description Profesional que atiende.
+             */
+            professionalId: string;
+            /**
+             * Format: date-time
+             * @description Inicio de una franja libre, ISO 8601 con zona. La duración la fija el servicio.
+             */
+            startsAt: string;
+            /** @description Nombre y AL MENOS UNO de teléfono o correo (a diferencia de la reserva pública, que sigue exigiendo ambos). Un dato presente se valida con el mismo formato que la reserva pública. */
+            customer: {
+                name: string;
+                /**
+                 * @description Teléfono en formato E.164.
+                 * @example +573001234567
+                 */
+                phone?: string;
+                /** Format: email */
+                email?: string;
+            };
+            /** @description Canales por los que avisar. `email: true` sin `customer.email` es un `422`. `whatsapp` se acepta, pero hoy siempre responde `disabled` (Meta no ha aprobado la plantilla). */
+            notify: {
+                email: boolean;
+                whatsapp?: boolean;
+            };
+        };
+        NexosAppointmentCreatedResponse: {
+            /**
+             * Format: uuid
+             * @description Referencia de la cita.
+             */
+            appointmentRef: string;
+            /** Format: date-time */
+            startsAt: string;
+            serviceName: string;
+            professionalName: string;
+            /**
+             * Format: uri
+             * @description Enlace para que el cliente cancele o cambie su cita (el acceso por token del correo de confirmación). Es un secreto del cliente: no se registra ni se guarda con la respuesta de idempotencia, así que solo viene en la PRIMERA respuesta y está ausente en una repetición (`Idempotent-Replay: true`) y si el despliegue no conoce su web pública. El cliente también lo recibe en el correo de confirmación.
+             */
+            manageUrl?: string;
+            notified: {
+                /**
+                 * @description `sent`: el correo se entregó al proveedor. `skipped`: no se pidió correo. `failed`: la cita quedó creada pero el correo no salió; Nexos da `manageUrl` y no afirma que llegó un correo. `unknown`: es la repetición de una clave y no se sabe si el original llegó; nunca se reenvía.
+                 * @enum {string}
+                 */
+                email: "sent" | "skipped" | "failed" | "unknown";
+                /**
+                 * @description Apagado hasta que Meta apruebe la plantilla.
+                 * @enum {string}
+                 */
+                whatsapp: "disabled";
+            };
+        };
+        NexosScheduleConflictProblem: components["schemas"]["Problem"] & {
+            alternatives: {
+                /** Format: date-time */
+                startsAt: string;
+                /** Format: uuid */
+                professionalId: string;
+                professionalName: string;
+            }[];
+        };
         /** @description Reseña no oculta de un profesional. Sin identificador del turno ni del cliente: la reseña es anónima para el visitante. */
         PublicReview: {
             /** @example 5 */
@@ -4387,7 +4478,7 @@ export interface components {
             /** @enum {string} */
             status: "confirmed" | "completed" | "cancelled_by_customer" | "cancelled_by_professional" | "no_show";
             /** @enum {string} */
-            origin: "public" | "manual";
+            origin: "public" | "manual" | "nexos";
             /** @description Nombre del servicio congelado al momento de crear la cita (DEC-004). */
             serviceName: string;
             durationMinutes: number;
@@ -4417,7 +4508,7 @@ export interface components {
             /** @enum {string} */
             status: "confirmed" | "completed" | "cancelled_by_customer" | "cancelled_by_professional" | "no_show";
             /** @enum {string} */
-            origin: "public" | "manual";
+            origin: "public" | "manual" | "nexos";
             /** @description Nombre del servicio congelado al momento de crear la cita (DEC-004). */
             serviceName: string;
             durationMinutes: number;
@@ -4464,7 +4555,7 @@ export interface components {
             /** @enum {string} */
             status: "confirmed" | "completed" | "cancelled_by_customer" | "cancelled_by_professional" | "no_show";
             /** @enum {string} */
-            origin: "public" | "manual";
+            origin: "public" | "manual" | "nexos";
             serviceName: string;
             durationMinutes: number;
             /**
@@ -4533,7 +4624,7 @@ export interface components {
             /** @enum {string} */
             status: "confirmed" | "completed" | "cancelled_by_customer" | "cancelled_by_professional" | "no_show";
             /** @enum {string} */
-            origin: "public" | "manual";
+            origin: "public" | "manual" | "nexos";
             serviceName: string;
             durationMinutes: number;
             /** @example 20000.00 */
@@ -4563,7 +4654,7 @@ export interface components {
             /** @enum {string} */
             status: "confirmed" | "completed" | "cancelled_by_customer" | "cancelled_by_professional" | "no_show";
             /** @enum {string} */
-            origin: "public" | "manual";
+            origin: "public" | "manual" | "nexos";
             serviceName: string;
             durationMinutes: number;
             /** @example 20000.00 */
@@ -4593,7 +4684,7 @@ export interface components {
             /** @enum {string} */
             status: "confirmed" | "completed" | "cancelled_by_customer" | "cancelled_by_professional" | "no_show";
             /** @enum {string} */
-            origin: "public" | "manual";
+            origin: "public" | "manual" | "nexos";
             serviceName: string;
             durationMinutes: number;
             /** @example 20000.00 */
@@ -4623,7 +4714,7 @@ export interface components {
             /** @enum {string} */
             status: "confirmed" | "completed" | "cancelled_by_customer" | "cancelled_by_professional" | "no_show";
             /** @enum {string} */
-            origin: "public" | "manual";
+            origin: "public" | "manual" | "nexos";
             serviceName: string;
             durationMinutes: number;
             /** @example 20000.00 */
@@ -4667,7 +4758,7 @@ export interface components {
             /** @enum {string} */
             status: "confirmed" | "completed" | "cancelled_by_customer" | "cancelled_by_professional" | "no_show";
             /** @enum {string} */
-            origin: "public" | "manual";
+            origin: "public" | "manual" | "nexos";
             serviceName: string;
             durationMinutes: number;
             /** @example 20000.00 */
@@ -5402,6 +5493,50 @@ export interface components {
         };
         /** @description El envío por WhatsApp no está configurado en este ambiente. */
         ServiceUnavailableProblem: {
+            headers: {
+                "X-Request-Id": components["headers"]["XRequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description La cita quedó creada (origen `nexos`). La misma clave con el mismo cuerpo devuelve esta misma cita, sin crear otra ni enviar otro correo, y marca la respuesta con `Idempotent-Replay: true`. */
+        NexosAppointmentCreated: {
+            headers: {
+                "X-Request-Id": components["headers"]["XRequestId"];
+                /** @description Siempre `no-store`: la respuesta lleva un enlace de acceso. */
+                "Cache-Control"?: "no-store";
+                /** @description `true` solo cuando es la repetición de una clave ya completada. */
+                "Idempotent-Replay"?: "true";
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["NexosAppointmentCreatedResponse"];
+            };
+        };
+        /** @description La firma falta o no es válida. La misma respuesta cubre una cabecera ausente, una firma que no coincide, una marca de tiempo fuera de ±300 s (repetición) y un secreto distinto; no se dice cuál. */
+        NexosSignatureProblem: {
+            headers: {
+                "X-Request-Id": components["headers"]["XRequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description Hay dos causas, ambas `409`. La franja ya no está disponible (`slot-conflict`, con hasta 3 `alternatives` del mismo profesional), o la misma clave se usó con otro cuerpo (`idempotency-conflict`). A diferencia del resto de la API, una llamada que llega mientras otra con la MISMA clave sigue en curso espera hasta 5 s a que termine y recibe su misma respuesta, en vez de `idempotency-locked`; solo pasado ese tiempo responde `idempotency-locked`. */
+        NexosScheduleConflictProblem: {
+            headers: {
+                "X-Request-Id": components["headers"]["XRequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["NexosScheduleConflictProblem"];
+            };
+        };
+        /** @description La solicitud está bien formada pero no se puede atender. `code` distingue la causa: `antelacion` (la hora no cumple la antelación mínima de reserva), `otro` (la hora cae más allá de la ventana de reserva) o `validation-error` (falta el contacto, un dato tiene mal formato, o se pidió aviso por correo sin correo). Nexos decide qué decirle al cliente por `code`, no por el texto de `detail`. */
+        NexosValidationProblem: {
             headers: {
                 "X-Request-Id": components["headers"]["XRequestId"];
                 [name: string]: unknown;
@@ -6346,6 +6481,8 @@ export interface components {
         IdempotencyKey: string;
         /** @description Token opaco de versión de la representación que el cliente leyó antes de esta escritura (`versionToken` de la respuesta de detalle). Si ya no coincide con la versión vigente del recurso, la operación responde `409` con `code: version-conflict`. */
         IfMatch: string;
+        /** @description Segundos desde 1970 (UTC) del momento en que Nexos firmó la llamada. Debe estar dentro de ±300 s del reloj de Agenda y forma parte de lo que cubre la firma. */
+        NexosTimestamp: string;
     };
     requestBodies: never;
     headers: {
@@ -6912,6 +7049,36 @@ export interface operations {
             429: components["responses"]["RateLimitedProblem"];
             500: components["responses"]["InternalErrorProblem"];
             503: components["responses"]["ServiceUnavailableProblem"];
+        };
+    };
+    createAppointmentForNexos: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Clave elegida por el cliente que identifica un intento de escritura crítica. Repetir la misma clave con el mismo contenido (método, ruta y cuerpo) reproduce la respuesta original sin ejecutar el efecto de nuevo. Repetirla con contenido distinto es un conflicto: usa una clave nueva para una solicitud distinta. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description Segundos desde 1970 (UTC) del momento en que Nexos firmó la llamada. Debe estar dentro de ±300 s del reloj de Agenda y forma parte de lo que cubre la firma. */
+                "X-Nexos-Timestamp": components["parameters"]["NexosTimestamp"];
+            };
+            path: {
+                /** @description Identificador público del negocio (HU-090). */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NexosCreateAppointmentRequest"];
+            };
+        };
+        responses: {
+            201: components["responses"]["NexosAppointmentCreated"];
+            400: components["responses"]["InvalidRequestProblem"];
+            401: components["responses"]["NexosSignatureProblem"];
+            404: components["responses"]["NotFoundProblem"];
+            409: components["responses"]["NexosScheduleConflictProblem"];
+            422: components["responses"]["NexosValidationProblem"];
+            500: components["responses"]["InternalErrorProblem"];
         };
     };
     listPublicProfessionalReviews: {

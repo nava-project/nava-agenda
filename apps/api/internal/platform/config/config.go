@@ -236,6 +236,11 @@ type Config struct {
 	// existen. Secreto: nunca se registra.
 	OdinServiceToken string
 
+	// NexosServiceSecret es la clave con la que Nava Nexos firma (HMAC-SHA256) sus
+	// llamadas a /api/v1/integrations/nexos/... para crear citas. Sin ella esas
+	// rutas no existen. Secreto: nunca se registra.
+	NexosServiceSecret string
+
 	// MetaWebhookVerifyToken es el token que Meta devuelve en la verificación
 	// del webhook (GET). Secreto propio, distinto del access token. Junto con
 	// MetaAppSecret activa la ruta del webhook; sin ambos la ruta no existe.
@@ -483,6 +488,7 @@ func Load() (Config, error) {
 		MetaWhatsAppTemplateName:   getEnv("APP_META_WHATSAPP_TEMPLATE_NAME", ""),
 		MetaWhatsAppTestRecipients: getEnvCSV("APP_META_WHATSAPP_TEST_RECIPIENTS"),
 		OdinServiceToken:           getEnv("APP_ODIN_SERVICE_TOKEN", ""),
+		NexosServiceSecret:         getEnv("APP_NEXOS_SERVICE_SECRET", ""),
 		MetaWebhookVerifyToken:     getEnv("APP_META_WEBHOOK_VERIFY_TOKEN", ""),
 		MetaAppSecret:              getEnv("APP_META_APP_SECRET", ""),
 		MetaWhatsAppLanguageCode:   getEnv("APP_META_WHATSAPP_LANGUAGE_CODE", "es"),
@@ -577,6 +583,9 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	if err := validateOdinIntegration(cfg); err != nil {
+		return Config{}, err
+	}
+	if err := validateNexosIntegration(cfg); err != nil {
 		return Config{}, err
 	}
 	if err := validateMetaWebhook(cfg); err != nil {
@@ -686,6 +695,29 @@ func validateOdinIntegration(cfg Config) error {
 }
 
 const minOdinServiceTokenLength = 32
+
+// NexosIntegrationEnabled indica si se atienden las rutas de servicio de Nava Nexos
+// para crear citas.
+func (c Config) NexosIntegrationEnabled() bool { return c.NexosServiceSecret != "" }
+
+// validateNexosIntegration exige un secreto de servicio de al menos 32 bytes y distinto
+// de los demás secretos: firma toda cita que Nexos crea, así que no se comparte con
+// Odin ni con Meta.
+func validateNexosIntegration(cfg Config) error {
+	if cfg.NexosServiceSecret == "" {
+		return nil
+	}
+	if len(cfg.NexosServiceSecret) < minNexosServiceSecretLength {
+		return fmt.Errorf("config: APP_NEXOS_SERVICE_SECRET debe tener al menos %d caracteres", minNexosServiceSecretLength)
+	}
+	if cfg.NexosServiceSecret == cfg.OdinServiceToken || cfg.NexosServiceSecret == cfg.MetaWebhookVerifyToken ||
+		cfg.NexosServiceSecret == cfg.MetaAppSecret || cfg.NexosServiceSecret == cfg.MetaWhatsAppAccessToken {
+		return fmt.Errorf("config: APP_NEXOS_SERVICE_SECRET debe ser distinto de los demás secretos de servicio")
+	}
+	return nil
+}
+
+const minNexosServiceSecretLength = 32
 
 // validateMetaWebhook exige que el webhook se configure completo o no se
 // configure: un token sin secreto aceptaría la verificación pero no podría

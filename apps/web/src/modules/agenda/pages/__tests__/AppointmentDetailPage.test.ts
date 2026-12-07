@@ -292,6 +292,20 @@ describe('AppointmentDetailPage', () => {
     expect(fetchAppointmentDetailMock).toHaveBeenCalledWith('a-1')
   })
 
+  // El personal distingue la cita que creó Nava Nexos de la reserva en línea y de la manual.
+  it('labels an appointment created by Nava Nexos as such', async () => {
+    fetchAppointmentDetailMock.mockResolvedValue({
+      kind: 'success',
+      detail: { ...readyDetail, origin: 'nexos' },
+    })
+    const { wrapper } = await mountPage()
+
+    const ticket = wrapper.get('article.appointment-ticket')
+    expect(ticket.text()).toContain('Agendado por Nava Nexos')
+    expect(ticket.text()).not.toContain('Agendado en el panel')
+    expect(ticket.text()).not.toContain('Reserva en línea')
+  })
+
   // #757: el turno en la tarjeta de la familia, con sello, origen y puntos guía.
   it('shows the turn as the family ticket with seal, origin and leader rows', async () => {
     fetchAppointmentDetailMock.mockResolvedValue({

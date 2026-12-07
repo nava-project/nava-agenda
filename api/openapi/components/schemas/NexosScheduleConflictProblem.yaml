@@ -1,0 +1,22 @@
+# 409 por franja no disponible en la creación de Nexos: como el de la reserva pública
+# (RN-CON-05, DEC-090), con el profesional en cada alternativa para ofrecerla sin otra consulta.
+allOf:
+  - $ref: './Problem.yaml'
+  - type: object
+    required: [alternatives]
+    properties:
+      alternatives:
+        type: array
+        maxItems: 3
+        items:
+          type: object
+          required: [startsAt, professionalId, professionalName]
+          properties:
+            startsAt:
+              type: string
+              format: date-time
+            professionalId:
+              type: string
+              format: uuid
+            professionalName:
+              type: string

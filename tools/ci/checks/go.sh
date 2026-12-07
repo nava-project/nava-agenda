@@ -93,7 +93,8 @@ for f in 20261122090000_rename_cancelled_by_professional.sql \
          20261205180000_professional_notice_whatsapp.sql \
          20261206120000_signup_invite_v2.sql \
          20261206150000_professional_notice_digest_ends_at.sql \
-         20261206160000_signup_invite_location.sql; do
+         20261206160000_signup_invite_location.sql \
+         20261206170000_nexos_business_link_and_origin.sql; do
   psql_file "database/migrations/$f"
 done
 psql -c "ALTER ROLE agenda_app PASSWORD 'app_test';"
@@ -122,7 +123,8 @@ for f in database/testdata/dos_negocios.sql \
          database/testdata/hu008_recuperacion_canal.sql \
          database/testdata/hu100_resenas.sql \
          database/testdata/dec162_agregados_publicos.sql \
-         database/testdata/horario_derivado_880.sql; do
+         database/testdata/horario_derivado_880.sql \
+         database/testdata/nexos_vinculo.sql; do
   psql_file "$f"
 done
 

@@ -1,0 +1,54 @@
+# Cuerpo con el que Nava Nexos crea una cita en nombre del cliente. Los identificadores
+# salen de la reserva pública (servicios, profesionales, disponibilidad) y `startsAt`, de
+# una franja que esa disponibilidad ofreció; nunca del texto del cliente.
+type: object
+additionalProperties: false
+required: [serviceId, professionalId, startsAt, customer, notify]
+properties:
+  serviceId:
+    type: string
+    format: uuid
+    description: Servicio activo asignado al profesional.
+  professionalId:
+    type: string
+    format: uuid
+    description: Profesional que atiende.
+  startsAt:
+    type: string
+    format: date-time
+    description: >
+      Inicio de una franja libre, ISO 8601 con zona. La duración la fija el servicio.
+  customer:
+    type: object
+    additionalProperties: false
+    required: [name]
+    description: >
+      Nombre y AL MENOS UNO de teléfono o correo (a diferencia de la reserva pública, que
+      sigue exigiendo ambos). Un dato presente se valida con el mismo formato que la
+      reserva pública.
+    properties:
+      name:
+        type: string
+        minLength: 1
+        maxLength: 120
+      phone:
+        type: string
+        description: Teléfono en formato E.164.
+        examples: ["+573001234567"]
+      email:
+        type: string
+        format: email
+        maxLength: 254
+  notify:
+    type: object
+    additionalProperties: false
+    required: [email]
+    description: >
+      Canales por los que avisar. `email: true` sin `customer.email` es un `422`.
+      `whatsapp` se acepta, pero hoy siempre responde `disabled` (Meta no ha aprobado la
+      plantilla).
+    properties:
+      email:
+        type: boolean
+      whatsapp:
+        type: boolean

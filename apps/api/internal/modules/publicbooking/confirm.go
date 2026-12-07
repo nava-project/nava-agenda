@@ -49,7 +49,37 @@ type ConfirmPublicAppointmentInput struct {
 	// la dirección elegida con el autocompletado. Se revalida contra el
 	// interruptor del negocio en el momento de confirmar (CA-103-05).
 	HomeService *HomeServiceInput
+	// Nexos es nil para la reserva pública; con valor, la cita la crea Nava Nexos
+	// en nombre del cliente (contacto con al menos un dato, origen nexos, clave 24 h).
+	Nexos *NexosRequest
 }
+
+// NexosRequest son los datos propios de una cita creada por Nava Nexos.
+type NexosRequest struct {
+	// NotifyEmail pide el correo de confirmación. Sin correo del cliente es un 422.
+	NotifyEmail bool
+}
+
+// errNexosEmailNotifyWithoutEmail es el 422 de pedir aviso por correo sin dar el correo.
+func errNexosEmailNotifyWithoutEmail() error {
+	return apperr.Validation("notify.email pide un correo y el cliente no dio ninguno")
+}
+
+// BookingWindowError es el 422 de política: la hora pedida cae fuera de lo que el
+// negocio admite reservar. Code es estable para que Nexos decida qué decirle al
+// cliente sin leer texto: PolicyAdvance (antelación mínima) o PolicyOther.
+type BookingWindowError struct {
+	Cause error
+	Code  string
+}
+
+const (
+	PolicyAdvance = "antelacion"
+	PolicyOther   = "otro"
+)
+
+func (e *BookingWindowError) Error() string { return e.Cause.Error() }
+func (e *BookingWindowError) Unwrap() error { return e.Cause }
 
 // ConfirmResult es el desenlace de un intento de confirmación pública
 // idempotente (RN-IDE-01, DEC-043), mismo criterio que
@@ -60,6 +90,10 @@ type ConfirmPublicAppointmentInput struct {
 type ConfirmResult struct {
 	Decision idempotency.Decision
 	Response idempotency.StoredResponse
+	// ManageURL es el enlace de gestión del turno recién creado (solo Nexos). Va únicamente
+	// en la primera respuesta y no se persiste: lleva el token en claro. En un replay queda
+	// vacío; el cliente ya lo tiene en el correo de confirmación.
+	ManageURL string
 }
 
 // AlternativeSlot es una franja alternativa ya calculada (RN-CON-05,
@@ -124,6 +158,14 @@ type ConfirmationService struct {
 	email            ConfirmationEmailPort
 	clock            clock.Clock
 	webBaseURL       string
+	nexos            NexosAppointmentPort
+}
+
+// WithNexos habilita el canal de Nava Nexos con su puerto de persistencia. Sin él,
+// ConfirmAppointment rechaza una solicitud de Nexos (nunca cae a la reserva pública).
+func (s *ConfirmationService) WithNexos(port NexosAppointmentPort) *ConfirmationService {
+	s.nexos = port
+	return s
 }
 
 // NewConfirmationService construye el caso de uso. profiles resuelve el
@@ -212,7 +254,18 @@ func (s *ConfirmationService) ConfirmAppointment(
 	startsAt = startsAt.UTC()
 	endsAt := startsAt.Add(time.Duration(durationMinutes) * time.Minute)
 
-	identity, err := NormalizeAndValidateCustomerIdentity(in.Identity)
+	var identity CustomerIdentity
+	if in.Nexos != nil {
+		if s.nexos == nil {
+			return ConfirmResult{}, nil, apperr.Internal(fmt.Errorf("publicbooking: el canal de Nexos no está configurado"))
+		}
+		identity, err = NormalizeNexosCustomerIdentity(in.Identity)
+		if err == nil && in.Nexos.NotifyEmail && identity.Email == "" {
+			err = errNexosEmailNotifyWithoutEmail()
+		}
+	} else {
+		identity, err = NormalizeAndValidateCustomerIdentity(in.Identity)
+	}
 	if err != nil {
 		return ConfirmResult{}, nil, err
 	}
@@ -241,13 +294,25 @@ func (s *ConfirmationService) ConfirmAppointment(
 		return ConfirmResult{}, nil, apperr.Internal(fmt.Errorf("publicbooking: zona horaria irresoluble para confirmar: %w", locErr))
 	}
 
+	if in.Nexos != nil {
+		if windowErr := s.availability.bookingWindowViolation(ctx, businessID, in.ProfessionalID, startsAt); windowErr != nil {
+			// Una clave que ya completó esta cita responde con la original aunque la
+			// hora ya no esté dentro de la ventana (reintento tras un éxito perdido).
+			replay, stored, replayErr := s.replay(ctx, in, businessID, key, fingerprint)
+			if replayErr == nil && replay.Outcome == idempotency.OutcomeReplay {
+				return ConfirmResult{Decision: replay, Response: stored}, nil, nil
+			}
+			return ConfirmResult{}, nil, windowErr
+		}
+	}
+
 	if !containsInstant(starts, startsAt) {
 		// Tras un éxito cuya respuesta se perdió, la franja ya es de esta misma
 		// solicitud y deja de figurar disponible: antes de declarar el conflicto
 		// se consulta la idempotencia para reproducir el resultado original
 		// (RN-IDE-01, CA-097-04). Solo ocurre en el camino del conflicto, así que
 		// la reserva normal no paga la consulta.
-		replay, stored, replayErr := s.appointments.ReplayPublicAppointment(ctx, businessID, key, fingerprint)
+		replay, stored, replayErr := s.replay(ctx, in, businessID, key, fingerprint)
 		if replayErr != nil {
 			return ConfirmResult{}, nil, replayErr
 		}
@@ -284,23 +349,51 @@ func (s *ConfirmationService) ConfirmAppointment(
 		customerNote = &note
 	}
 
-	decision, stored, err := s.appointments.CreatePublicAppointment(
-		ctx,
-		businessID, profile.Name, timezone,
-		in.ProfessionalID, in.ServiceID,
-		startsAt, endsAt,
-		identity.AttendeeName,
-		serviceName, durationMinutes, priceCents, currency,
-		customerNote,
-		homeAddressOf(home), homeLatitudeOf(home), homeLongitudeOf(home),
-		reconciliation.ReuseCustomerID,
-		reconciliation.UpdatePhone,
-		reconciliation.UpdateEmail,
-		identity.FullName, identity.Phone, identity.Email,
-		tokenPlain, tokenHash,
-		issuedAt, expiresAt,
-		key, fingerprint,
+	var (
+		decision idempotency.Decision
+		stored   idempotency.StoredResponse
 	)
+	if in.Nexos != nil {
+		professionalName := s.professionalName(ctx, slug, in.ServiceID, in.ProfessionalID)
+		decision, stored, err = s.nexos.CreateNexosAppointment(
+			ctx,
+			businessID, profile.Name, timezone,
+			in.ProfessionalID, in.ServiceID,
+			startsAt, endsAt,
+			identity.AttendeeName,
+			serviceName, durationMinutes, priceCents, currency,
+			customerNote,
+			reconciliation.ReuseCustomerID,
+			// Nexos reutiliza la ficha SIN modificarle el contacto: el dato lo teclea quien
+			// escribe en el chat y no está verificado, así que no puede atar un correo o un
+			// teléfono ajeno a la ficha de otra persona. El aviso usa el dato que llegó.
+			nil,
+			nil,
+			identity.FullName, identity.Phone, identity.Email,
+			tokenPlain, tokenHash,
+			issuedAt, expiresAt,
+			professionalName,
+			key, fingerprint,
+		)
+	} else {
+		decision, stored, err = s.appointments.CreatePublicAppointment(
+			ctx,
+			businessID, profile.Name, timezone,
+			in.ProfessionalID, in.ServiceID,
+			startsAt, endsAt,
+			identity.AttendeeName,
+			serviceName, durationMinutes, priceCents, currency,
+			customerNote,
+			homeAddressOf(home), homeLatitudeOf(home), homeLongitudeOf(home),
+			reconciliation.ReuseCustomerID,
+			reconciliation.UpdatePhone,
+			reconciliation.UpdateEmail,
+			identity.FullName, identity.Phone, identity.Email,
+			tokenPlain, tokenHash,
+			issuedAt, expiresAt,
+			key, fingerprint,
+		)
+	}
 	if err != nil {
 		if appErr, ok := apperr.As(err); ok && appErr.Kind == apperr.KindScheduleConflict {
 			// La revalidación de arriba pasó, pero la restricción de
@@ -326,11 +419,40 @@ func (s *ConfirmationService) ConfirmAppointment(
 	}
 
 	result = ConfirmResult{Decision: decision, Response: stored}
+	if in.Nexos != nil && decision.Outcome == idempotency.OutcomeProceed {
+		result.ManageURL = s.manageLink(tokenPlain)
+	}
 
-	if decision.Outcome == idempotency.OutcomeProceed {
+	// En Nexos el correo solo sale si se pidió (notify.email) y hay a dónde enviarlo.
+	sendEmail := in.Nexos == nil || (in.Nexos.NotifyEmail && identity.Email != "")
+	if decision.Outcome == idempotency.OutcomeProceed && sendEmail {
 		emailErr = s.sendConfirmationEmail(ctx, slug, in, identity, profile, serviceName, durationMinutes, home, startsAt, loc, tokenPlain)
 	}
 	return result, emailErr, nil
+}
+
+// replay consulta, sin efectos, si key ya completó esta cita, por el canal que
+// corresponda (reserva pública o Nexos).
+func (s *ConfirmationService) replay(
+	ctx context.Context,
+	in ConfirmPublicAppointmentInput,
+	businessID string,
+	key idempotency.Key,
+	fingerprint idempotency.Fingerprint,
+) (idempotency.Decision, idempotency.StoredResponse, error) {
+	if in.Nexos != nil {
+		return s.nexos.ReplayNexosAppointment(ctx, businessID, key, fingerprint)
+	}
+	return s.appointments.ReplayPublicAppointment(ctx, businessID, key, fingerprint)
+}
+
+// manageLink es el enlace con el que el cliente cancela o cambia su turno (el mismo
+// acceso por token que el correo de confirmación); vacío si no se conoce la web.
+func (s *ConfirmationService) manageLink(tokenPlain string) string {
+	if s.webBaseURL == "" {
+		return ""
+	}
+	return s.webBaseURL + "/mi-turno/" + tokenPlain
 }
 
 func containsInstant(starts []time.Time, target time.Time) bool {
@@ -440,10 +562,7 @@ func (s *ConfirmationService) sendConfirmationEmail(
 	loc *time.Location,
 	tokenPlain string,
 ) error {
-	var link string
-	if s.webBaseURL != "" {
-		link = s.webBaseURL + "/mi-turno/" + tokenPlain
-	}
+	link := s.manageLink(tokenPlain)
 	address, atHome := "", false
 	switch {
 	case home != nil:
@@ -496,4 +615,10 @@ func homeLongitudeOf(h *HomeService) *float64 {
 		return nil
 	}
 	return &h.Longitude
+}
+
+// ProfessionalDisplayName es el nombre de quien atiende, para armar las alternativas
+// de un conflicto de franja de Nexos; vacío si no se pudo leer.
+func (s *ConfirmationService) ProfessionalDisplayName(ctx context.Context, slug, serviceID, professionalID string) string {
+	return s.professionalName(ctx, slug, serviceID, professionalID)
 }

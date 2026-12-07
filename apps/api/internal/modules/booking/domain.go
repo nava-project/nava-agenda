@@ -69,10 +69,14 @@ type Origin string
 const (
 	OriginPublic Origin = "public"
 	OriginManual Origin = "manual"
+	// OriginNexos marca la cita que Nava Nexos creó en nombre del cliente
+	// (endpoint de servidor a servidor): el personal la distingue de la
+	// reserva pública y de la manual.
+	OriginNexos Origin = "nexos"
 )
 
 func (o Origin) isValid() bool {
-	return o == OriginPublic || o == OriginManual
+	return o == OriginPublic || o == OriginManual || o == OriginNexos
 }
 
 // EventType es el vocabulario cerrado de appointment_history.event_type

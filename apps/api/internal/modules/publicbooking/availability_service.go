@@ -512,3 +512,22 @@ func (s *AvailabilityService) ManualStarts(
 	}
 	return starts, timezone, slotGridMinutes, nil
 }
+
+// bookingWindowViolation dice por qué una hora no se puede reservar aunque la
+// franja exista: antes de la antelación mínima o después de la ventana de reserva
+// (RN-DIS-04). nil si cae dentro. Lo usa Nexos para responder un 422 con un código
+// estable en lugar de ofrecer alternativas a una hora que nunca será válida.
+func (s *AvailabilityService) bookingWindowViolation(ctx context.Context, businessID, professionalID string, startsAt time.Time) error {
+	minAdvanceMinutes, maxAdvanceDays, _, err := s.policy.BookingPolicy(ctx, businessID, professionalID)
+	if err != nil {
+		return apperr.Internal(fmt.Errorf("publicbooking: resolver política de reserva: %w", err))
+	}
+	now := s.clock.Now()
+	switch {
+	case startsAt.Before(now.Add(time.Duration(minAdvanceMinutes) * time.Minute)):
+		return &BookingWindowError{Code: PolicyAdvance, Cause: apperr.Validation("la hora pedida no cumple la antelación mínima de reserva")}
+	case startsAt.After(now.AddDate(0, 0, maxAdvanceDays)):
+		return &BookingWindowError{Code: PolicyOther, Cause: apperr.Validation("la hora pedida está más allá de lo que el negocio permite reservar")}
+	}
+	return nil
+}

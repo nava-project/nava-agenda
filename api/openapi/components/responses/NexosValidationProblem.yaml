@@ -1,0 +1,23 @@
+description: >
+  La solicitud está bien formada pero no se puede atender. `code` distingue la causa:
+  `antelacion` (la hora no cumple la antelación mínima de reserva), `otro` (la hora cae
+  más allá de la ventana de reserva) o `validation-error` (falta el contacto, un dato tiene
+  mal formato, o se pidió aviso por correo sin correo). Nexos decide qué decirle al cliente
+  por `code`, no por el texto de `detail`.
+headers:
+  X-Request-Id:
+    $ref: '../headers/XRequestId.yaml'
+content:
+  application/problem+json:
+    schema:
+      $ref: '../schemas/Problem.yaml'
+    examples:
+      antelacion:
+        value:
+          type: /api/v1/problems/validation-error
+          title: Error de validación
+          status: 422
+          detail: la hora pedida no cumple la antelación mínima de reserva
+          instance: 8f3ac2b1e4d5f6a7c8d9e0f1a2b3c4d5
+          code: antelacion
+          requestId: 8f3ac2b1e4d5f6a7c8d9e0f1a2b3c4d5

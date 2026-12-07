@@ -47,6 +47,69 @@ func (a PublicAppointmentAdapter) CreatePublicAppointment(
 	key idempotency.Key,
 	fingerprint idempotency.Fingerprint,
 ) (idempotency.Decision, idempotency.StoredResponse, error) {
+	input := newCreatePublicInput(
+		professionalID, serviceID, startsAt, endsAt, attendeeName, serviceName,
+		durationMinutes, priceAmountCents, currency, customerNote,
+		homeAddress, homeLatitude, homeLongitude, businessName, timezone, tokenPlain,
+		customerExistingID, customerUpdatePhone, customerUpdateEmail,
+		customerFullName, customerPhone, customerEmail, tokenHash, tokenIssuedAt, tokenExpiresAt)
+	if err := input.validate(); err != nil {
+		return idempotency.Decision{}, idempotency.StoredResponse{}, err
+	}
+
+	result, err := a.repo.CreatePublic(ctx, businessID, input, key, fingerprint)
+	if err != nil {
+		return idempotency.Decision{}, idempotency.StoredResponse{}, err
+	}
+	return result.Decision, result.Response, nil
+}
+
+// ReplayPublicAppointment implementa publicbooking.PublicAppointmentPort.
+func (a PublicAppointmentAdapter) ReplayPublicAppointment(
+	ctx context.Context,
+	businessID string,
+	key idempotency.Key,
+	fingerprint idempotency.Fingerprint,
+) (idempotency.Decision, idempotency.StoredResponse, error) {
+	result, err := a.repo.ReplayPublic(ctx, businessID, key, fingerprint)
+	if err != nil {
+		return idempotency.Decision{}, idempotency.StoredResponse{}, err
+	}
+	return result.Decision, result.Response, nil
+}
+
+// stringPtrOrNil convierte una cadena vacía en nil (NewCustomerInput.Phone/
+// Email son opcionales, mismo criterio que ManualBookingService.
+// normalizeOptional): el puerto público solo declara string porque
+// customerFullName siempre es obligatorio, pero phone/email pueden llegar
+// vacíos cuando DEC-085 no encontró coincidencia y HU-096 igual los exige
+// -en ese caso SIEMPRE llegan no vacíos; esta función cubre, de forma
+// defensiva, el caso teórico de una cadena vacía.
+func stringPtrOrNil(s string) *string {
+	if s == "" {
+		return nil
+	}
+	v := s
+	return &v
+}
+
+// newCreatePublicInput traduce los tipos universales del puerto a CreatePublicInput.
+// Lo comparten la reserva pública y la de Nava Nexos.
+func newCreatePublicInput(
+	professionalID, serviceID string,
+	startsAt, endsAt time.Time,
+	attendeeName, serviceName string,
+	durationMinutes int,
+	priceAmountCents int64,
+	currency string,
+	customerNote *string,
+	homeAddress *string, homeLatitude, homeLongitude *float64,
+	businessName, timezone, tokenPlain string,
+	customerExistingID, customerUpdatePhone, customerUpdateEmail *string,
+	customerFullName, customerPhone, customerEmail string,
+	tokenHash string,
+	tokenIssuedAt, tokenExpiresAt time.Time,
+) CreatePublicInput {
 	customer := CustomerInput{}
 	if customerExistingID != nil {
 		id := *customerExistingID
@@ -88,10 +151,62 @@ func (a PublicAppointmentAdapter) CreatePublicAppointment(
 		TokenIssuedAt:       tokenIssuedAt,
 		TokenExpiresAt:      tokenExpiresAt,
 	}
+	return input
+}
+
+// nexosRepository es lo que NexosAppointmentAdapter necesita del repositorio real:
+// la misma creación pública (el origen nexos viaja en la entrada) y su consulta de
+// repetición con la operación y la vigencia propias de Nexos.
+type nexosRepository interface {
+	CreatePublic(ctx context.Context, businessID string, input CreatePublicInput, key idempotency.Key, fingerprint idempotency.Fingerprint) (CreatePublicResult, error)
+	ReplayNexos(ctx context.Context, businessID string, key idempotency.Key, fingerprint idempotency.Fingerprint) (CreatePublicResult, error)
+}
+
+// NexosAppointmentAdapter satisface, de forma estructural,
+// publicbooking.NexosAppointmentPort. Igual que PublicAppointmentAdapter, existe en
+// booking para que publicbooking nunca lo importe (CA-002-06).
+type NexosAppointmentAdapter struct {
+	repo nexosRepository
+}
+
+// NewNexosAppointmentAdapter construye el adaptador a partir del repositorio real
+// (booking/postgres.Repository).
+func NewNexosAppointmentAdapter(repo nexosRepository) NexosAppointmentAdapter {
+	return NexosAppointmentAdapter{repo: repo}
+}
+
+// CreateNexosAppointment implementa publicbooking.NexosAppointmentPort.
+func (a NexosAppointmentAdapter) CreateNexosAppointment(
+	ctx context.Context,
+	businessID, businessName, timezone string,
+	professionalID, serviceID string,
+	startsAt, endsAt time.Time,
+	attendeeName string,
+	serviceName string,
+	durationMinutes int,
+	priceAmountCents int64,
+	currency string,
+	customerNote *string,
+	customerExistingID *string,
+	customerUpdatePhone *string,
+	customerUpdateEmail *string,
+	customerFullName, customerPhone, customerEmail string,
+	tokenPlain, tokenHash string,
+	tokenIssuedAt, tokenExpiresAt time.Time,
+	professionalName string,
+	key idempotency.Key,
+	fingerprint idempotency.Fingerprint,
+) (idempotency.Decision, idempotency.StoredResponse, error) {
+	input := newCreatePublicInput(
+		professionalID, serviceID, startsAt, endsAt, attendeeName, serviceName,
+		durationMinutes, priceAmountCents, currency, customerNote,
+		nil, nil, nil, businessName, timezone, tokenPlain,
+		customerExistingID, customerUpdatePhone, customerUpdateEmail,
+		customerFullName, customerPhone, customerEmail, tokenHash, tokenIssuedAt, tokenExpiresAt)
+	input.Nexos = &NexosCreation{ProfessionalName: professionalName}
 	if err := input.validate(); err != nil {
 		return idempotency.Decision{}, idempotency.StoredResponse{}, err
 	}
-
 	result, err := a.repo.CreatePublic(ctx, businessID, input, key, fingerprint)
 	if err != nil {
 		return idempotency.Decision{}, idempotency.StoredResponse{}, err
@@ -99,31 +214,16 @@ func (a PublicAppointmentAdapter) CreatePublicAppointment(
 	return result.Decision, result.Response, nil
 }
 
-// ReplayPublicAppointment implementa publicbooking.PublicAppointmentPort.
-func (a PublicAppointmentAdapter) ReplayPublicAppointment(
+// ReplayNexosAppointment implementa publicbooking.NexosAppointmentPort.
+func (a NexosAppointmentAdapter) ReplayNexosAppointment(
 	ctx context.Context,
 	businessID string,
 	key idempotency.Key,
 	fingerprint idempotency.Fingerprint,
 ) (idempotency.Decision, idempotency.StoredResponse, error) {
-	result, err := a.repo.ReplayPublic(ctx, businessID, key, fingerprint)
+	result, err := a.repo.ReplayNexos(ctx, businessID, key, fingerprint)
 	if err != nil {
 		return idempotency.Decision{}, idempotency.StoredResponse{}, err
 	}
 	return result.Decision, result.Response, nil
-}
-
-// stringPtrOrNil convierte una cadena vacía en nil (NewCustomerInput.Phone/
-// Email son opcionales, mismo criterio que ManualBookingService.
-// normalizeOptional): el puerto público solo declara string porque
-// customerFullName siempre es obligatorio, pero phone/email pueden llegar
-// vacíos cuando DEC-085 no encontró coincidencia y HU-096 igual los exige
-// -en ese caso SIEMPRE llegan no vacíos; esta función cubre, de forma
-// defensiva, el caso teórico de una cadena vacía.
-func stringPtrOrNil(s string) *string {
-	if s == "" {
-		return nil
-	}
-	v := s
-	return &v
 }

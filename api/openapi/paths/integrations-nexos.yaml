@@ -1,0 +1,77 @@
+# Ruta de servicio de Nava Nexos: el agente de WhatsApp/web crea una cita en nombre del
+# cliente. Se protege con la firma HMAC de Nexos (`NexosSignature`) y solo funciona en los
+# negocios que tienen a Nexos habilitado (`nexos_business_link`); sin
+# `APP_NEXOS_SERVICE_SECRET` en el despliegue la ruta no existe.
+/integrations/nexos/businesses/{slug}/appointments:
+  post:
+    tags: [Integrations]
+    summary: Crear una cita en nombre del cliente
+    description: >
+      Crea una cita `confirmed` con origen `nexos` con las mismas validaciones que la
+      reserva pública: negocio, servicio asignado al profesional, jornada, bloqueos,
+      anticipación y ventana de reserva, y la exclusión de PostgreSQL contra la doble
+      reserva (RN-CON-03), todo en una transacción. Reutiliza o crea al cliente por
+      teléfono o correo (DEC-085) sin duplicarlo ni borrar el dato que no llegó; nunca
+      modifica el contacto de una ficha existente (el dato lo teclea quien escribe en el
+      chat y no está verificado).
+      Devuelve la referencia de la cita y, solo en la primera respuesta, `manageUrl`, con el
+      que el cliente cancela o cambia su cita. El correo de confirmación sale solo si `notify.email` es `true`.
+
+      Un negocio sin Nexos habilitado, uno inexistente y un slug mal formado responden el
+      mismo `404`. La clave de idempotencia se recuerda 24 horas.
+    operationId: createAppointmentForNexos
+    security:
+      - NexosSignature: []
+    x-business-rules: [RN-CON-03, RN-CON-05, RN-DAT-01, RN-DAT-02, RN-IDE-01, RN-TEN-01]
+    x-decisions: [DEC-043, DEC-085, DEC-089, DEC-090]
+    parameters:
+      - name: slug
+        in: path
+        required: true
+        description: Identificador público del negocio (HU-090).
+        schema:
+          type: string
+          maxLength: 120
+        examples:
+          slug:
+            value: negocio-ejemplo
+      - $ref: '../components/parameters/IdempotencyKey.yaml'
+      - $ref: '../components/parameters/NexosTimestamp.yaml'
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/NexosCreateAppointmentRequest.yaml'
+          examples:
+            soloTelefono:
+              summary: "Chat de WhatsApp: solo hay teléfono"
+              value:
+                serviceId: 0e0e0101-0000-4000-8000-000000000101
+                professionalId: 0e0e0011-0000-4000-8000-000000000011
+                startsAt: "2026-12-09T15:00:00-05:00"
+                customer: { name: Cliente de ejemplo, phone: "+573001234567" }
+                notify: { email: false, whatsapp: false }
+            correoYTelefono:
+              summary: "Chat web: correo y teléfono, con aviso por correo"
+              value:
+                serviceId: 0e0e0101-0000-4000-8000-000000000101
+                professionalId: 0e0e0011-0000-4000-8000-000000000011
+                startsAt: "2026-12-09T15:00:00-05:00"
+                customer: { name: Cliente de ejemplo, phone: "+573001234567", email: cliente@ejemplo.test }
+                notify: { email: true, whatsapp: false }
+    responses:
+      "201":
+        $ref: '../components/responses/NexosAppointmentCreated.yaml'
+      "400":
+        $ref: '../components/responses/InvalidRequestProblem.yaml'
+      "401":
+        $ref: '../components/responses/NexosSignatureProblem.yaml'
+      "404":
+        $ref: '../components/responses/NotFoundProblem.yaml'
+      "409":
+        $ref: '../components/responses/NexosScheduleConflictProblem.yaml'
+      "422":
+        $ref: '../components/responses/NexosValidationProblem.yaml'
+      "500":
+        $ref: '../components/responses/InternalErrorProblem.yaml'

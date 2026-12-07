@@ -252,6 +252,42 @@ type PublicAppointmentPort interface {
 	) (decision idempotency.Decision, stored idempotency.StoredResponse, err error)
 }
 
+// NexosAppointmentPort es PublicAppointmentPort para las citas que crea Nava Nexos:
+// la misma transacción, pero con origen `nexos`, su propia operación de idempotencia
+// (la clave se recuerda 24 h) y la respuesta almacenada con la referencia de la cita.
+// professionalName solo se guarda en esa respuesta. El enlace de gestión NO se persiste:
+// lleva el token en claro, y de la tabla de acceso solo se conserva su hash.
+type NexosAppointmentPort interface {
+	CreateNexosAppointment(
+		ctx context.Context,
+		businessID, businessName, timezone string,
+		professionalID, serviceID string,
+		startsAt, endsAt time.Time,
+		attendeeName string,
+		serviceName string,
+		durationMinutes int,
+		priceAmountCents int64,
+		currency string,
+		customerNote *string,
+		customerExistingID *string,
+		customerUpdatePhone *string,
+		customerUpdateEmail *string,
+		customerFullName, customerPhone, customerEmail string,
+		tokenPlain, tokenHash string,
+		tokenIssuedAt, tokenExpiresAt time.Time,
+		professionalName string,
+		key idempotency.Key,
+		fingerprint idempotency.Fingerprint,
+	) (decision idempotency.Decision, stored idempotency.StoredResponse, err error)
+
+	ReplayNexosAppointment(
+		ctx context.Context,
+		businessID string,
+		key idempotency.Key,
+		fingerprint idempotency.Fingerprint,
+	) (decision idempotency.Decision, stored idempotency.StoredResponse, err error)
+}
+
 // ConfirmationEmailPort entrega el correo de confirmación de HU-097
 // (F-PUB-07, DEC-091): envío síncrono simple, un único intento, sin cola ni
 // reintentos, reutilizando el proveedor de correo ya integrado y verificado
