@@ -39,8 +39,6 @@ func (a PublicAppointmentAdapter) CreatePublicAppointment(
 	customerNote *string,
 	homeAddress *string, homeLatitude, homeLongitude *float64,
 	customerExistingID *string,
-	customerUpdatePhone *string,
-	customerUpdateEmail *string,
 	customerFullName, customerPhone, customerEmail string,
 	tokenPlain, tokenHash string,
 	tokenIssuedAt, tokenExpiresAt time.Time,
@@ -51,7 +49,7 @@ func (a PublicAppointmentAdapter) CreatePublicAppointment(
 		professionalID, serviceID, startsAt, endsAt, attendeeName, serviceName,
 		durationMinutes, priceAmountCents, currency, customerNote,
 		homeAddress, homeLatitude, homeLongitude, businessName, timezone, tokenPlain,
-		customerExistingID, customerUpdatePhone, customerUpdateEmail,
+		customerExistingID,
 		customerFullName, customerPhone, customerEmail, tokenHash, tokenIssuedAt, tokenExpiresAt)
 	if err := input.validate(); err != nil {
 		return idempotency.Decision{}, idempotency.StoredResponse{}, err
@@ -105,7 +103,7 @@ func newCreatePublicInput(
 	customerNote *string,
 	homeAddress *string, homeLatitude, homeLongitude *float64,
 	businessName, timezone, tokenPlain string,
-	customerExistingID, customerUpdatePhone, customerUpdateEmail *string,
+	customerExistingID *string,
 	customerFullName, customerPhone, customerEmail string,
 	tokenHash string,
 	tokenIssuedAt, tokenExpiresAt time.Time,
@@ -139,17 +137,15 @@ func newCreatePublicInput(
 			PriceAmountCents: priceAmountCents,
 			Currency:         currency,
 		},
-		CustomerNote:        customerNote,
-		HomeService:         home,
-		BusinessName:        businessName,
-		Timezone:            timezone,
-		TokenPlain:          tokenPlain,
-		Customer:            customer,
-		CustomerUpdatePhone: customerUpdatePhone,
-		CustomerUpdateEmail: customerUpdateEmail,
-		TokenHash:           tokenHash,
-		TokenIssuedAt:       tokenIssuedAt,
-		TokenExpiresAt:      tokenExpiresAt,
+		CustomerNote:   customerNote,
+		HomeService:    home,
+		BusinessName:   businessName,
+		Timezone:       timezone,
+		TokenPlain:     tokenPlain,
+		Customer:       customer,
+		TokenHash:      tokenHash,
+		TokenIssuedAt:  tokenIssuedAt,
+		TokenExpiresAt: tokenExpiresAt,
 	}
 	return input
 }
@@ -188,8 +184,6 @@ func (a NexosAppointmentAdapter) CreateNexosAppointment(
 	currency string,
 	customerNote *string,
 	customerExistingID *string,
-	customerUpdatePhone *string,
-	customerUpdateEmail *string,
 	customerFullName, customerPhone, customerEmail string,
 	tokenPlain, tokenHash string,
 	tokenIssuedAt, tokenExpiresAt time.Time,
@@ -201,7 +195,7 @@ func (a NexosAppointmentAdapter) CreateNexosAppointment(
 		professionalID, serviceID, startsAt, endsAt, attendeeName, serviceName,
 		durationMinutes, priceAmountCents, currency, customerNote,
 		nil, nil, nil, businessName, timezone, tokenPlain,
-		customerExistingID, customerUpdatePhone, customerUpdateEmail,
+		customerExistingID,
 		customerFullName, customerPhone, customerEmail, tokenHash, tokenIssuedAt, tokenExpiresAt)
 	input.Nexos = &NexosCreation{ProfessionalName: professionalName}
 	if err := input.validate(); err != nil {

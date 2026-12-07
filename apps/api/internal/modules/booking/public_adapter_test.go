@@ -76,7 +76,7 @@ func validPublicCall() publicCall {
 func (c publicCall) run(adapter booking.PublicAppointmentAdapter) (idempotency.Decision, idempotency.StoredResponse, error) {
 	return adapter.CreatePublicAppointment(context.Background(), "barberia-alfa", c.businessName, c.timezone,
 		"prof-1", "serv-1", c.startsAt, c.endsAt, c.attendee, c.serviceName, c.duration, c.price, c.currency,
-		c.note, c.homeAddress, c.homeLat, c.homeLng, c.existingID, nil, nil, c.fullName, c.phone, c.email,
+		c.note, c.homeAddress, c.homeLat, c.homeLng, c.existingID, c.fullName, c.phone, c.email,
 		c.tokenPlain, c.tokenHash, c.issuedAt, c.expiresAt, "k-1", "f-1")
 }
 

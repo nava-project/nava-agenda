@@ -334,7 +334,7 @@ func (s *ConfirmationService) ConfirmAppointment(
 	if err != nil {
 		return ConfirmResult{}, nil, apperr.Internal(fmt.Errorf("publicbooking: buscar coincidencias de cliente para confirmar: %w", err))
 	}
-	reconciliation := ReconcilePublicCustomer(phoneMatchID, emailMatchID, identity.Phone, identity.Email)
+	reconciliation := ReconcilePublicCustomer(phoneMatchID, emailMatchID)
 
 	tokenPlain, tokenHash, err := generateAccessToken()
 	if err != nil {
@@ -364,11 +364,6 @@ func (s *ConfirmationService) ConfirmAppointment(
 			serviceName, durationMinutes, priceCents, currency,
 			customerNote,
 			reconciliation.ReuseCustomerID,
-			// Nexos reutiliza la ficha SIN modificarle el contacto: el dato lo teclea quien
-			// escribe en el chat y no está verificado, así que no puede atar un correo o un
-			// teléfono ajeno a la ficha de otra persona. El aviso usa el dato que llegó.
-			nil,
-			nil,
 			identity.FullName, identity.Phone, identity.Email,
 			tokenPlain, tokenHash,
 			issuedAt, expiresAt,
@@ -386,8 +381,6 @@ func (s *ConfirmationService) ConfirmAppointment(
 			customerNote,
 			homeAddressOf(home), homeLatitudeOf(home), homeLongitudeOf(home),
 			reconciliation.ReuseCustomerID,
-			reconciliation.UpdatePhone,
-			reconciliation.UpdateEmail,
 			identity.FullName, identity.Phone, identity.Email,
 			tokenPlain, tokenHash,
 			issuedAt, expiresAt,

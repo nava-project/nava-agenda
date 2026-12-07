@@ -565,10 +565,10 @@
       exclusión de PostgreSQL (RN-CON-03) es la última defensa contra una
       carrera entre dos confirmaciones simultáneas por la misma franja
       (RN-CON-01, RN-CON-02). El cliente se reconcilia por teléfono y
-      correo dentro del mismo negocio (DEC-085): un `customer` existente
-      se reutiliza (sobrescribiendo el campo que no coincidió con el valor
-      nuevo dado), sin coincidencia siempre se crea uno nuevo, nunca por
-      nombre. Al confirmar, el servidor emite el token de acceso al turno
+      correo dentro del mismo negocio (DEC-085, DEC-205): un `customer` existente
+      se reutiliza sin modificar su contacto, sin coincidencia siempre se crea
+      uno nuevo, nunca por nombre; la confirmación va al correo de esta
+      solicitud. Al confirmar, el servidor emite el token de acceso al turno
       (`appointment_access_token`, 256 bits, hash SHA-256, vigencia 90 días
       sin rotación, DEC-089) dentro de la misma transacción atómica, y
       envía un único correo de confirmación síncrono con el enlace de
@@ -592,7 +592,7 @@
     x-decisions:
       [DEC-005, DEC-006, DEC-007, DEC-008, DEC-012, DEC-013, DEC-016,
        DEC-019, DEC-020, DEC-022, DEC-024, DEC-041, DEC-043, DEC-045,
-       DEC-046, DEC-073, DEC-085, DEC-089, DEC-090, DEC-091]
+       DEC-046, DEC-073, DEC-085, DEC-089, DEC-090, DEC-091, DEC-205]
     parameters:
       - $ref: '../components/parameters/IdempotencyKey.yaml'
       - name: slug

@@ -51,8 +51,8 @@ type Repository interface {
 	// CreatePublic ejecuta T1 pública (HU-097) dentro de UNA sola
 	// transacción tenant-aware protegida por el protocolo de idempotencia
 	// reutilizable de HU-004 (RN-IDE-01, DEC-043): Begin, la reconciliación
-	// de cliente ya decidida por input.Customer/CustomerUpdatePhone/
-	// CustomerUpdateEmail (DEC-085, sin repetir el Find dentro de la
+	// de cliente ya decidida por input.Customer
+	// (DEC-205, sin repetir el Find dentro de la
 	// transacción -a diferencia de CreateManual-: publicbooking ya lo hizo
 	// justo antes de llamar aquí, y repetirlo exigiría duplicar su
 	// consulta de dos coincidencias independientes por teléfono y por

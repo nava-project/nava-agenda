@@ -19,7 +19,7 @@ var tokenHashPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 // prompt PROMPT-HU-097-v1 §"Trabajo requerido"): quien la construye
 // (publicbooking.ConfirmationService) ya revalidó servicio/asignación,
 // jornada, bloqueo, política de reserva y franja contra PostgreSQL real, y
-// ya decidió la reconciliación de cliente de DEC-085. A diferencia de
+// ya decidió la reconciliación de cliente (DEC-205). A diferencia de
 // CreateInternalInput, no declara Actor: el actor de
 // appointment_history SIEMPRE es el cliente (ActorTypeCustomer) y su
 // CustomerID solo se conoce DESPUÉS de resolver/crear la fila `customer`
@@ -56,16 +56,9 @@ type CreatePublicInput struct {
 
 	// Customer decide, igual que CreateInternalInput.Customer, si se
 	// reutiliza un cliente existente (ExistingID) o se crea uno nuevo (New)
-	// — la decisión de DEC-085 ya tomada por ReconcilePublicCustomer.
+	// — la decisión ya tomada por ReconcilePublicCustomer. Un cliente existente
+	// nunca se modifica (DEC-205).
 	Customer CustomerInput
-	// CustomerUpdatePhone/CustomerUpdateEmail acompañan Customer.ExistingID
-	// no nil cuando DEC-085 exige sobrescribir el campo que NO participó en
-	// la coincidencia con el valor nuevo que el cliente dio (por ejemplo,
-	// coincidió por teléfono pero trajo un correo distinto): nil cuando no
-	// aplica ninguna sobrescritura. Ambos nil junto con Customer.New no nil
-	// es el caso "sin coincidencia, cliente nuevo".
-	CustomerUpdatePhone *string
-	CustomerUpdateEmail *string
 
 	// TokenHash es SHA-256(token) en hexadecimal minúscula (DEC-089): el
 	// valor en claro NUNCA llega a este paquete ni a PostgreSQL, solo su

@@ -5,6 +5,13 @@ Ver [`nava-docs/agenda/06-api/estandar-openapi.md`](https://github.com/nava-proj
 sección 18 para qué cuenta como cambio compatible o incompatible.
 
 
+## 5.6.1 · 2026-12-07
+
+### Cambiado
+
+- La reserva pública no sobrescribe el contacto de una ficha existente (DEC-205). Sin cambios de forma en la solicitud
+  ni en la respuesta.
+
 ## 5.6.0 · 2026-12-06
 
 ### Agregado (compatible)

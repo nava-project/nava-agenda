@@ -205,9 +205,8 @@ type ServiceAssignmentPort interface {
 // en el local, o los tres con valor cuando es a domicilio (DEC-131); la base
 // lo exige con appointment_home_service_ck.
 //
-// customerExistingID no nil reutiliza ese cliente (sobrescribiendo
-// customerUpdatePhone/customerUpdateEmail cuando no son nil, el campo que
-// no participó en la coincidencia, DEC-085); nil crea un cliente nuevo con
+// customerExistingID no nil reutiliza ese cliente sin modificar su contacto
+// (DEC-205); nil crea un cliente nuevo con
 // customerFullName/customerPhone/customerEmail/customerNote.
 // tokenPlain/tokenHash/tokenIssuedAt/tokenExpiresAt ya llegan calculados
 // por Service (crypto/rand + SHA-256, DEC-089): este puerto persiste solo
@@ -231,8 +230,6 @@ type PublicAppointmentPort interface {
 		customerNote *string,
 		homeAddress *string, homeLatitude, homeLongitude *float64,
 		customerExistingID *string,
-		customerUpdatePhone *string,
-		customerUpdateEmail *string,
 		customerFullName, customerPhone, customerEmail string,
 		tokenPlain, tokenHash string,
 		tokenIssuedAt, tokenExpiresAt time.Time,
@@ -270,8 +267,6 @@ type NexosAppointmentPort interface {
 		currency string,
 		customerNote *string,
 		customerExistingID *string,
-		customerUpdatePhone *string,
-		customerUpdateEmail *string,
 		customerFullName, customerPhone, customerEmail string,
 		tokenPlain, tokenHash string,
 		tokenIssuedAt, tokenExpiresAt time.Time,
