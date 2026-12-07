@@ -202,8 +202,6 @@ func TestConfirmAppointment_ValidSlotAndIdentity_ProceedsAndSendsEmail(t *testin
 	}
 }
 
-// #755: la tarjeta del correo lleva quién atiende, la duración, el lugar y la
-// hora en la zona del negocio.
 // La ficha no se modifica (DEC-205), pero la confirmación va al correo de esta reserva.
 func TestConfirmAppointment_ExistingCustomer_ConfirmationGoesToTheEmailOfThisBooking(t *testing.T) {
 	loc, _ := time.LoadLocation("America/Bogota")
@@ -221,6 +219,8 @@ func TestConfirmAppointment_ExistingCustomer_ConfirmationGoesToTheEmailOfThisBoo
 	}
 }
 
+// #755: la tarjeta del correo lleva quién atiende, la duración, el lugar y la
+// hora en la zona del negocio.
 func TestConfirmAppointment_EmailCarriesProfessionalDurationPlaceAndLocalTime(t *testing.T) {
 	loc, _ := time.LoadLocation("America/Bogota")
 	now := time.Date(2026, time.September, 14, 8, 0, 0, 0, loc)
