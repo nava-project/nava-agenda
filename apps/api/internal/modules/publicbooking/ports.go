@@ -255,7 +255,8 @@ type PublicAppointmentPort interface {
 // NexosAppointmentPort es PublicAppointmentPort para las citas que crea Nava Nexos:
 // la misma transacción, pero con origen `nexos`, su propia operación de idempotencia
 // (la clave se recuerda 24 h) y la respuesta almacenada con la referencia de la cita.
-// professionalName y manageURL solo se guardan en esa respuesta.
+// professionalName solo se guarda en esa respuesta. El enlace de gestión NO se persiste:
+// lleva el token en claro, y de la tabla de acceso solo se conserva su hash.
 type NexosAppointmentPort interface {
 	CreateNexosAppointment(
 		ctx context.Context,
@@ -274,7 +275,7 @@ type NexosAppointmentPort interface {
 		customerFullName, customerPhone, customerEmail string,
 		tokenPlain, tokenHash string,
 		tokenIssuedAt, tokenExpiresAt time.Time,
-		professionalName, manageURL string,
+		professionalName string,
 		key idempotency.Key,
 		fingerprint idempotency.Fingerprint,
 	) (decision idempotency.Decision, stored idempotency.StoredResponse, err error)

@@ -1,6 +1,6 @@
 // Pruebas de la identidad que llega por Nava Nexos: al menos uno de teléfono o correo
 // (la reserva pública sigue exigiendo ambos) y la reconciliación de DEC-085 con un solo
-// dato, que nunca pisa el dato que no llegó.
+// dato, que nunca pisa el dato que no llegó. (En Nexos la ficha existente no se modifica: ver confirm.go.)
 package publicbooking_test
 
 import (

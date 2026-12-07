@@ -395,7 +395,7 @@ export interface paths {
         put?: never;
         /**
          * Crear una cita en nombre del cliente
-         * @description Crea una cita `confirmed` con origen `nexos` con las mismas validaciones que la reserva pública: negocio, servicio asignado al profesional, jornada, bloqueos, anticipación y ventana de reserva, y la exclusión de PostgreSQL contra la doble reserva (RN-CON-03), todo en una transacción. Reutiliza o crea al cliente por teléfono o correo (DEC-085) sin duplicarlo ni borrar el dato que no llegó. Devuelve la referencia de la cita y `manageUrl`, con el que el cliente cancela o cambia su cita. El correo de confirmación sale solo si `notify.email` es `true`.
+         * @description Crea una cita `confirmed` con origen `nexos` con las mismas validaciones que la reserva pública: negocio, servicio asignado al profesional, jornada, bloqueos, anticipación y ventana de reserva, y la exclusión de PostgreSQL contra la doble reserva (RN-CON-03), todo en una transacción. Reutiliza o crea al cliente por teléfono o correo (DEC-085) sin duplicarlo ni borrar el dato que no llegó; nunca modifica el contacto de una ficha existente (el dato lo teclea quien escribe en el chat y no está verificado). Devuelve la referencia de la cita y, solo en la primera respuesta, `manageUrl`, con el que el cliente cancela o cambia su cita. El correo de confirmación sale solo si `notify.email` es `true`.
          *     Un negocio sin Nexos habilitado, uno inexistente y un slug mal formado responden el mismo `404`. La clave de idempotencia se recuerda 24 horas.
          */
         post: operations["createAppointmentForNexos"];
@@ -3191,7 +3191,7 @@ export interface components {
             professionalName: string;
             /**
              * Format: uri
-             * @description Enlace para que el cliente cancele o cambie su cita (el acceso por token del correo de confirmación). Es un secreto del cliente: no se registra. Ausente si el despliegue no conoce su web pública.
+             * @description Enlace para que el cliente cancele o cambie su cita (el acceso por token del correo de confirmación). Es un secreto del cliente: no se registra ni se guarda con la respuesta de idempotencia, así que solo viene en la PRIMERA respuesta y está ausente en una repetición (`Idempotent-Replay: true`) y si el despliegue no conoce su web pública. El cliente también lo recibe en el correo de confirmación.
              */
             manageUrl?: string;
             notified: {

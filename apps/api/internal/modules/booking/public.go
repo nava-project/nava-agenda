@@ -88,9 +88,6 @@ type CreatePublicInput struct {
 // (mismo criterio que BusinessName/Timezone de CreatePublicInput).
 type NexosCreation struct {
 	ProfessionalName string
-	// ManageURL ya es el enlace completo de gestión del turno; vacío cuando el
-	// despliegue no conoce su web pública.
-	ManageURL string
 }
 
 func (in CreatePublicInput) validate() error {

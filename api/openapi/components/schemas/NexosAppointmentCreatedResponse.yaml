@@ -20,8 +20,10 @@ properties:
     format: uri
     description: >
       Enlace para que el cliente cancele o cambie su cita (el acceso por token del correo
-      de confirmación). Es un secreto del cliente: no se registra. Ausente si el despliegue
-      no conoce su web pública.
+      de confirmación). Es un secreto del cliente: no se registra ni se guarda con la
+      respuesta de idempotencia, así que solo viene en la PRIMERA respuesta y está
+      ausente en una repetición (`Idempotent-Replay: true`) y si el despliegue no conoce
+      su web pública. El cliente también lo recibe en el correo de confirmación.
   notified:
     type: object
     required: [email, whatsapp]

@@ -193,7 +193,7 @@ func (a NexosAppointmentAdapter) CreateNexosAppointment(
 	customerFullName, customerPhone, customerEmail string,
 	tokenPlain, tokenHash string,
 	tokenIssuedAt, tokenExpiresAt time.Time,
-	professionalName, manageURL string,
+	professionalName string,
 	key idempotency.Key,
 	fingerprint idempotency.Fingerprint,
 ) (idempotency.Decision, idempotency.StoredResponse, error) {
@@ -203,7 +203,7 @@ func (a NexosAppointmentAdapter) CreateNexosAppointment(
 		nil, nil, nil, businessName, timezone, tokenPlain,
 		customerExistingID, customerUpdatePhone, customerUpdateEmail,
 		customerFullName, customerPhone, customerEmail, tokenHash, tokenIssuedAt, tokenExpiresAt)
-	input.Nexos = &NexosCreation{ProfessionalName: professionalName, ManageURL: manageURL}
+	input.Nexos = &NexosCreation{ProfessionalName: professionalName}
 	if err := input.validate(); err != nil {
 		return idempotency.Decision{}, idempotency.StoredResponse{}, err
 	}

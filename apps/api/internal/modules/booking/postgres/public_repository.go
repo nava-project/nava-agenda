@@ -243,20 +243,14 @@ type nexosAppointmentResponseWire struct {
 	StartsAt         string `json:"startsAt"`
 	ServiceName      string `json:"serviceName"`
 	ProfessionalName string `json:"professionalName"`
-	ManageURL        string `json:"manageUrl,omitempty"`
 }
 
 func newNexosAppointmentResponseWire(a booking.Appointment, input booking.CreatePublicInput) nexosAppointmentResponseWire {
-	manage := ""
-	if input.Nexos.ManageURL != "" {
-		manage = input.Nexos.ManageURL
-	}
 	return nexosAppointmentResponseWire{
 		AppointmentRef:   a.ID,
 		StartsAt:         a.StartsAt.Format(time.RFC3339),
 		ServiceName:      a.ServiceNameSnapshot,
 		ProfessionalName: input.Nexos.ProfessionalName,
-		ManageURL:        manage,
 	}
 }
 

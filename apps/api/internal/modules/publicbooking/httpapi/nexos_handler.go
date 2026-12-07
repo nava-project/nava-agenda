@@ -184,6 +184,7 @@ func (h *CreateNexosAppointmentHandler) ServeHTTP(w http.ResponseWriter, r *http
 		fail(apperr.Internal(err))
 		return
 	}
+	created.ManageURL = result.ManageURL
 	created.Notified = NexosNotifiedResponse{
 		Email:    emailStatus(result.Decision.Outcome, req.Notify.Email, emailErr),
 		WhatsApp: NotifiedDisabled,

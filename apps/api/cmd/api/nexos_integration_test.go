@@ -16,6 +16,7 @@ import (
 	"net/http/httptest"
 	"regexp"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -324,8 +325,23 @@ func TestNexos_HTTP_SameKeyAndBodyReturnsTheSameAppointmentOnce(t *testing.T) {
 		t.Fatalf("esperaba 201 y 201, llegó %d y %d: %s", first.Code, again.Code, again.Body.String())
 	}
 	a, b := decodeNexos(t, first), decodeNexos(t, again)
-	if a.AppointmentRef != b.AppointmentRef || a.ManageURL != b.ManageURL || a.StartsAt != b.StartsAt {
+	if a.AppointmentRef != b.AppointmentRef || a.StartsAt != b.StartsAt {
 		t.Fatalf("la repetición debe devolver la misma cita: %+v vs %+v", a, b)
+	}
+	// El enlace de gestión lleva el token en claro: va solo en la primera respuesta y no se
+	// guarda en el cuerpo de idempotencia (24 h). El cliente ya lo tiene en el correo.
+	if b.ManageURL != "" {
+		t.Fatalf("la repetición no debe reexponer el enlace de gestión (llegó %q)", b.ManageURL)
+	}
+	var stored string
+	err := db.InTenantTx(context.Background(), database.BusinessID(nexosShopUno), func(ctx context.Context, q database.Queries) error {
+		return q.QueryRow(ctx, `SELECT response_body FROM idempotency_record WHERE idempotency_key = $1`, call.key).Scan(&stored)
+	})
+	if err != nil {
+		t.Fatalf("leer el cuerpo almacenado: %v", err)
+	}
+	if strings.Contains(stored, "mi-turno") || strings.Contains(stored, "manageUrl") {
+		t.Fatalf("el cuerpo de idempotencia no debe guardar el enlace de gestión: %s", stored)
 	}
 	if again.Header().Get("Idempotent-Replay") != "true" {
 		t.Fatal("la repetición debe marcarse con Idempotent-Replay")
@@ -498,5 +514,67 @@ func TestNexos_HTTP_ReconcilesExistingCustomerWithoutDuplicating(t *testing.T) {
 	}
 	if n := countNexos(t, db, `SELECT count(*) FROM appointment a JOIN customer c ON c.id = a.customer_id WHERE c.phone = $1 AND a.origin = 'nexos'`, phone); n != 3 {
 		t.Fatalf("el cliente debe tener sus 3 citas de Nexos (tiene %d)", n)
+	}
+}
+
+// Nexos reutiliza la ficha SIN tocarle el contacto: quien escribe en el chat no está
+// verificado y no puede atar su correo (o teléfono) a la ficha de otra persona.
+func TestNexos_HTTP_ExistingCustomerContactIsNeverOverwritten(t *testing.T) {
+	router, db := nexosRouter(t)
+	phone := uniquePhone()
+	email := fmt.Sprintf("victima%d@ejemplo.test", time.Now().UnixNano())
+	if rec := nexosRequest(router, nexosCall{slug: nexosSlugUno, key: nexosKey(t),
+		body: nexosBody(lastFreeSlot(t, router, nexosSlugUno, nexosServiceUn, nexosProfUno1, 9), "Cliente Original", phone, email, false)}); rec.Code != http.StatusCreated {
+		t.Fatalf("primera cita: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// Mismo teléfono con OTRO correo: la cita se agenda, pero la ficha conserva el suyo.
+	otherEmail := fmt.Sprintf("intruso%d@ejemplo.test", time.Now().UnixNano())
+	if rec := nexosRequest(router, nexosCall{slug: nexosSlugUno, key: nexosKey(t),
+		body: nexosBody(lastFreeSlot(t, router, nexosSlugUno, nexosServiceUn, nexosProfUno1, 10), "Cliente Original", phone, otherEmail, false)}); rec.Code != http.StatusCreated {
+		t.Fatalf("mismo teléfono, otro correo: %d %s", rec.Code, rec.Body.String())
+	}
+	if n := countNexos(t, db, `SELECT count(*) FROM customer WHERE phone = $1 AND email = $2`, phone, email); n != 1 {
+		t.Fatalf("la ficha debe conservar su correo original (coincidencias: %d)", n)
+	}
+	if n := countNexos(t, db, `SELECT count(*) FROM customer WHERE email = $1`, otherEmail); n != 0 {
+		t.Fatalf("el correo recibido por Nexos no debe quedar atado a la ficha (hay %d)", n)
+	}
+
+	// Mismo correo con OTRO teléfono: igual, la ficha conserva su teléfono.
+	otherPhone := uniquePhone()
+	if rec := nexosRequest(router, nexosCall{slug: nexosSlugUno, key: nexosKey(t),
+		body: nexosBody(lastFreeSlot(t, router, nexosSlugUno, nexosServiceUn, nexosProfUno1, 11), "Cliente Original", otherPhone, email, false)}); rec.Code != http.StatusCreated {
+		t.Fatalf("mismo correo, otro teléfono: %d %s", rec.Code, rec.Body.String())
+	}
+	if n := countNexos(t, db, `SELECT count(*) FROM customer WHERE phone = $1 AND email = $2`, phone, email); n != 1 {
+		t.Fatalf("la ficha debe conservar su teléfono original (coincidencias: %d)", n)
+	}
+	if n := countNexos(t, db, `SELECT count(*) FROM customer WHERE phone = $1`, otherPhone); n != 0 {
+		t.Fatalf("el teléfono recibido por Nexos no debe quedar atado a la ficha (hay %d)", n)
+	}
+	if n := countNexos(t, db, `SELECT count(*) FROM appointment a JOIN customer c ON c.id = a.customer_id WHERE c.phone = $1 AND c.email = $2 AND a.origin = 'nexos'`, phone, email); n != 3 {
+		t.Fatalf("las tres citas quedan en la misma ficha (hay %d)", n)
+	}
+}
+
+// La ventana de la marca de tiempo es de ±300 s: dentro se acepta, fuera es 401.
+func TestNexos_HTTP_TimestampWindowEdges(t *testing.T) {
+	router, _ := nexosRouter(t)
+	for i, tc := range []struct {
+		offset time.Duration
+		want   int
+	}{
+		{-295 * time.Second, http.StatusCreated},
+		{295 * time.Second, http.StatusCreated},
+		{-305 * time.Second, http.StatusUnauthorized},
+		{305 * time.Second, http.StatusUnauthorized},
+	} {
+		slot := lastFreeSlot(t, router, nexosSlugUno, nexosServiceUn, nexosProfUno1, 12+i)
+		rec := nexosRequest(router, nexosCall{slug: nexosSlugUno, key: nexosKey(t), timestamp: time.Now().Add(tc.offset),
+			body: nexosBody(slot, "Cliente Ventana", uniquePhone(), "", false)})
+		if rec.Code != tc.want {
+			t.Fatalf("desfase %v: esperaba %d, llegó %d", tc.offset, tc.want, rec.Code)
+		}
 	}
 }

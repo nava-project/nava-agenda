@@ -90,6 +90,10 @@ func (e *BookingWindowError) Unwrap() error { return e.Cause }
 type ConfirmResult struct {
 	Decision idempotency.Decision
 	Response idempotency.StoredResponse
+	// ManageURL es el enlace de gestión del turno recién creado (solo Nexos). Va únicamente
+	// en la primera respuesta y no se persiste: lleva el token en claro. En un replay queda
+	// vacío; el cliente ya lo tiene en el correo de confirmación.
+	ManageURL string
 }
 
 // AlternativeSlot es una franja alternativa ya calculada (RN-CON-05,
@@ -360,12 +364,15 @@ func (s *ConfirmationService) ConfirmAppointment(
 			serviceName, durationMinutes, priceCents, currency,
 			customerNote,
 			reconciliation.ReuseCustomerID,
-			reconciliation.UpdatePhone,
-			reconciliation.UpdateEmail,
+			// Nexos reutiliza la ficha SIN modificarle el contacto: el dato lo teclea quien
+			// escribe en el chat y no está verificado, así que no puede atar un correo o un
+			// teléfono ajeno a la ficha de otra persona. El aviso usa el dato que llegó.
+			nil,
+			nil,
 			identity.FullName, identity.Phone, identity.Email,
 			tokenPlain, tokenHash,
 			issuedAt, expiresAt,
-			professionalName, s.manageLink(tokenPlain),
+			professionalName,
 			key, fingerprint,
 		)
 	} else {
@@ -412,6 +419,9 @@ func (s *ConfirmationService) ConfirmAppointment(
 	}
 
 	result = ConfirmResult{Decision: decision, Response: stored}
+	if in.Nexos != nil && decision.Outcome == idempotency.OutcomeProceed {
+		result.ManageURL = s.manageLink(tokenPlain)
+	}
 
 	// En Nexos el correo solo sale si se pidió (notify.email) y hay a dónde enviarlo.
 	sendEmail := in.Nexos == nil || (in.Nexos.NotifyEmail && identity.Email != "")
