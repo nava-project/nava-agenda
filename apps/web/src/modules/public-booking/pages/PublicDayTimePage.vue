@@ -14,6 +14,10 @@
 // datos» recibe ese profesional con `?cualquiera=1` para que «atrás» vuelva a
 // Cualquiera. El servidor revalida todo al confirmar (HU-097).
 //
+// `?fecha=` (#904) solo abre la pantalla en ese día: no elige hora ni consulta
+// nada más. Si el día no tiene horas libres se dice, en vez de mostrar otro en
+// silencio. La hora ya elegida manda sobre la fecha del enlace.
+//
 // Una respuesta tardía de una carga ya reemplazada se descarta con un token
 // monótono (CA-095-03).
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -22,7 +26,13 @@ import { arrivalKey } from '@/shared/composables/useArrival'
 import { useLoaderGrace } from '@/shared/composables/useLoaderGrace'
 import { formatMoney } from '@/shared/model/money'
 import { DiamondLoader, ProfessionalAvatar, StarRating } from '@/shared/ui'
-import { civilDateChip, formatCivilDateFull } from '@/shared/time/civilDate'
+import {
+  civilDateChip,
+  formatCivilDateFull,
+  formatCivilDateLong,
+  getCivilDateInTimezone,
+  isCivilDateString,
+} from '@/shared/time/civilDate'
 import { formatTimeInTimezone } from '@/shared/time/formatInstant'
 import BookingStateScreen from '../components/BookingStateScreen.vue'
 import DayTimePicker from '../components/DayTimePicker.vue'
@@ -58,8 +68,10 @@ interface Props {
   serviceId: string
   /** Profesional preelegido (`?profesional=`), o `null` para «Cualquiera». */
   professionalId?: string | null
+  /** Día civil pedido en el enlace (`?fecha=`). No confiado: se valida aquí. */
+  date?: string | null
 }
-const props = withDefaults(defineProps<Props>(), { professionalId: null })
+const props = withDefaults(defineProps<Props>(), { professionalId: null, date: null })
 const v = usePublicVocabulary()
 const router = useRouter()
 // La llegada del cascarón (solo si esta es la pantalla con la que se abrió el enlace).
@@ -87,6 +99,8 @@ const activeDate = ref<string | null>(null)
 const selected = ref<DaylightSlot | null>(null)
 // La hora elegida antes de ir a «Tus datos» ya no está libre al volver (#824).
 const lostChoice = ref(false)
+// El día del enlace, cuando no tiene horas libres (#904).
+const unavailableDate = ref<string | null>(null)
 const page = ref<HTMLElement | null>(null)
 const paseBar = ref<HTMLElement | null>(null)
 
@@ -117,6 +131,7 @@ async function load() {
   selected.value = null
   activeDate.value = null
   lostChoice.value = false
+  unavailableDate.value = null
 
   const [services, professionals, availability] = await Promise.all([
     loadPublicServices(props.slug),
@@ -155,7 +170,14 @@ async function load() {
     slotGridMinutes: availability.availability.slotGridMinutes,
     timezone: availability.availability.timezone,
   }
-  restoreChosen()
+  if (!restoreChosen()) openRequestedDate()
+}
+
+function openRequestedDate() {
+  const wanted = props.date
+  if (!wanted || !isCivilDateString(wanted) || days.value.length === 0) return
+  if (days.value.some((d) => d.civilDate === wanted)) activeDate.value = wanted
+  else unavailableDate.value = wanted
 }
 
 // La hora elegida vuelve marcada, en su día, si sigue libre; si no, se olvida y
@@ -163,11 +185,12 @@ async function load() {
 // entrar de nuevo desde Servicios empieza arriba, con el foco en el título.
 let returningFromDetails = takeReturnFromDetails(props.slug, props.serviceId)
 
-function restoreChosen() {
+// Devuelve si la hora quedó marcada.
+function restoreChosen(): boolean {
   const reveal = returningFromDetails
   returningFromDetails = false
   const startsAt = chosenStartFor(props.slug, props.serviceId)
-  if (!startsAt) return
+  if (!startsAt) return false
   const day = days.value.find((d) => d.slots.some((s) => s.startsAt === startsAt))
   const slot = day?.slots.find((s) => s.startsAt === startsAt)
   if (!day || !slot) {
@@ -175,11 +198,12 @@ function restoreChosen() {
     lostChoice.value = true
     // La posición de antes ya no lleva a nada: el aviso queda a la vista.
     void nextTick(() => bringIntoView('.bk-daytime__lost'))
-    return
+    return false
   }
   activeDate.value = day.civilDate
   selected.value = slot
   if (reveal) void nextTick(() => bringIntoView('.bk-min[aria-checked="true"]'))
+  return true
 }
 
 // Lo que se recupera al volver queda a la vista: la hora elegida o el aviso de
@@ -289,6 +313,7 @@ function onChipsKeydown(event: KeyboardEvent) {
 function chooseProfessional(id: string | null) {
   if (id === effectiveProfessionalId.value) return
   chosenProfessionalId.value = id
+  unavailableDate.value = null
   // La URL refleja el filtro para que «atrás» y compartir lo conserven, sin
   // apilar una entrada de historial por cada chip.
   void router.replace({
@@ -315,10 +340,27 @@ watch(days, (next) => {
   }
 })
 
+const unavailableNotice = computed(() => {
+  const wanted = unavailableDate.value
+  if (!wanted) return null
+  const day = formatCivilDateLong(wanted, getCivilDateInTimezone(timezone.value))
+  const professional = professionals.value.length > 1 ? chosenProfessional.value : null
+  const what = professional
+    ? `${professional.fullName} no tiene horas libres`
+    : 'No hay horas libres'
+  return `${what} el ${day}. Elige otro día.`
+})
+
+function chooseDate(civilDate: string) {
+  activeDate.value = civilDate
+  unavailableDate.value = null
+}
+
 // Elegir una hora; el selector ya ignora lo que no se puede elegir.
 function selectSlot(slot: DaylightSlot) {
   selected.value = slot
   lostChoice.value = false
+  unavailableDate.value = null
   rememberChosenStart(props.slug, props.serviceId, slot.startsAt)
 }
 
@@ -424,6 +466,9 @@ const failedRequestId = computed(() =>
         <h1 class="bk-title">Elige día y hora</h1>
         <p v-if="lostChoice" class="bk-daytime__lost" role="status">
           La hora que habías elegido ya no está libre. Elige otra.
+        </p>
+        <p v-if="unavailableNotice" class="bk-daytime__lost" role="status">
+          {{ unavailableNotice }}
         </p>
 
         <!-- Sin profesionales no hay nada que elegir. -->
@@ -540,7 +585,7 @@ const failedRequestId = computed(() =>
 
           <template v-else>
             <DayTimePicker
-              v-model:active-date="activeDate"
+              :active-date="activeDate"
               :days="days"
               :selected-start="selected?.startsAt ?? null"
               :slot-grid-minutes="success?.slotGridMinutes ?? 15"
@@ -548,6 +593,7 @@ const failedRequestId = computed(() =>
               :opening-hours="publicProfileFor(props.slug)?.openingHours ?? []"
               :timezone="timezone"
               :arrive="arriving"
+              @update:active-date="chooseDate"
               @select="selectSlot"
             />
           </template>

@@ -217,6 +217,48 @@ test.describe('Reserva pública v2 (DEC-188)', () => {
     )
   })
 
+  test('el enlace con `?fecha=` abre en ese día y, si no tiene horas, lo dice (#904)', async ({
+    page,
+  }) => {
+    await mockPublicApi(page)
+    // Doce días seguidos con horas: el décimo nace fuera de la tira.
+    const day = (offset: number) => {
+      const d = new Date(`${tomorrow}T12:00:00-05:00`)
+      d.setUTCDate(d.getUTCDate() + offset)
+      return d.toISOString().slice(0, 10)
+    }
+    await api(page, new RegExp(`/services/${CUT}/availability$`), {
+      slots: Array.from({ length: 12 }, (_, i) => ({
+        professionalId: ANA,
+        startsAt: `${day(i)}T09:00:00-05:00`,
+      })),
+      timezone: 'America/Bogota',
+      durationMinutes: 45,
+      slotGridMinutes: 15,
+    })
+
+    await page.goto(`/reservar/${SLUG}/servicios/${CUT}/profesional/${ANA}/horario?fecha=${day(9)}`)
+    const chosen = page.getByRole('radiogroup', { name: 'Día' }).getByRole('radio', {
+      checked: true,
+    })
+    await expect(chosen).toHaveText(new RegExp(String(Number(day(9).slice(8)))))
+    await expect(chosen).toBeInViewport({ ratio: 1 })
+    expect(await page.evaluate(() => window.scrollY)).toBe(0)
+
+    await page.goto(`/reservar/${SLUG}/servicios/${CUT}/horario?fecha=${day(20)}`)
+    await expect(page.getByRole('status').filter({ hasText: 'No hay horas libres' })).toBeVisible()
+    // Solo la pantalla, con el aviso a la vista; la página entera la miden las
+    // pruebas por ancho de abajo.
+    await page.addScriptTag({ path: axeScriptPath })
+    const violations = await page.evaluate(async () => {
+      const { axe } = window as unknown as {
+        axe: { run: (context: string) => Promise<{ violations: { id: string }[] }> }
+      }
+      return (await axe.run('main')).violations.map((v) => v.id)
+    })
+    expect(violations).toEqual([])
+  })
+
   test('un enlace que no existe orienta, sin «Reintentar» (CA-090-02)', async ({ page }) => {
     await page.route('**/api/v1/public/businesses/**', (route) =>
       route.fulfill({

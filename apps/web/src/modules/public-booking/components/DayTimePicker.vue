@@ -193,6 +193,18 @@ watch(
   () => void nextTick(measureDays),
   { immediate: true },
 )
+// Un día puesto desde fuera (`?fecha=`, la hora recuperada) puede quedar fuera
+// de la tira: se corre solo la tira, nunca la página.
+function revealActiveDay() {
+  const strip = daysEl.value
+  const day = dayRefs.value[activeDayIndex.value]
+  if (!strip || !day) return
+  const view = strip.getBoundingClientRect()
+  const box = day.getBoundingClientRect()
+  if (box.left >= view.left && box.right <= view.right) return
+  strip.scrollLeft += box.left - view.left - (view.width - box.width) / 2
+}
+onMounted(revealActiveDay)
 onMounted(() => window.addEventListener('resize', measureDays))
 onBeforeUnmount(() => window.removeEventListener('resize', measureDays))
 

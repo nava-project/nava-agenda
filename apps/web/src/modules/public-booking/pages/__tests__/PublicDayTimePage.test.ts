@@ -95,9 +95,9 @@ function respond(professionals = [ANA, BETO], available = slots) {
   })
 }
 
-function mountPage(professionalId: string | null = null) {
+function mountPage(professionalId: string | null = null, date: string | null = null) {
   return mount(PublicDayTimePage, {
-    props: { slug: 'barberia', serviceId: 'svc', professionalId },
+    props: { slug: 'barberia', serviceId: 'svc', professionalId, date },
     attachTo: document.body,
     global: {
       stubs: {
@@ -381,6 +381,90 @@ describe('PublicDayTimePage', () => {
   })
 
   // H7 (#824): al volver de «Tus datos», la hora elegida vuelve marcada.
+  describe('a day asked in the link (?fecha=, #904)', () => {
+    const activeDay = (w: VueWrapper) =>
+      days(w)
+        .find((d) => d.attributes('aria-checked') === 'true')!
+        .attributes('aria-label')
+    const notice = (w: VueWrapper) => w.find('.bk-daytime__lost')
+
+    it('opens on that day, without choosing an hour or reading anything else', async () => {
+      respond()
+      const wrapper = mountPage(null, '2030-01-15')
+      await flushPromises()
+      expect(activeDay(wrapper)).toContain('15 de enero')
+      expect(wrapper.get('.bk-day-title').text()).toContain('15 de enero')
+      expect(wrapper.find('.bk-pase__when').exists()).toBe(false)
+      expect(notice(wrapper).exists()).toBe(false)
+      expect(availabilityMock).toHaveBeenCalledTimes(1)
+    })
+
+    it('says so when that day has no free hours, and drops the notice once a day is chosen', async () => {
+      respond()
+      const wrapper = mountPage(null, '2030-01-16')
+      await flushPromises()
+      expect(activeDay(wrapper)).toContain('14 de enero')
+      expect(notice(wrapper).text()).toBe(
+        'No hay horas libres el miércoles 16 de enero de 2030. Elige otro día.',
+      )
+      await days(wrapper)[1]!.trigger('click')
+      expect(notice(wrapper).exists()).toBe(false)
+      expect(activeDay(wrapper)).toContain('15 de enero')
+    })
+
+    it('names the professional of the link when it is them who have no hours that day', async () => {
+      respond([ANA, BETO], slots.slice(0, 3))
+      const wrapper = mountPage(ANA.id, '2030-01-15')
+      await flushPromises()
+      expect(notice(wrapper).text()).toContain('Ana Ruiz no tiene horas libres el martes 15')
+      await chip(wrapper, 'Cualquiera').trigger('click')
+      expect(notice(wrapper).exists()).toBe(false)
+    })
+
+    it.each(['mañana', '2030-02-30', '15/01/2030', ''])(
+      'ignores %j, which is not a date, without a notice',
+      async (value) => {
+        respond()
+        const wrapper = mountPage(null, value)
+        await flushPromises()
+        expect(activeDay(wrapper)).toContain('14 de enero')
+        expect(notice(wrapper).exists()).toBe(false)
+      },
+    )
+
+    it('keeps the hour already chosen over the day of the link', async () => {
+      respond()
+      rememberChosenStart('barberia', 'svc', '2030-01-14T14:00:00-05:00')
+      const wrapper = mountPage(null, '2030-01-15')
+      await flushPromises()
+      expect(activeDay(wrapper)).toContain('14 de enero')
+      expect(wrapper.find('.bk-pase__when').exists()).toBe(true)
+    })
+
+    it('scrolls only the day strip to reach a day that starts out of view', async () => {
+      // jsdom no mide: la tira ve de 0 a 200 y el día activo cae en 500.
+      const rect = vi
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockImplementation(function (this: HTMLElement) {
+          const strip = this.classList.contains('bk-days')
+          const left = strip ? 0 : 500
+          const width = strip ? 200 : 64
+          return { left, right: left + width, width } as DOMRect
+        })
+      const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+      try {
+        respond()
+        const wrapper = mountPage(null, '2030-01-15')
+        await flushPromises()
+        expect(wrapper.get('.bk-days').element.scrollLeft).toBe(432)
+        expect(scrollTo).not.toHaveBeenCalled()
+      } finally {
+        rect.mockRestore()
+        scrollTo.mockRestore()
+      }
+    })
+  })
+
   describe('coming back from «Tus datos»', () => {
     const checkedHour = (w: VueWrapper) =>
       hours(w).find((h) => h.attributes('aria-checked') === 'true')

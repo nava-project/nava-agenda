@@ -66,16 +66,33 @@ describe('publicBookingRoutes', () => {
     await router.push(`/reservar/barberia-ejemplo/servicios/${S}/horario`)
     const any = router.currentRoute.value
     const props = any.matched[1]!.props.default as (r: typeof any) => Record<string, unknown>
-    expect(props(any)).toEqual({ slug: 'barberia-ejemplo', serviceId: S, professionalId: null })
+    expect(props(any)).toEqual({
+      slug: 'barberia-ejemplo',
+      serviceId: S,
+      professionalId: null,
+      date: null,
+    })
 
     await router.push(`/reservar/barberia-ejemplo/servicios/${S}/horario?profesional=${P}`)
     const chosen = router.currentRoute.value
-    expect(props(chosen)).toEqual({ slug: 'barberia-ejemplo', serviceId: S, professionalId: P })
+    expect(props(chosen)).toEqual({
+      slug: 'barberia-ejemplo',
+      serviceId: S,
+      professionalId: P,
+      date: null,
+    })
+
+    await router.push(`/reservar/barberia-ejemplo/servicios/${S}/horario?fecha=2030-01-15`)
+    expect(props(router.currentRoute.value)).toMatchObject({ date: '2030-01-15' })
   })
 
   it.each([
     ['/reservar/a/servicios', { name: 'reserva-publica-entrada', query: {} }],
     [`/reservar/a/servicios/${S}/profesional`, { name: 'reserva-publica-horario', query: {} }],
+    [
+      `/reservar/a/servicios/${S}/profesional/${P}/horario?fecha=2030-01-15`,
+      { name: 'reserva-publica-horario', query: { profesional: P, fecha: '2030-01-15' } },
+    ],
     [
       `/reservar/a/servicios/${S}/profesional/${P}/horario`,
       { name: 'reserva-publica-horario', query: { profesional: P } },
