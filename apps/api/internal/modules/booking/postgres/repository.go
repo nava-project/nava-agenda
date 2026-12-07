@@ -458,13 +458,15 @@ func insertAppointment(
 			starts_at, ends_at, status, origin,
 			service_name_snapshot, duration_minutes_snapshot, price_amount_snapshot, price_currency_snapshot,
 			customer_note,
-			is_home_service, service_address, service_latitude, service_longitude
+			is_home_service, service_address, service_latitude, service_longitude,
+			notice_email, notice_phone
 		) VALUES (
 			$1, $2, $3, $4, $5,
 			$6, $7, 'confirmed', $8,
 			$9, $10, $11, $12,
 			$13,
-			$14, $15, $16, $17
+			$14, $15, $16, $17,
+			$18, $19
 		)
 		RETURNING`+appointmentResponseFields,
 		businessID, input.ProfessionalID, input.ServiceID, customerID, input.AttendeeName,
@@ -472,6 +474,7 @@ func insertAppointment(
 		input.Service.Name, input.Service.DurationMinutes, formatPriceAmount(input.Service.PriceAmountCents), input.Service.Currency,
 		input.CustomerNote,
 		input.HomeService != nil, homeAddress(input.HomeService), homeLatitude(input.HomeService), homeLongitude(input.HomeService),
+		input.NoticeEmail, input.NoticePhone,
 	)
 
 	appointment, err := scanAppointment(row)
@@ -759,7 +762,7 @@ func (r *Repository) GetAppointmentDetail(
 	err = r.db.InTenantTx(ctx, shop, func(ctx context.Context, q database.Queries) error {
 		row := q.QueryRow(ctx, `
 			SELECT a.id, a.professional_id, a.service_id, a.attendee_name,
-			       c.full_name, c.phone, c.email,
+			       c.full_name, coalesce(a.notice_phone, c.phone), coalesce(a.notice_email, c.email),
 			       a.customer_note, a.starts_at, a.ends_at,
 			       CASE WHEN a.occupies_schedule
 			            THEN appointment_occupied_until(a.status, a.starts_at, a.ends_at, a.no_show_cut_at) END,

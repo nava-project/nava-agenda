@@ -59,6 +59,10 @@ type CreatePublicInput struct {
 	// — la decisión ya tomada por ReconcilePublicCustomer. Un cliente existente
 	// nunca se modifica (DEC-205).
 	Customer CustomerInput
+	// NoticeEmail/NoticePhone son el contacto escrito al reservar ESTA cita; se
+	// guardan en ella, no en la ficha (DEC-206).
+	NoticeEmail *string
+	NoticePhone *string
 
 	// TokenHash es SHA-256(token) en hexadecimal minúscula (DEC-089): el
 	// valor en claro NUNCA llega a este paquete ni a PostgreSQL, solo su

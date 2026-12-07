@@ -485,76 +485,70 @@ func TestNexos_HTTP_PolicyViolationIs422WithAStableCode(t *testing.T) {
 	}
 }
 
-// Un cliente que ya existe se reutiliza por el dato que llega, sin duplicarlo, y nunca se
-// le borra el dato que no llegó (DEC-205).
-func TestNexos_HTTP_ReconcilesExistingCustomerWithoutDuplicating(t *testing.T) {
+// verifiedPhone marca el teléfono como comprobado por el canal (WhatsApp).
+func verifiedPhone(body map[string]any) map[string]any {
+	body["customer"].(map[string]any)["phoneVerified"] = true
+	return body
+}
+
+// Con el teléfono verificado la cita se une a la ficha de ese teléfono, sin duplicarla ni
+// cambiarla; el correo tecleado queda en la cita, no en la ficha (DEC-206).
+func TestNexos_HTTP_VerifiedPhoneJoinsItsCustomerAndKeepsTheEmailOnTheAppointment(t *testing.T) {
 	router, db := nexosRouter(t)
 	phone := uniquePhone()
-	email := fmt.Sprintf("recon%d@ejemplo.test", time.Now().UnixNano())
+	email := fmt.Sprintf("chat%d@ejemplo.test", time.Now().UnixNano())
 
 	first := nexosRequest(router, nexosCall{slug: nexosSlugUno, key: nexosKey(t),
-		body: nexosBody(lastFreeSlot(t, router, nexosSlugUno, nexosServiceUn, nexosProfUno1, 6), "Cliente Completo", phone, email, false)})
-	if first.Code != http.StatusCreated {
-		t.Fatalf("primera cita: %d %s", first.Code, first.Body.String())
+		body: verifiedPhone(nexosBody(lastFreeSlot(t, router, nexosSlugUno, nexosServiceUn, nexosProfUno1, 6), "Cliente Verificado", phone, "", false))})
+	second := nexosRequest(router, nexosCall{slug: nexosSlugUno, key: nexosKey(t),
+		body: verifiedPhone(nexosBody(lastFreeSlot(t, router, nexosSlugUno, nexosServiceUn, nexosProfUno1, 7), "Cliente Verificado", phone, email, false))})
+	if first.Code != http.StatusCreated || second.Code != http.StatusCreated {
+		t.Fatalf("esperaba 201 y 201, llegó %d y %d: %s %s", first.Code, second.Code, first.Body.String(), second.Body.String())
 	}
-	// Solo teléfono: reutiliza al mismo cliente.
-	byPhone := nexosRequest(router, nexosCall{slug: nexosSlugUno, key: nexosKey(t),
-		body: nexosBody(lastFreeSlot(t, router, nexosSlugUno, nexosServiceUn, nexosProfUno1, 7), "Cliente Completo", phone, "", false)})
-	// Solo correo: reutiliza al mismo cliente.
-	byEmail := nexosRequest(router, nexosCall{slug: nexosSlugUno, key: nexosKey(t),
-		body: nexosBody(lastFreeSlot(t, router, nexosSlugUno, nexosServiceUn, nexosProfUno1, 8), "Cliente Completo", "", email, false)})
-	if byPhone.Code != http.StatusCreated || byEmail.Code != http.StatusCreated {
-		t.Fatalf("esperaba 201 y 201, llegó %d y %d: %s %s", byPhone.Code, byEmail.Code, byPhone.Body.String(), byEmail.Body.String())
+	if n := countNexos(t, db, `SELECT count(*) FROM customer WHERE phone = $1 AND email IS NULL`, phone); n != 1 {
+		t.Fatalf("una sola ficha, con el teléfono y sin el correo tecleado (coincidencias: %d)", n)
 	}
-	if n := countNexos(t, db, `SELECT count(*) FROM customer WHERE phone = $1 OR email = $2`, phone, email); n != 1 {
-		t.Fatalf("debe existir un solo cliente para ese teléfono/correo (hay %d)", n)
+	if n := countNexos(t, db, `SELECT count(*) FROM appointment a JOIN customer c ON c.id = a.customer_id WHERE c.phone = $1`, phone); n != 2 {
+		t.Fatalf("la ficha debe tener las 2 citas (tiene %d)", n)
 	}
-	if n := countNexos(t, db, `SELECT count(*) FROM customer WHERE phone = $1 AND email = $2`, phone, email); n != 1 {
-		t.Fatal("el cliente conserva teléfono y correo aunque llegaran por separado")
-	}
-	if n := countNexos(t, db, `SELECT count(*) FROM appointment a JOIN customer c ON c.id = a.customer_id WHERE c.phone = $1 AND a.origin = 'nexos'`, phone); n != 3 {
-		t.Fatalf("el cliente debe tener sus 3 citas de Nexos (tiene %d)", n)
+	if n := countNexos(t, db, `SELECT count(*) FROM appointment WHERE notice_phone = $1 AND notice_email = $2`, phone, email); n != 1 {
+		t.Fatalf("la segunda cita guarda su contacto de aviso (coincidencias: %d)", n)
 	}
 }
 
-// Nexos reutiliza la ficha SIN tocarle el contacto: quien escribe en el chat no está
-// verificado y no puede atar su correo (o teléfono) a la ficha de otra persona.
-func TestNexos_HTTP_ExistingCustomerContactIsNeverOverwritten(t *testing.T) {
+// Sin verificación (chat web) la cita no se cuelga de la ficha de nadie: ficha aparte, solo
+// con el nombre, y el contacto escrito queda en la cita (DEC-206).
+func TestNexos_HTTP_UnverifiedContactNeverJoinsNorCreatesContactOnACustomer(t *testing.T) {
 	router, db := nexosRouter(t)
 	phone := uniquePhone()
-	email := fmt.Sprintf("victima%d@ejemplo.test", time.Now().UnixNano())
-	if rec := nexosRequest(router, nexosCall{slug: nexosSlugUno, key: nexosKey(t),
-		body: nexosBody(lastFreeSlot(t, router, nexosSlugUno, nexosServiceUn, nexosProfUno1, 9), "Cliente Original", phone, email, false)}); rec.Code != http.StatusCreated {
-		t.Fatalf("primera cita: %d %s", rec.Code, rec.Body.String())
+	email := fmt.Sprintf("existente%d@ejemplo.test", time.Now().UnixNano())
+	if rec := publicConfirmRequest(t, router, lastFreeSlot(t, router, nexosSlugUno, nexosServiceUn, nexosProfUno1, 8), phone, email); rec.Code != http.StatusCreated {
+		t.Fatalf("ficha previa: %d %s", rec.Code, rec.Body.String())
 	}
 
-	// Mismo teléfono con OTRO correo: la cita se agenda, pero la ficha conserva el suyo.
-	otherEmail := fmt.Sprintf("intruso%d@ejemplo.test", time.Now().UnixNano())
-	if rec := nexosRequest(router, nexosCall{slug: nexosSlugUno, key: nexosKey(t),
-		body: nexosBody(lastFreeSlot(t, router, nexosSlugUno, nexosServiceUn, nexosProfUno1, 10), "Cliente Original", phone, otherEmail, false)}); rec.Code != http.StatusCreated {
-		t.Fatalf("mismo teléfono, otro correo: %d %s", rec.Code, rec.Body.String())
+	rec := nexosRequest(router, nexosCall{slug: nexosSlugUno, key: nexosKey(t),
+		body: nexosBody(lastFreeSlot(t, router, nexosSlugUno, nexosServiceUn, nexosProfUno1, 9), "Persona Del Chat", phone, email, false)})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("cita web: %d %s", rec.Code, rec.Body.String())
 	}
-	if n := countNexos(t, db, `SELECT count(*) FROM customer WHERE phone = $1 AND email = $2`, phone, email); n != 1 {
-		t.Fatalf("la ficha debe conservar su correo original (coincidencias: %d)", n)
+	ref := decodeNexos(t, rec).AppointmentRef
+	if n := countNexos(t, db, `SELECT count(*) FROM appointment a JOIN customer c ON c.id = a.customer_id WHERE c.phone = $1`, phone); n != 1 {
+		t.Fatalf("la ficha previa conserva solo su cita (tiene %d)", n)
 	}
-	if n := countNexos(t, db, `SELECT count(*) FROM customer WHERE email = $1`, otherEmail); n != 0 {
-		t.Fatalf("el correo recibido por Nexos no debe quedar atado a la ficha (hay %d)", n)
+	if n := countNexos(t, db, `SELECT count(*) FROM appointment a JOIN customer c ON c.id = a.customer_id WHERE a.id = $1 AND c.phone IS NULL AND c.email IS NULL AND c.full_name = 'Persona Del Chat'`, ref); n != 1 {
+		t.Fatal("la cita web va a una ficha propia sin contacto")
 	}
+	if n := countNexos(t, db, `SELECT count(*) FROM appointment WHERE id = $1 AND notice_phone = $2 AND notice_email = $3`, ref, phone, email); n != 1 {
+		t.Fatal("el contacto escrito queda en la cita")
+	}
+}
 
-	// Mismo correo con OTRO teléfono: igual, la ficha conserva su teléfono.
-	otherPhone := uniquePhone()
-	if rec := nexosRequest(router, nexosCall{slug: nexosSlugUno, key: nexosKey(t),
-		body: nexosBody(lastFreeSlot(t, router, nexosSlugUno, nexosServiceUn, nexosProfUno1, 11), "Cliente Original", otherPhone, email, false)}); rec.Code != http.StatusCreated {
-		t.Fatalf("mismo correo, otro teléfono: %d %s", rec.Code, rec.Body.String())
-	}
-	if n := countNexos(t, db, `SELECT count(*) FROM customer WHERE phone = $1 AND email = $2`, phone, email); n != 1 {
-		t.Fatalf("la ficha debe conservar su teléfono original (coincidencias: %d)", n)
-	}
-	if n := countNexos(t, db, `SELECT count(*) FROM customer WHERE phone = $1`, otherPhone); n != 0 {
-		t.Fatalf("el teléfono recibido por Nexos no debe quedar atado a la ficha (hay %d)", n)
-	}
-	if n := countNexos(t, db, `SELECT count(*) FROM appointment a JOIN customer c ON c.id = a.customer_id WHERE c.phone = $1 AND c.email = $2 AND a.origin = 'nexos'`, phone, email); n != 3 {
-		t.Fatalf("las tres citas quedan en la misma ficha (hay %d)", n)
+func TestNexos_HTTP_VerifiedWithoutPhoneIs422(t *testing.T) {
+	router, _ := nexosRouter(t)
+	rec := nexosRequest(router, nexosCall{slug: nexosSlugUno, key: nexosKey(t),
+		body: verifiedPhone(nexosBody(lastFreeSlot(t, router, nexosSlugUno, nexosServiceUn, nexosProfUno1, 10), "Sin Teléfono", "", "x@ejemplo.test", false))})
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("esperaba 422, llegó %d: %s", rec.Code, rec.Body.String())
 	}
 }
 

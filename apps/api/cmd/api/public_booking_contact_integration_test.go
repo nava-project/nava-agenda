@@ -65,7 +65,7 @@ func TestPublicBooking_HTTP_MissingContactIsNotFilledIn(t *testing.T) {
 	router, db := nexosRouter(t)
 	phone := uniquePhone()
 	if rec := nexosRequest(router, nexosCall{slug: nexosSlugUno, key: nexosKey(t),
-		body: nexosBody(lastFreeSlot(t, router, nexosSlugUno, nexosServiceUn, nexosProfUno1, 23), "Cliente Sin Correo", phone, "", false)}); rec.Code != http.StatusCreated {
+		body: verifiedPhone(nexosBody(lastFreeSlot(t, router, nexosSlugUno, nexosServiceUn, nexosProfUno1, 23), "Cliente Sin Correo", phone, "", false))}); rec.Code != http.StatusCreated {
 		t.Fatalf("ficha solo con teléfono: %d %s", rec.Code, rec.Body.String())
 	}
 	email := fmt.Sprintf("nuevo%d@ejemplo.test", time.Now().UnixNano())
@@ -75,5 +75,9 @@ func TestPublicBooking_HTTP_MissingContactIsNotFilledIn(t *testing.T) {
 	}
 	if n := countNexos(t, db, `SELECT count(*) FROM customer WHERE phone = $1 AND email IS NULL`, phone); n != 1 {
 		t.Fatalf("la ficha debe seguir sin correo (coincidencias: %d)", n)
+	}
+	// El correo de esta reserva queda en la cita: sus avisos van ahí (DEC-206).
+	if n := countNexos(t, db, `SELECT count(*) FROM appointment WHERE notice_email = $1 AND notice_phone = $2 AND origin = 'public'`, email, phone); n != 1 {
+		t.Fatalf("la cita guarda su contacto de aviso (coincidencias: %d)", n)
 	}
 }

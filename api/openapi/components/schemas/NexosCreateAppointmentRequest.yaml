@@ -39,6 +39,15 @@ properties:
         type: string
         format: email
         maxLength: 254
+      phoneVerified:
+        type: boolean
+        default: false
+        description: >
+          `true` solo si el canal comprobó que `phone` es de quien escribe (el remitente
+          de WhatsApp): la cita se une a la ficha de ese teléfono o crea una con él. Sin
+          verificar, la cita va a una ficha nueva solo con el nombre (DEC-206). En ambos
+          casos el contacto enviado queda en la cita y sus avisos por correo van ahí.
+          `true` sin `phone` es un `422`.
   notify:
     type: object
     additionalProperties: false

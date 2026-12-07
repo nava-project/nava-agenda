@@ -319,6 +319,10 @@ type CreateInternalInput struct {
 	Actor          Actor
 	// HomeService es nil para un turno en el local (DEC-131).
 	HomeService *HomeService
+	// NoticeEmail/NoticePhone: contacto de aviso de la cita (DEC-206); nil en las del
+	// personal, que avisan al contacto de la ficha.
+	NoticeEmail *string
+	NoticePhone *string
 }
 
 func (in CreateInternalInput) validate() error {

@@ -5,6 +5,17 @@ Ver [`nava-docs/agenda/06-api/estandar-openapi.md`](https://github.com/nava-proj
 sección 18 para qué cuenta como cambio compatible o incompatible.
 
 
+## 5.7.0 · 2026-12-07
+
+### Agregado (compatible)
+
+- `customer.phoneVerified` en `POST /integrations/nexos/businesses/{slug}/appointments` (DEC-206).
+
+### Cambiado
+
+- Una cita de Nexos solo se une a una ficha existente con el teléfono verificado. El contacto escrito al reservar
+  (Nexos y reserva pública) se guarda en la cita: sus avisos por correo van ahí y el detalle lo muestra.
+
 ## 5.6.1 · 2026-12-07
 
 ### Cambiado

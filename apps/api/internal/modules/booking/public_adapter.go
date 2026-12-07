@@ -146,6 +146,8 @@ func newCreatePublicInput(
 		TokenHash:      tokenHash,
 		TokenIssuedAt:  tokenIssuedAt,
 		TokenExpiresAt: tokenExpiresAt,
+		NoticeEmail:    stringPtrOrNil(customerEmail),
+		NoticePhone:    stringPtrOrNil(customerPhone),
 	}
 	return input
 }
@@ -185,6 +187,7 @@ func (a NexosAppointmentAdapter) CreateNexosAppointment(
 	customerNote *string,
 	customerExistingID *string,
 	customerFullName, customerPhone, customerEmail string,
+	phoneVerified bool,
 	tokenPlain, tokenHash string,
 	tokenIssuedAt, tokenExpiresAt time.Time,
 	professionalName string,
@@ -198,6 +201,13 @@ func (a NexosAppointmentAdapter) CreateNexosAppointment(
 		customerExistingID,
 		customerFullName, customerPhone, customerEmail, tokenHash, tokenIssuedAt, tokenExpiresAt)
 	input.Nexos = &NexosCreation{ProfessionalName: professionalName}
+	// Una ficha nueva de Nexos no guarda datos sin verificar (DEC-206).
+	if input.Customer.New != nil {
+		input.Customer.New.Email = nil
+		if !phoneVerified {
+			input.Customer.New.Phone = nil
+		}
+	}
 	if err := input.validate(); err != nil {
 		return idempotency.Decision{}, idempotency.StoredResponse{}, err
 	}

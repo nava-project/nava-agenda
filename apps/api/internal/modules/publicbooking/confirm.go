@@ -58,6 +58,15 @@ type ConfirmPublicAppointmentInput struct {
 type NexosRequest struct {
 	// NotifyEmail pide el correo de confirmación. Sin correo del cliente es un 422.
 	NotifyEmail bool
+	// PhoneVerified dice que el canal comprobó que el teléfono es de quien escribe
+	// (el remitente de WhatsApp). Solo entonces la cita se une a la ficha de ese
+	// teléfono (DEC-206). Sin teléfono es un 422.
+	PhoneVerified bool
+}
+
+// errNexosVerifiedWithoutPhone es el 422 de declarar verificado un teléfono que no llegó.
+func errNexosVerifiedWithoutPhone() error {
+	return apperr.Validation("customer.phoneVerified necesita customer.phone")
 }
 
 // errNexosEmailNotifyWithoutEmail es el 422 de pedir aviso por correo sin dar el correo.
@@ -260,6 +269,9 @@ func (s *ConfirmationService) ConfirmAppointment(
 			return ConfirmResult{}, nil, apperr.Internal(fmt.Errorf("publicbooking: el canal de Nexos no está configurado"))
 		}
 		identity, err = NormalizeNexosCustomerIdentity(in.Identity)
+		if err == nil && in.Nexos.PhoneVerified && identity.Phone == "" {
+			err = errNexosVerifiedWithoutPhone()
+		}
 		if err == nil && in.Nexos.NotifyEmail && identity.Email == "" {
 			err = errNexosEmailNotifyWithoutEmail()
 		}
@@ -330,11 +342,10 @@ func (s *ConfirmationService) ConfirmAppointment(
 		}
 	}
 
-	phoneMatchID, emailMatchID, err := s.customers.FindCustomerMatches(ctx, businessID, identity.Phone, identity.Email)
+	reconciliation, err := s.reconcileCustomer(ctx, businessID, in.Nexos, identity)
 	if err != nil {
 		return ConfirmResult{}, nil, apperr.Internal(fmt.Errorf("publicbooking: buscar coincidencias de cliente para confirmar: %w", err))
 	}
-	reconciliation := ReconcilePublicCustomer(phoneMatchID, emailMatchID)
 
 	tokenPlain, tokenHash, err := generateAccessToken()
 	if err != nil {
@@ -365,6 +376,7 @@ func (s *ConfirmationService) ConfirmAppointment(
 			customerNote,
 			reconciliation.ReuseCustomerID,
 			identity.FullName, identity.Phone, identity.Email,
+			in.Nexos.PhoneVerified,
 			tokenPlain, tokenHash,
 			issuedAt, expiresAt,
 			professionalName,
@@ -422,6 +434,29 @@ func (s *ConfirmationService) ConfirmAppointment(
 		emailErr = s.sendConfirmationEmail(ctx, slug, in, identity, profile, serviceName, durationMinutes, home, startsAt, loc, tokenPlain)
 	}
 	return result, emailErr, nil
+}
+
+// reconcileCustomer decide qué ficha usa la cita. La reserva pública busca por
+// teléfono o correo (DEC-085). Nexos solo busca por un teléfono verificado: un dato
+// tecleado en un chat no puede colgar una cita en la ficha de otra persona (DEC-206).
+func (s *ConfirmationService) reconcileCustomer(
+	ctx context.Context,
+	businessID string,
+	nexos *NexosRequest,
+	identity CustomerIdentity,
+) (CustomerReconciliation, error) {
+	phone, email := identity.Phone, identity.Email
+	if nexos != nil {
+		if !nexos.PhoneVerified {
+			return CustomerReconciliation{}, nil
+		}
+		email = ""
+	}
+	phoneMatchID, emailMatchID, err := s.customers.FindCustomerMatches(ctx, businessID, phone, email)
+	if err != nil {
+		return CustomerReconciliation{}, err
+	}
+	return ReconcilePublicCustomer(phoneMatchID, emailMatchID), nil
 }
 
 // replay consulta, sin efectos, si key ya completó esta cita, por el canal que

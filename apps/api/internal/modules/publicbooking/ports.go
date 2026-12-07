@@ -252,7 +252,9 @@ type PublicAppointmentPort interface {
 // NexosAppointmentPort es PublicAppointmentPort para las citas que crea Nava Nexos:
 // la misma transacción, pero con origen `nexos`, su propia operación de idempotencia
 // (la clave se recuerda 24 h) y la respuesta almacenada con la referencia de la cita.
-// professionalName solo se guarda en esa respuesta. El enlace de gestión NO se persiste:
+// professionalName solo se guarda en esa respuesta. phoneVerified decide qué contacto
+// entra en una ficha nueva: ninguno, o solo ese teléfono (DEC-206); el contacto escrito
+// queda siempre en la cita. El enlace de gestión NO se persiste:
 // lleva el token en claro, y de la tabla de acceso solo se conserva su hash.
 type NexosAppointmentPort interface {
 	CreateNexosAppointment(
@@ -268,6 +270,7 @@ type NexosAppointmentPort interface {
 		customerNote *string,
 		customerExistingID *string,
 		customerFullName, customerPhone, customerEmail string,
+		phoneVerified bool,
 		tokenPlain, tokenHash string,
 		tokenIssuedAt, tokenExpiresAt time.Time,
 		professionalName string,

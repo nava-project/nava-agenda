@@ -91,6 +91,8 @@ func (r *Repository) CreatePublic(
 			Service:        input.Service,
 			CustomerNote:   input.CustomerNote,
 			HomeService:    input.HomeService,
+			NoticeEmail:    input.NoticeEmail,
+			NoticePhone:    input.NoticePhone,
 		}
 
 		appointment, err := insertAppointment(ctx, q, businessID, customer.ID, internalInput)

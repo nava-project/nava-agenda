@@ -395,7 +395,7 @@ export interface paths {
         put?: never;
         /**
          * Crear una cita en nombre del cliente
-         * @description Crea una cita `confirmed` con origen `nexos` con las mismas validaciones que la reserva pública: negocio, servicio asignado al profesional, jornada, bloqueos, anticipación y ventana de reserva, y la exclusión de PostgreSQL contra la doble reserva (RN-CON-03), todo en una transacción. Reutiliza o crea al cliente por teléfono o correo (DEC-085, DEC-205) sin duplicarlo ni borrar el dato que no llegó; nunca modifica el contacto de una ficha existente (el dato lo teclea quien escribe en el chat y no está verificado). Devuelve la referencia de la cita y, solo en la primera respuesta, `manageUrl`, con el que el cliente cancela o cambia su cita. El correo de confirmación sale solo si `notify.email` es `true`.
+         * @description Crea una cita `confirmed` con origen `nexos` con las mismas validaciones que la reserva pública: negocio, servicio asignado al profesional, jornada, bloqueos, anticipación y ventana de reserva, y la exclusión de PostgreSQL contra la doble reserva (RN-CON-03), todo en una transacción. Solo un teléfono verificado (`customer.phoneVerified`) une la cita a una ficha existente, y nunca le cambia el contacto; sin verificar, la cita va a una ficha nueva solo con el nombre (DEC-206). El contacto enviado queda en la cita para sus avisos. Devuelve la referencia de la cita y, solo en la primera respuesta, `manageUrl`, con el que el cliente cancela o cambia su cita. El correo de confirmación sale solo si `notify.email` es `true`.
          *     Un negocio sin Nexos habilitado, uno inexistente y un slug mal formado responden el mismo `404`. La clave de idempotencia se recuerda 24 horas.
          */
         post: operations["createAppointmentForNexos"];
@@ -3172,6 +3172,11 @@ export interface components {
                 phone?: string;
                 /** Format: email */
                 email?: string;
+                /**
+                 * @description `true` solo si el canal comprobó que `phone` es de quien escribe (el remitente de WhatsApp): la cita se une a la ficha de ese teléfono o crea una con él. Sin verificar, la cita va a una ficha nueva solo con el nombre (DEC-206). En ambos casos el contacto enviado queda en la cita y sus avisos por correo van ahí. `true` sin `phone` es un `422`.
+                 * @default false
+                 */
+                phoneVerified: boolean;
             };
             /** @description Canales por los que avisar. `email: true` sin `customer.email` es un `422`. `whatsapp` se acepta, pero hoy siempre responde `disabled` (Meta no ha aprobado la plantilla). */
             notify: {
@@ -4543,7 +4548,9 @@ export interface components {
             attendeeName: string;
             /** @description Persona que reservó (RN-RES-02). */
             customerFullName: string;
+            /** @description Teléfono escrito al reservar esta cita; si no hay, el de la ficha (DEC-206). */
             customerPhone: string | null;
+            /** @description Correo escrito al reservar esta cita; si no hay, el de la ficha (DEC-206). */
             customerEmail: string | null;
             customerNote: string | null;
             /** Format: date-time */
