@@ -75,6 +75,22 @@ type CreatePublicInput struct {
 	TokenHash      string
 	TokenIssuedAt  time.Time
 	TokenExpiresAt time.Time
+
+	// Nexos solo viaja cuando la cita la crea Nava Nexos (Origin nexos): el
+	// repositorio la marca con ese origen, guarda la respuesta de idempotencia con la
+	// forma de Nexos (que incluye la referencia de la cita) y conserva la clave 24 h.
+	// nil es la reserva pública de siempre.
+	Nexos *NexosCreation
+}
+
+// NexosCreation son los datos de presentación que la respuesta almacenada de
+// una cita de Nexos necesita y que booking no puede leer por sí mismo
+// (mismo criterio que BusinessName/Timezone de CreatePublicInput).
+type NexosCreation struct {
+	ProfessionalName string
+	// ManageURL ya es el enlace completo de gestión del turno; vacío cuando el
+	// despliegue no conoce su web pública.
+	ManageURL string
 }
 
 func (in CreatePublicInput) validate() error {

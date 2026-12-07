@@ -1,0 +1,13 @@
+# Marca de tiempo firmada de las llamadas de Nava Nexos (ver NexosSignature).
+name: X-Nexos-Timestamp
+in: header
+required: true
+description: >
+  Segundos desde 1970 (UTC) del momento en que Nexos firmó la llamada. Debe estar
+  dentro de ±300 s del reloj de Agenda y forma parte de lo que cubre la firma.
+schema:
+  type: string
+  pattern: '^[0-9]{1,12}$'
+examples:
+  ahora:
+    value: "1796658000"

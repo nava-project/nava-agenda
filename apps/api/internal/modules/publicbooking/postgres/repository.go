@@ -613,12 +613,16 @@ func (r *Repository) FindCustomerMatches(ctx context.Context, businessID, phone,
 		// evita que ambas coincidencias terminen apuntando a la misma
 		// dirección de memoria si se reutilizara una sola variable.
 		var phoneID string
-		err := q.QueryRow(ctx,
-			`SELECT id FROM customer
-			  WHERE business_id = $1 AND anonymized_at IS NULL AND phone = $2
-			  LIMIT 1`,
-			businessID, phone,
-		).Scan(&phoneID)
+		// Una cita de Nexos puede llegar con un solo dato de contacto: el vacío no se busca.
+		err := pgx.ErrNoRows
+		if phone != "" {
+			err = q.QueryRow(ctx,
+				`SELECT id FROM customer
+				  WHERE business_id = $1 AND anonymized_at IS NULL AND phone = $2
+				  LIMIT 1`,
+				businessID, phone,
+			).Scan(&phoneID)
+		}
 		switch {
 		case err == nil:
 			phoneMatchID = &phoneID
@@ -629,12 +633,15 @@ func (r *Repository) FindCustomerMatches(ctx context.Context, businessID, phone,
 		}
 
 		var emailID string
-		err = q.QueryRow(ctx,
-			`SELECT id FROM customer
-			  WHERE business_id = $1 AND anonymized_at IS NULL AND email = $2
-			  LIMIT 1`,
-			businessID, email,
-		).Scan(&emailID)
+		err = pgx.ErrNoRows
+		if email != "" {
+			err = q.QueryRow(ctx,
+				`SELECT id FROM customer
+				  WHERE business_id = $1 AND anonymized_at IS NULL AND email = $2
+				  LIMIT 1`,
+				businessID, email,
+			).Scan(&emailID)
+		}
 		switch {
 		case err == nil:
 			emailMatchID = &emailID

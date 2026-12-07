@@ -65,6 +65,23 @@ type CustomerIdentity struct {
 // reconciliación de `customer` (DEC-085) es una decisión aparte
 // (ReconcilePublicCustomer), porque depende de datos ya persistidos.
 func NormalizeAndValidateCustomerIdentity(in CustomerIdentityInput) (CustomerIdentity, error) {
+	return normalizeCustomerIdentity(in, true)
+}
+
+// NormalizeNexosCustomerIdentity es la misma validación para una cita que crea
+// Nava Nexos: nombre obligatorio y AL MENOS UNO de teléfono o correo, no los dos.
+// En el chat web puede no haber teléfono, y la persona pidió que se le avise «tanto
+// en el correo y número de teléfono o como lo solicite». La reserva pública sigue
+// exigiendo ambos (RN-RES-01, RN-RES-02): esta función no la relaja. Cada dato que
+// llega se valida con el mismo formato que la pública.
+func NormalizeNexosCustomerIdentity(in CustomerIdentityInput) (CustomerIdentity, error) {
+	if strings.TrimSpace(in.Phone) == "" && strings.TrimSpace(in.Email) == "" {
+		return CustomerIdentity{}, errIdentityContactRequired()
+	}
+	return normalizeCustomerIdentity(in, false)
+}
+
+func normalizeCustomerIdentity(in CustomerIdentityInput, requireBoth bool) (CustomerIdentity, error) {
 	fullName := strings.TrimSpace(in.FullName)
 	if fullName == "" {
 		return CustomerIdentity{}, errIdentityFullNameRequired()
@@ -74,19 +91,19 @@ func NormalizeAndValidateCustomerIdentity(in CustomerIdentityInput) (CustomerIde
 	}
 
 	phone := strings.TrimSpace(in.Phone)
-	if phone == "" {
+	if phone == "" && requireBoth {
 		return CustomerIdentity{}, errIdentityPhoneRequired()
 	}
-	if !customerPhonePattern.MatchString(phone) ||
-		(strings.HasPrefix(phone, "+57") && !colombianPhonePattern.MatchString(phone)) {
+	if phone != "" && (!customerPhonePattern.MatchString(phone) ||
+		(strings.HasPrefix(phone, "+57") && !colombianPhonePattern.MatchString(phone))) {
 		return CustomerIdentity{}, errIdentityPhoneInvalid()
 	}
 
 	email := strings.ToLower(strings.TrimSpace(in.Email))
-	if email == "" {
+	if email == "" && requireBoth {
 		return CustomerIdentity{}, errIdentityEmailRequired()
 	}
-	if strings.ContainsAny(email, " \t\n\r") || !customerEmailShapePattern.MatchString(email) || len(email) > 254 {
+	if email != "" && (strings.ContainsAny(email, " \t\n\r") || !customerEmailShapePattern.MatchString(email) || len(email) > 254) {
 		return CustomerIdentity{}, errIdentityEmailInvalid()
 	}
 
@@ -135,6 +152,10 @@ func errIdentityFullNameRequired() error {
 
 func errIdentityFullNameTooLong() error {
 	return apperr.Validation("el nombre del cliente excede el largo máximo")
+}
+
+func errIdentityContactRequired() error {
+	return apperr.Validation("indica al menos un teléfono o un correo")
 }
 
 func errIdentityPhoneRequired() error {
@@ -194,10 +215,17 @@ func ReconcilePublicCustomer(phoneMatchID, emailMatchID *string, phone, email st
 		return CustomerReconciliation{}
 	case phoneMatchID != nil:
 		id := *phoneMatchID
+		if email == "" {
+			// Nexos puede llegar con un solo dato: nunca se borra el otro del cliente.
+			return CustomerReconciliation{ReuseCustomerID: &id}
+		}
 		e := email
 		return CustomerReconciliation{ReuseCustomerID: &id, UpdateEmail: &e}
 	default:
 		id := *emailMatchID
+		if phone == "" {
+			return CustomerReconciliation{ReuseCustomerID: &id}
+		}
 		p := phone
 		return CustomerReconciliation{ReuseCustomerID: &id, UpdatePhone: &p}
 	}

@@ -1,0 +1,15 @@
+# Firma de servicio de Nava Nexos: la llamada va firmada con HMAC-SHA256 y una marca
+# de tiempo. Solo la usan las rutas de /integrations/nexos; la clave la genera el
+# propietario y vive como secreto del despliegue (`APP_NEXOS_SERVICE_SECRET`, al menos
+# 32 caracteres, distinta de los demás secretos), nunca en el repositorio. Sin ella
+# configurada, esas rutas no existen.
+type: apiKey
+in: header
+name: X-Nexos-Signature
+description: >
+  `sha256=<hex>` donde `<hex>` es HMAC-SHA256 con el secreto compartido sobre
+  `{X-Nexos-Timestamp}.{MÉTODO}.{ruta completa con el slug}.{Idempotency-Key}.{cuerpo exacto}`.
+  `X-Nexos-Timestamp` son segundos desde 1970 y no puede diferir más de 300 s del reloj
+  de Agenda (contra la repetición). La firma ata la ruta y la clave, así que no sirve en
+  otro negocio ni con otra clave. Se compara en tiempo constante; cualquier fallo
+  responde el mismo `401`.

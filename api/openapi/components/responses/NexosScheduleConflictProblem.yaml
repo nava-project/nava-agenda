@@ -1,0 +1,28 @@
+description: >
+  Hay dos causas, ambas `409`. La franja ya no está disponible (`slot-conflict`, con hasta
+  3 `alternatives` del mismo profesional), o la misma clave se usó con otro cuerpo
+  (`idempotency-conflict`). A diferencia del resto de la API, una llamada que llega
+  mientras otra con la MISMA clave sigue en curso espera hasta 5 s a que termine y recibe
+  su misma respuesta, en vez de `idempotency-locked`; solo pasado ese tiempo responde
+  `idempotency-locked`.
+headers:
+  X-Request-Id:
+    $ref: '../headers/XRequestId.yaml'
+content:
+  application/problem+json:
+    schema:
+      $ref: '../schemas/NexosScheduleConflictProblem.yaml'
+    examples:
+      franjaOcupada:
+        value:
+          type: /api/v1/problems/slot-conflict
+          title: Franja no disponible
+          status: 409
+          detail: la franja elegida ya no está disponible
+          instance: 8f3ac2b1e4d5f6a7c8d9e0f1a2b3c4d5
+          code: slot-conflict
+          requestId: 8f3ac2b1e4d5f6a7c8d9e0f1a2b3c4d5
+          alternatives:
+            - startsAt: "2026-12-09T15:30:00-05:00"
+              professionalId: 0e0e0011-0000-4000-8000-000000000011
+              professionalName: Profesional de ejemplo

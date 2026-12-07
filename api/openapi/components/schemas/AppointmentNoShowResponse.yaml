@@ -30,7 +30,7 @@ properties:
     enum: [confirmed, completed, cancelled_by_customer, cancelled_by_professional, no_show]
   origin:
     type: string
-    enum: [public, manual]
+    enum: [public, manual, nexos]
   serviceName:
     type: string
   durationMinutes:

@@ -6,7 +6,7 @@ import type { Vocabulary } from '@/shared/model'
 export type AppointmentStatus =
   'confirmed' | 'completed' | 'cancelled_by_customer' | 'cancelled_by_professional' | 'no_show'
 
-export type AppointmentOrigin = 'public' | 'manual'
+export type AppointmentOrigin = 'public' | 'manual' | 'nexos'
 
 // Dirección de un turno a domicilio (DEC-131, HU-103). Dato personal del cliente
 // (RN-DAT-02): solo viaja por el API privado y se muestra al personal.

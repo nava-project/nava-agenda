@@ -34,6 +34,9 @@ import (
 	googlecalendargoogle "nava-agenda/internal/modules/googlecalendar/google"
 	googlecalendarhttpapi "nava-agenda/internal/modules/googlecalendar/httpapi"
 	googlecalendarpostgres "nava-agenda/internal/modules/googlecalendar/postgres"
+	"nava-agenda/internal/modules/nexosaccess"
+	nexosaccesshttpapi "nava-agenda/internal/modules/nexosaccess/httpapi"
+	nexosaccesspostgres "nava-agenda/internal/modules/nexosaccess/postgres"
 	"nava-agenda/internal/modules/notification"
 	notificationhttpapi "nava-agenda/internal/modules/notification/httpapi"
 	notificationpostgres "nava-agenda/internal/modules/notification/postgres"
@@ -646,6 +649,24 @@ func buildRouter(db *database.DB, logger *slog.Logger, cfg config.Config) (*chi.
 	)
 	confirmPublicAppointmentHandler := publicbookinghttpapi.NewConfirmPublicAppointmentHandler(confirmationService, logger)
 	router.Post("/api/v1/public/businesses/{slug}/services/{serviceId}/professionals/{professionalId}/appointments", confirmPublicAppointmentHandler.ServeHTTP)
+
+	// Nava Nexos crea citas en nombre del cliente (servidor a servidor). Mismo caso de
+	// uso que la reserva pública, con origen `nexos`, contacto de al menos un dato y la
+	// clave de idempotencia recordada 24 h. Se protege con la firma HMAC de Nexos y con
+	// el vínculo por negocio (nexos_business_link). Sin APP_NEXOS_SERVICE_SECRET la ruta
+	// no existe.
+	if cfg.NexosIntegrationEnabled() {
+		confirmationService.WithNexos(booking.NewNexosAppointmentAdapter(bookingRepo))
+		nexosGate := nexosaccess.NewGate(publicBookingRepo, nexosaccesspostgres.NewLinkRepository(db))
+		nexosOnly := router.With(
+			nexosaccesshttpapi.RequireSignature(cfg.NexosServiceSecret, clock.System{}),
+			nexosaccesshttpapi.RequireLinkedBusiness(nexosGate, "slug", logger),
+		)
+		nexosOnly.Post("/api/v1/integrations/nexos/businesses/{slug}/appointments",
+			publicbookinghttpapi.NewCreateNexosAppointmentHandler(confirmationService, logger).ServeHTTP)
+	} else {
+		logger.Info("integración de Nexos desactivada: APP_NEXOS_SERVICE_SECRET no está definido")
+	}
 
 	// HU-098: lectura del turno del cliente por el token de acceso que
 	// HU-097 ya emite. customeraccess tiene su propio adaptador postgres

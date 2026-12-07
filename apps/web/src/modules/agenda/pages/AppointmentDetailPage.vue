@@ -251,6 +251,7 @@ const TICKET_STATE: Record<AppointmentStatus, AppointmentTicketState> = {
 const ORIGIN_LABEL: Record<AppointmentDetail['origin'], string> = {
   public: 'Reserva en línea',
   manual: 'Agendado en el panel',
+  nexos: 'Agendado por Nava Nexos',
 }
 const ticket = computed(() => {
   if (!detail.value || !businessTimezone.value) return null

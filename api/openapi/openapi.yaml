@@ -106,6 +106,8 @@ paths:
     $ref: './paths/integrations-odin.yaml#/~1integrations~1odin~1businesses~1{slug}~1customer-appointments~1lookup'
   /integrations/odin/businesses/{slug}/customer-access/challenge:
     $ref: './paths/integrations-odin.yaml#/~1integrations~1odin~1businesses~1{slug}~1customer-access~1challenge'
+  /integrations/nexos/businesses/{slug}/appointments:
+    $ref: './paths/integrations-nexos.yaml#/~1integrations~1nexos~1businesses~1{slug}~1appointments'
   /public/businesses/{slug}/professionals/{professionalId}/reviews:
     $ref: './paths/public-booking.yaml#/~1public~1businesses~1{slug}~1professionals~1{professionalId}~1reviews'
   /public/businesses/{slug}/reviews:
@@ -305,6 +307,8 @@ components:
       $ref: './components/security-schemes/SessionCookie.yaml'
     OdinServiceToken:
       $ref: './components/security-schemes/OdinServiceToken.yaml'
+    NexosSignature:
+      $ref: './components/security-schemes/NexosSignature.yaml'
   headers:
     X-Request-Id:
       $ref: './components/headers/XRequestId.yaml'
