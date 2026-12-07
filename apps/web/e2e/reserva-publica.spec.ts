@@ -247,16 +247,7 @@ test.describe('Reserva pública v2 (DEC-188)', () => {
 
     await page.goto(`/reservar/${SLUG}/servicios/${CUT}/horario?fecha=${day(20)}`)
     await expect(page.getByRole('status').filter({ hasText: 'No hay horas libres' })).toBeVisible()
-    // Solo la pantalla, con el aviso a la vista; la página entera la miden las
-    // pruebas por ancho de abajo.
-    await page.addScriptTag({ path: axeScriptPath })
-    const violations = await page.evaluate(async () => {
-      const { axe } = window as unknown as {
-        axe: { run: (context: string) => Promise<{ violations: { id: string }[] }> }
-      }
-      return (await axe.run('main')).violations.map((v) => v.id)
-    })
-    expect(violations).toEqual([])
+    await expectAccessibleWithoutOverflow(page)
   })
 
   test('un enlace que no existe orienta, sin «Reintentar» (CA-090-02)', async ({ page }) => {

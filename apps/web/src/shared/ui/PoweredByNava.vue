@@ -29,12 +29,12 @@ withDefaults(defineProps<{ inverted?: boolean }>(), { inverted: false })
   gap: 6px;
   font-size: 12px;
   line-height: 1;
-  color: var(--color-text-muted);
-  opacity: 0.85;
+  /* Discreta por tamaño y color, nunca por opacidad: la bajaba del contraste mínimo (#906). */
+  color: var(--color-text-secondary);
   white-space: nowrap;
 }
 .powered-by--inverted {
-  color: var(--color-on-strong-muted, var(--color-text-muted));
+  color: var(--color-on-strong-muted);
 }
 .powered-by__logo {
   width: 16px;

@@ -226,7 +226,7 @@ onBeforeUnmount(clearPreview)
 .logo-field__monogram {
   font-family: var(--font-family-display, serif);
   font-size: 40px;
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
 }
 .logo-field__actions {
   display: flex;
@@ -240,7 +240,7 @@ onBeforeUnmount(clearPreview)
 .logo-field__status {
   margin: 0;
   font-size: var(--font-size-body-sm);
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
 }
 .logo-field__status--error {
   color: var(--color-danger-text, var(--color-text));
