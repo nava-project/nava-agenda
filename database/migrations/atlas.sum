@@ -1,4 +1,4 @@
-h1:8o9i4FgSf0CO5Oe2UYyxuReVWOjSeoA0r3zYqHP48pc=
+h1:l7ujQUUdKR1foHtadMbTsW9+yZCH5aluI4/jlkapz0c=
 20260807170000_create_tenant_foundation.sql h1:9KyewD/Xqtm6MjQ7MkTora3f47kjPOobGVfE2q66AUI=
 20260807170100_create_idempotency_record.sql h1:he0jfwTn3otdzgu/qHhFo7Z4ra9+1AL/mT2db82DOrU=
 20260811145252_harden_roles_and_definer_functions.sql h1:KhiZKVpFfL81T+f/73nMkVD0ndVWsCdM4ShqMHZfZ/g=
@@ -64,4 +64,4 @@ h1:8o9i4FgSf0CO5Oe2UYyxuReVWOjSeoA0r3zYqHP48pc=
 20261206150000_professional_notice_digest_ends_at.sql h1:sHU7ew/eLPP6K1UfnXNgkgU3VMvv0dJw6kqk1y/Rtqo=
 20261206160000_signup_invite_location.sql h1:uXpfiT6BQnCkz0inbr8u1mR+iZuBvlOLNig0JQUXvNY=
 20261206170000_nexos_business_link_and_origin.sql h1:ZTnut3OiAUq2aH1HFBUXdugXMftcyknlkqUY1RR/TAk=
-20261207120000_appointment_notice_contact.sql h1:fXtH+rRW8A1UAWAkWJOus5gX8h+Byur7608VXohUYlA=
+20261207120000_appointment_notice_contact.sql h1:PivuyWeDp+J73gL3bhmCED610mR7YirS1XoIhlb1zrg=

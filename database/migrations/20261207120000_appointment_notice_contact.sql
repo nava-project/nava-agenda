@@ -7,6 +7,10 @@
 --     - WhatsApp sigue usando SOLO el teléfono de la ficha: es el que un canal verificó o
 --       el que ya se usaba. `notice_phone` se guarda para que el negocio pueda contactar.
 --     - La anonimización borra también el contacto de la cita.
+--     - `appointment_anonymize_request` atiende la solicitud de un titular cuyo contacto
+--       está en una cita colgada de la ficha de otra persona, sin tocar esa ficha.
+--     - La retención diaria borra el contacto de las citas terminadas hace más del plazo
+--       del negocio, aunque su cliente siga activo.
 --
 -- Reglas y decisiones
 --   RN-DAT-01, RN-DAT-02, RN-DAT-03, RN-REC-01, DEC-205, DEC-206.
@@ -17,7 +21,7 @@
 -- Bloqueo, datos existentes y recuperación
 --   Dos columnas anulables sin valor por defecto (solo cambia el catálogo) y sus CHECK,
 --   que las filas existentes cumplen por ser NULL. Sin relleno: las citas anteriores
---   siguen avisando al contacto de la ficha. Las tres funciones se reemplazan con la
+--   siguen avisando al contacto de la ficha. Las funciones existentes se reemplazan con la
 --   misma firma, así que conservan dueño y permisos. Roll-forward (DEC-036).
 
 ALTER TABLE appointment
@@ -201,3 +205,127 @@ BEGIN
   RETURN true;
 END;
 $$;
+
+CREATE OR REPLACE FUNCTION public.customer_anonymize_expired(p_limit integer, p_now timestamptz)
+RETURNS integer
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_due        record;
+  v_businesses uuid[] := '{}';
+BEGIN
+  -- El contacto de una cita solo sirve para sus avisos: vence con ella, no con la
+  -- última actividad del cliente (DEC-206). Sin p_now no se borra nada.
+  UPDATE public.appointment a
+  SET notice_email = NULL,
+      notice_phone = NULL
+  FROM public.business b
+  WHERE b.id = a.business_id
+    AND (a.notice_email IS NOT NULL OR a.notice_phone IS NOT NULL)
+    AND a.ends_at < p_now - pg_catalog.make_interval(months => b.personal_data_retention_months);
+
+  -- retention_claim_due_customers valida p_limit y p_now.
+  FOR v_due IN
+    SELECT d.customer_id, d.business_id
+    FROM public.retention_claim_due_customers(p_limit, p_now) d
+  LOOP
+    IF public.customer_anonymize(v_due.business_id, v_due.customer_id, p_now) THEN
+      v_businesses := v_businesses || v_due.business_id;
+    END IF;
+  END LOOP;
+
+  INSERT INTO public.customer_anonymization_run (business_id, reason, customers_anonymized, ran_at)
+  SELECT b.business_id, 'expired', count(*)::integer, p_now
+  FROM pg_catalog.unnest(v_businesses) AS b (business_id)
+  GROUP BY b.business_id;
+
+  RETURN pg_catalog.cardinality(v_businesses);
+END;
+$$;
+
+-- Solicitud del titular sobre UNA cita (DEC-206): su contacto está en una cita que
+-- cuelga de la ficha de otra persona. Redacta lo personal de esa cita y deja la ficha y
+-- sus demás citas como estaban. Solo la ejecuta el operador.
+CREATE FUNCTION public.appointment_anonymize_request(
+  p_business_id    uuid,
+  p_appointment_id uuid,
+  p_now            timestamptz
+)
+RETURNS boolean
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_placeholder constant text := 'Cliente anonimizado';
+  v_claimed     integer;
+BEGIN
+  IF p_business_id IS NULL OR p_appointment_id IS NULL OR p_now IS NULL THEN
+    RAISE EXCEPTION 'appointment_anonymize_request: ningún argumento admite NULL.';
+  END IF;
+
+  UPDATE public.appointment
+  SET attendee_name     = v_placeholder,
+      customer_note     = NULL,
+      service_address   = CASE WHEN is_home_service THEN v_placeholder END,
+      service_latitude  = NULL,
+      service_longitude = NULL,
+      notice_email      = NULL,
+      notice_phone      = NULL
+  WHERE business_id = p_business_id
+    AND id = p_appointment_id
+    AND (attendee_name <> v_placeholder OR notice_email IS NOT NULL OR notice_phone IS NOT NULL);
+
+  GET DIAGNOSTICS v_claimed = ROW_COUNT;
+  IF v_claimed = 0 THEN
+    RETURN false;
+  END IF;
+
+  UPDATE public.appointment_history
+  SET reason = v_placeholder
+  WHERE business_id = p_business_id
+    AND appointment_id = p_appointment_id
+    AND reason IS NOT NULL
+    AND reason <> v_placeholder;
+
+  UPDATE public.appointment_history_change ahc
+  SET previous_value = CASE WHEN ahc.previous_value IS NOT NULL THEN v_placeholder END,
+      new_value      = CASE WHEN ahc.new_value      IS NOT NULL THEN v_placeholder END
+  FROM public.appointment_history ah
+  WHERE ahc.business_id = p_business_id
+    AND ahc.history_id = ah.id
+    AND ah.business_id = p_business_id
+    AND ah.appointment_id = p_appointment_id
+    AND ahc.field_name IN ('attendee_name', 'customer_note',
+                           'service_address', 'service_latitude', 'service_longitude');
+
+  UPDATE public.appointment_access_token
+  SET revoked_at = p_now
+  WHERE business_id = p_business_id
+    AND appointment_id = p_appointment_id
+    AND revoked_at IS NULL;
+
+  -- Sin su contacto, un aviso pendiente iría a la ficha ajena: no se envía.
+  UPDATE public.appointment_notice
+  SET status = 'skipped', outcome_code = 'anonymized', finished_at = p_now
+  WHERE business_id = p_business_id
+    AND appointment_id = p_appointment_id
+    AND status = 'pending';
+
+  -- La evidencia cuenta solicitudes; aquí, una.
+  INSERT INTO public.customer_anonymization_run (business_id, reason, customers_anonymized, ran_at)
+  VALUES (p_business_id, 'request', 1, p_now);
+  RETURN true;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.appointment_anonymize_request(uuid, uuid, timestamptz) FROM PUBLIC;
+
+COMMENT ON FUNCTION public.appointment_anonymize_request(uuid, uuid, timestamptz) IS
+  'Solicitud de eliminación sobre una sola cita (DEC-206): persona atendida, nota, domicilio, '
+  'contacto de aviso, historial personal, enlace y avisos pendientes. No toca la ficha. Solo la '
+  'ejecuta el operador; devuelve false si no había nada que borrar.';

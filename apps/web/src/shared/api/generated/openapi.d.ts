@@ -3178,7 +3178,7 @@ export interface components {
                  */
                 phoneVerified: boolean;
             };
-            /** @description Canales por los que avisar. `email: true` sin `customer.email` es un `422`. `whatsapp` se acepta, pero hoy siempre responde `disabled` (Meta no ha aprobado la plantilla). */
+            /** @description Canales de la CONFIRMACIÓN. `email: true` sin `customer.email` es un `422`. Los recordatorios, cambios y cancelaciones van al `customer.email` enviado aunque `email` sea `false` (DEC-206). `whatsapp` se acepta, pero hoy siempre responde `disabled` (Meta no ha aprobado la plantilla). */
             notify: {
                 email: boolean;
                 whatsapp?: boolean;
