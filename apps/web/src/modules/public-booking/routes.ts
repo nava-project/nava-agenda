@@ -9,7 +9,8 @@
 // - `/reservar/:slug` es la entrada y a la vez el catálogo (Servicio, paso 1).
 // - `/reservar/:slug/servicios/:serviceId/horario` es «Día y hora» (paso 2): el
 //   profesional es un filtro de la misma pantalla (`?profesional=<id>`), con
-//   «Cualquiera» cuando no se indica.
+//   «Cualquiera» cuando no se indica. Con `?fecha=AAAA-MM-DD` abre en ese día
+//   (#904).
 // - `…/profesional/:professionalId/horario/:startsAt/cliente` es «Tus datos»
 //   (paso 3) y la confirmación. Lleva el profesional que atiende: el elegido o,
 //   con «Cualquiera», el primero que ofrece esa hora (`?cualquiera=1`).
@@ -56,6 +57,7 @@ export const publicBookingRoutes: RouteRecordRaw[] = [
           slug: String(to.params.slug),
           serviceId: String(to.params.serviceId),
           professionalId: typeof to.query.profesional === 'string' ? to.query.profesional : null,
+          date: typeof to.query.fecha === 'string' ? to.query.fecha : null,
         }),
         meta: { bookingStep: 2 },
       },
@@ -65,7 +67,8 @@ export const publicBookingRoutes: RouteRecordRaw[] = [
         redirect: (to) => ({
           name: 'reserva-publica-horario',
           params: { slug: to.params.slug, serviceId: to.params.serviceId },
-          query: { profesional: to.params.professionalId },
+          // Lo que ya traía el enlace (p. ej. `fecha`) viaja con la redirección.
+          query: { ...to.query, profesional: to.params.professionalId },
         }),
       },
       {
