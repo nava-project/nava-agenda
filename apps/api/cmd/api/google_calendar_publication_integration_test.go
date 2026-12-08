@@ -577,3 +577,28 @@ func TestPublication_TwoTenants_APublicationNeverTouchesAnotherBusiness(t *testi
 		t.Fatalf("B no puede sincronizar la conexión de A: %d", rec.Code)
 	}
 }
+
+// La invitación va al correo escrito al reservar la cita, no al de la ficha (DEC-206).
+func TestPublication_AppointmentWithNoticeEmail_InvitesThatAddress(t *testing.T) {
+	db := setupTestDB(t)
+	p := newPublication(t, db, "pub-notice")
+
+	apptID, _ := p.createAppointment(t, futureCivil(11, 10))
+	notice := "de.la.cita." + strings.ToLower(uniqueToken(t, "n")) + "@ejemplo.test"
+	err := db.InTenantTx(context.Background(), database.BusinessID(shopA), func(ctx context.Context, q database.Queries) error {
+		_, err := q.Exec(ctx, `UPDATE appointment SET notice_email = $1 WHERE business_id = $2 AND id = $3`, notice, shopA, apptID)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.drain(t)
+	_, event, ok := p.calendar.eventFor(apptID)
+	if !ok {
+		t.Fatal("la cita debe publicarse")
+	}
+	attendees, _ := event["attendees"].([]any)
+	if len(attendees) != 1 || asString(attendees[0].(map[string]any)["email"]) != notice {
+		t.Fatalf("el invitado debe ser el correo de la cita: %v", event["attendees"])
+	}
+}

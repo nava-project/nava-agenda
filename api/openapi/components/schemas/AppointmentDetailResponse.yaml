@@ -34,8 +34,10 @@ properties:
     description: Persona que reservó (RN-RES-02).
   customerPhone:
     type: [string, "null"]
+    description: Teléfono escrito al reservar esta cita; si no hay, el de la ficha (DEC-206).
   customerEmail:
     type: [string, "null"]
+    description: Correo escrito al reservar esta cita; si no hay, el de la ficha (DEC-206).
   customerNote:
     type: [string, "null"]
   startsAt:

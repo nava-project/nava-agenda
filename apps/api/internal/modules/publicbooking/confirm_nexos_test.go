@@ -20,22 +20,23 @@ type fakeNexosPort struct {
 	stored   idempotency.StoredResponse
 	err      error
 
-	created      int
-	existingID   *string
-	replay       idempotency.Decision
-	replayStored idempotency.StoredResponse
-	replayCalls  int
+	created       int
+	existingID    *string
+	phoneVerified bool
+	replay        idempotency.Decision
+	replayStored  idempotency.StoredResponse
+	replayCalls   int
 }
 
 func (f *fakeNexosPort) CreateNexosAppointment(
 	_ context.Context,
 	_, _, _ string, _, _ string, _, _ time.Time, _ string, _ string, _ int, _ int64, _ string, _ *string,
 	existingID *string,
-	_, _, _ string, _, _ string, _, _ time.Time, _ string,
+	_, _, _ string, phoneVerified bool, _, _ string, _, _ time.Time, _ string,
 	_ idempotency.Key, _ idempotency.Fingerprint,
 ) (idempotency.Decision, idempotency.StoredResponse, error) {
 	f.created++
-	f.existingID = existingID
+	f.existingID, f.phoneVerified = existingID, phoneVerified
 	return f.decision, f.stored, f.err
 }
 
@@ -65,29 +66,51 @@ func nexosTimes() (time.Time, time.Time) {
 	return time.Date(2026, time.September, 14, 8, 0, 0, 0, loc), time.Date(2026, time.September, 14, 9, 0, 0, 0, loc)
 }
 
-// Con teléfono y correo que coinciden con la misma ficha, la cita la reutiliza SIN pasar
-// datos para actualizarle el contacto: quien escribe en el chat no está verificado.
-func TestNexosConfirm_ReusesCustomerWithoutUpdatingItsContact(t *testing.T) {
+// Un teléfono verificado (WhatsApp) une la cita a su ficha. El correo, que es tecleado, no
+// se usa para buscar: la búsqueda no lo recibe.
+func TestNexosConfirm_VerifiedPhoneReusesItsCustomerAndIgnoresTheTypedEmail(t *testing.T) {
 	now, startsAt := nexosTimes()
 	svc, _, customers, port, _ := nexosConfirmFixture(now)
 	id := "55555555-5555-5555-5555-555555555555"
 	customers.phoneMatchID = &id
+	in := nexosInput(startsAt, "+573001234567", "otro@example.com", false)
+	in.Nexos.PhoneVerified = true
 
-	_, _, err := svc.ConfirmAppointment(context.Background(), nexosInput(startsAt, "+573001234567", "otro@example.com", false), idempotency.Key("k"), idempotency.Fingerprint("f"))
-	if err != nil {
+	if _, _, err := svc.ConfirmAppointment(context.Background(), in, idempotency.Key("k"), idempotency.Fingerprint("f")); err != nil {
 		t.Fatalf("ConfirmAppointment: %v", err)
 	}
-	if port.existingID == nil || *port.existingID != id {
-		t.Fatalf("debe reutilizar la ficha que coincidió: %v", port.existingID)
+	if port.existingID == nil || *port.existingID != id || !port.phoneVerified {
+		t.Fatalf("debe usar la ficha del teléfono verificado: id=%v verificado=%v", port.existingID, port.phoneVerified)
 	}
+	if customers.searchedPhone != "+573001234567" || customers.searchedEmail != "" {
+		t.Fatalf("solo se busca por el teléfono: phone=%q email=%q", customers.searchedPhone, customers.searchedEmail)
+	}
+}
 
-	// Al revés: coincide por correo y llega otro teléfono.
-	customers.phoneMatchID, customers.emailMatchID = nil, &id
-	if _, _, err := svc.ConfirmAppointment(context.Background(), nexosInput(startsAt, "+573009998877", "carlos@example.com", false), idempotency.Key("k2"), idempotency.Fingerprint("f2")); err != nil {
+// Sin verificación (chat web) no se une a ninguna ficha, aunque el dato coincida.
+func TestNexosConfirm_UnverifiedContactNeverJoinsAnExistingCustomer(t *testing.T) {
+	now, startsAt := nexosTimes()
+	svc, _, customers, port, _ := nexosConfirmFixture(now)
+	id := "55555555-5555-5555-5555-555555555555"
+	customers.phoneMatchID, customers.emailMatchID = &id, &id
+
+	if _, _, err := svc.ConfirmAppointment(context.Background(), nexosInput(startsAt, "+573001234567", "carlos@example.com", false), idempotency.Key("k"), idempotency.Fingerprint("f")); err != nil {
 		t.Fatalf("ConfirmAppointment: %v", err)
 	}
-	if port.existingID == nil || *port.existingID != id {
-		t.Fatalf("debe reutilizar la ficha que coincidió por correo: %v", port.existingID)
+	if port.existingID != nil || port.phoneVerified || port.created != 1 {
+		t.Fatalf("debe crear una ficha aparte: id=%v verificado=%v creadas=%d", port.existingID, port.phoneVerified, port.created)
+	}
+}
+
+func TestNexosConfirm_VerifiedWithoutPhoneIsAValidationError(t *testing.T) {
+	now, startsAt := nexosTimes()
+	svc, _, _, port, _ := nexosConfirmFixture(now)
+	in := nexosInput(startsAt, "", "carlos@example.com", false)
+	in.Nexos.PhoneVerified = true
+
+	_, _, err := svc.ConfirmAppointment(context.Background(), in, idempotency.Key("k"), idempotency.Fingerprint("f"))
+	if appErr, ok := apperr.As(err); !ok || appErr.Kind != apperr.KindValidation || port.created != 0 {
+		t.Fatalf("esperaba error de validación sin crear nada, llegó %v (creadas %d)", err, port.created)
 	}
 }
 

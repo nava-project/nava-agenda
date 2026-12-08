@@ -94,7 +94,8 @@ for f in 20261122090000_rename_cancelled_by_professional.sql \
          20261206120000_signup_invite_v2.sql \
          20261206150000_professional_notice_digest_ends_at.sql \
          20261206160000_signup_invite_location.sql \
-         20261206170000_nexos_business_link_and_origin.sql; do
+         20261206170000_nexos_business_link_and_origin.sql \
+         20261207120000_appointment_notice_contact.sql; do
   psql_file "database/migrations/$f"
 done
 psql -c "ALTER ROLE agenda_app PASSWORD 'app_test';"

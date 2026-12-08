@@ -23,11 +23,13 @@ import (
 )
 
 type fakeCustomerRepository struct {
-	phoneMatchID, emailMatchID *string
-	err                        error
+	phoneMatchID, emailMatchID   *string
+	err                          error
+	searchedPhone, searchedEmail string
 }
 
-func (f *fakeCustomerRepository) FindCustomerMatches(_ context.Context, _, _, _ string) (*string, *string, error) {
+func (f *fakeCustomerRepository) FindCustomerMatches(_ context.Context, _, phone, email string) (*string, *string, error) {
+	f.searchedPhone, f.searchedEmail = phone, email
 	return f.phoneMatchID, f.emailMatchID, f.err
 }
 

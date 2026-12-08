@@ -28,11 +28,13 @@ const (
 )
 
 // NexosCustomerRequest es el cliente de una cita de Nexos: nombre y al menos uno de
-// teléfono (E.164) o correo.
+// teléfono (E.164) o correo. PhoneVerified es true solo si el canal comprobó que el
+// teléfono es de quien escribe (WhatsApp).
 type NexosCustomerRequest struct {
-	Name  string `json:"name"`
-	Phone string `json:"phone"`
-	Email string `json:"email"`
+	Name          string `json:"name"`
+	Phone         string `json:"phone"`
+	Email         string `json:"email"`
+	PhoneVerified bool   `json:"phoneVerified"`
 }
 
 // NexosNotifyRequest dice por qué canales avisar. WhatsApp está apagado hasta que
@@ -131,7 +133,7 @@ func (h *CreateNexosAppointmentHandler) ServeHTTP(w http.ResponseWriter, r *http
 			Phone:    req.Customer.Phone,
 			Email:    req.Customer.Email,
 		},
-		Nexos: &publicbooking.NexosRequest{NotifyEmail: req.Notify.Email},
+		Nexos: &publicbooking.NexosRequest{NotifyEmail: req.Notify.Email, PhoneVerified: req.Customer.PhoneVerified},
 	}
 	fingerprint := httpserver.IdempotencyFingerprint(r, body)
 
