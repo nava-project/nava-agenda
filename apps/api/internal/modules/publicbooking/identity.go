@@ -186,47 +186,31 @@ func errIdentityAttendeeNameTooLong() error {
 	return apperr.Validation("el nombre de la persona atendida excede el largo máximo")
 }
 
-// CustomerReconciliation es la decisión de identidad de DEC-085 (resuelve
-// DP-PUB-04), ya calculada: si ReuseCustomerID es nil, HU-097 crea un
-// customer nuevo con los datos dados (sin coincidencia, o conflicto entre
-// dos filas distintas). Si no es nil, HU-097 reutiliza esa fila y
-// sobrescribe el campo que no participó en la coincidencia con el valor
-// nuevo dado -sobrescribir con el mismo valor cuando también coincide es un
-// no-op inofensivo, así que no hace falta distinguir ese caso aparte.
+// CustomerReconciliation es la decisión de identidad ya calculada (DEC-205, que
+// reemplaza la sobrescritura de DEC-085): si ReuseCustomerID es nil, se crea un
+// customer nuevo con los datos dados; si no, se reutiliza esa fila SIN modificar su
+// contacto, tampoco para completar un dato vacío. Ningún canal público está
+// verificado, así que no cambia la ficha de nadie.
 type CustomerReconciliation struct {
 	ReuseCustomerID *string
-	UpdatePhone     *string
-	UpdateEmail     *string
 }
 
-// ReconcilePublicCustomer decide la reconciliación pública de `customer`
-// según DEC-085 a partir de los identificadores ya encontrados (o nil) por
-// teléfono y por correo dentro del mismo negocio (RN-TEN-01,
-// CustomerRepository.FindCustomerMatches). phone/email son los valores ya
-// normalizados que el cliente dio ahora.
-func ReconcilePublicCustomer(phoneMatchID, emailMatchID *string, phone, email string) CustomerReconciliation {
+// ReconcilePublicCustomer decide qué `customer` usa una reserva pública o de Nexos a
+// partir de los identificadores ya encontrados (o nil) por teléfono y por correo
+// dentro del mismo negocio (RN-TEN-01, CustomerRepository.FindCustomerMatches).
+func ReconcilePublicCustomer(phoneMatchID, emailMatchID *string) CustomerReconciliation {
 	switch {
 	case phoneMatchID == nil && emailMatchID == nil:
 		return CustomerReconciliation{}
 	case phoneMatchID != nil && emailMatchID != nil && *phoneMatchID != *emailMatchID:
-		// Conflicto: cada campo coincide con una fila distinta. DEC-085 no
-		// fusiona -se crea un customer nuevo con los datos dados en vez de
-		// adivinar cuál identidad es la correcta.
+		// Conflicto: cada campo coincide con una fila distinta. No se fusionan
+		// (DEC-085): se crea un customer nuevo con los datos dados.
 		return CustomerReconciliation{}
 	case phoneMatchID != nil:
 		id := *phoneMatchID
-		if email == "" {
-			// Nexos puede llegar con un solo dato: nunca se borra el otro del cliente.
-			return CustomerReconciliation{ReuseCustomerID: &id}
-		}
-		e := email
-		return CustomerReconciliation{ReuseCustomerID: &id, UpdateEmail: &e}
+		return CustomerReconciliation{ReuseCustomerID: &id}
 	default:
 		id := *emailMatchID
-		if phone == "" {
-			return CustomerReconciliation{ReuseCustomerID: &id}
-		}
-		p := phone
-		return CustomerReconciliation{ReuseCustomerID: &id, UpdatePhone: &p}
+		return CustomerReconciliation{ReuseCustomerID: &id}
 	}
 }

@@ -108,8 +108,6 @@ func (f *confirmFakePublicAppointmentPort) CreatePublicAppointment(
 	*string,
 	*string, *float64, *float64,
 	*string,
-	*string,
-	*string,
 	string, string, string,
 	string, string,
 	time.Time, time.Time,

@@ -7,8 +7,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-
 	"nava-agenda/internal/modules/booking"
 	"nava-agenda/internal/platform/database"
 	"nava-agenda/internal/platform/idempotency"
@@ -40,7 +38,7 @@ const createNexosAppointmentIdempotencyTTL = 24 * time.Hour
 
 // CreatePublic implementa booking.Repository.CreatePublic (HU-097): Begin,
 // resuelve/crea `customer` según la decisión ya tomada por el llamador
-// (DEC-085, sin repetir el Find dentro de la transacción -ver el
+// (DEC-205, sin repetir el Find dentro de la transacción -ver el
 // comentario de la interfaz en booking/ports.go-), inserta la cita
 // `confirmed` de origen `public`, el evento appointment_created con actor
 // `customer` y el token de acceso (DEC-089), y Complete, todo dentro de UNA
@@ -78,7 +76,7 @@ func (r *Repository) CreatePublic(
 			return nil
 		}
 
-		customer, err := resolvePublicCustomer(ctx, q, businessID, input.Customer, input.CustomerUpdatePhone, input.CustomerUpdateEmail)
+		customer, err := resolvePublicCustomer(ctx, q, businessID, input.Customer)
 		if err != nil {
 			return err
 		}
@@ -270,58 +268,19 @@ func newPublicAppointmentResponseWire(a booking.Appointment, input booking.Creat
 	}
 }
 
-// resolvePublicCustomer aplica la decisión de reconciliación de DEC-085 ya
-// tomada por publicbooking.ReconcilePublicCustomer: reutiliza
-// input.ExistingID (sobrescribiendo updatePhone/updateEmail cuando no son
-// nil, el campo que NO participó en la coincidencia) o crea un cliente
-// nuevo con input.New.
+// resolvePublicCustomer aplica la decisión ya tomada por
+// publicbooking.ReconcilePublicCustomer: carga input.ExistingID tal como está
+// (DEC-205: un canal público no modifica una ficha) o crea un cliente con input.New.
 func resolvePublicCustomer(
 	ctx context.Context,
 	q database.Queries,
 	businessID string,
 	in booking.CustomerInput,
-	updatePhone, updateEmail *string,
 ) (booking.Customer, error) {
 	if in.ExistingID != nil {
-		if updatePhone != nil || updateEmail != nil {
-			return updateExistingCustomerContact(ctx, q, businessID, *in.ExistingID, updatePhone, updateEmail)
-		}
 		return loadExistingCustomer(ctx, q, businessID, *in.ExistingID)
 	}
 	return insertNewCustomer(ctx, q, businessID, *in.New)
-}
-
-// updateExistingCustomerContact aplica DEC-085 ("sobrescribir con el valor
-// nuevo el campo que no participó en la coincidencia"): COALESCE dentro del
-// UPDATE deja intacto el campo cuyo puntero llega nil.
-func updateExistingCustomerContact(
-	ctx context.Context,
-	q database.Queries,
-	businessID, customerID string,
-	updatePhone, updateEmail *string,
-) (booking.Customer, error) {
-	var c booking.Customer
-	err := q.QueryRow(ctx, `
-		UPDATE customer
-		   SET phone = COALESCE($3, phone),
-		       email = COALESCE($4, email)
-		 WHERE business_id = $1 AND id = $2
-		RETURNING id, business_id, full_name, phone, email, created_at, updated_at`,
-		businessID, customerID, updatePhone, updateEmail,
-	).Scan(&c.ID, &c.BusinessID, &c.FullName, &c.Phone, &c.Email, &c.CreatedAt, &c.UpdatedAt)
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return booking.Customer{}, errCustomerNotFound()
-		}
-		if isConstraintViolation(err, "23505", customerShopPhoneUniqueIndex) {
-			return booking.Customer{}, errCustomerPhoneTaken()
-		}
-		if isConstraintViolation(err, "23505", customerShopEmailUniqueIndex) {
-			return booking.Customer{}, errCustomerEmailTaken()
-		}
-		return booking.Customer{}, err
-	}
-	return c, nil
 }
 
 // insertAppointmentAccessToken persiste el token de acceso emitido dentro

@@ -20,23 +20,22 @@ type fakeNexosPort struct {
 	stored   idempotency.StoredResponse
 	err      error
 
-	created                  int
-	existingID               *string
-	updatePhone, updateEmail *string
-	replay                   idempotency.Decision
-	replayStored             idempotency.StoredResponse
-	replayCalls              int
+	created      int
+	existingID   *string
+	replay       idempotency.Decision
+	replayStored idempotency.StoredResponse
+	replayCalls  int
 }
 
 func (f *fakeNexosPort) CreateNexosAppointment(
 	_ context.Context,
 	_, _, _ string, _, _ string, _, _ time.Time, _ string, _ string, _ int, _ int64, _ string, _ *string,
-	existingID, updatePhone, updateEmail *string,
+	existingID *string,
 	_, _, _ string, _, _ string, _, _ time.Time, _ string,
 	_ idempotency.Key, _ idempotency.Fingerprint,
 ) (idempotency.Decision, idempotency.StoredResponse, error) {
 	f.created++
-	f.existingID, f.updatePhone, f.updateEmail = existingID, updatePhone, updateEmail
+	f.existingID = existingID
 	return f.decision, f.stored, f.err
 }
 
@@ -81,17 +80,14 @@ func TestNexosConfirm_ReusesCustomerWithoutUpdatingItsContact(t *testing.T) {
 	if port.existingID == nil || *port.existingID != id {
 		t.Fatalf("debe reutilizar la ficha que coincidió: %v", port.existingID)
 	}
-	if port.updatePhone != nil || port.updateEmail != nil {
-		t.Fatalf("Nexos nunca modifica el contacto de la ficha: phone=%v email=%v", port.updatePhone, port.updateEmail)
-	}
 
 	// Al revés: coincide por correo y llega otro teléfono.
 	customers.phoneMatchID, customers.emailMatchID = nil, &id
 	if _, _, err := svc.ConfirmAppointment(context.Background(), nexosInput(startsAt, "+573009998877", "carlos@example.com", false), idempotency.Key("k2"), idempotency.Fingerprint("f2")); err != nil {
 		t.Fatalf("ConfirmAppointment: %v", err)
 	}
-	if port.updatePhone != nil || port.updateEmail != nil {
-		t.Fatalf("Nexos nunca modifica el contacto de la ficha: phone=%v email=%v", port.updatePhone, port.updateEmail)
+	if port.existingID == nil || *port.existingID != id {
+		t.Fatalf("debe reutilizar la ficha que coincidió por correo: %v", port.existingID)
 	}
 }
 

@@ -110,40 +110,31 @@ func repeat(s string, n int) string {
 }
 
 func TestReconcilePublicCustomer_NoMatch_CreatesNew(t *testing.T) {
-	got := publicbooking.ReconcilePublicCustomer(nil, nil, "+573001234567", "ana@example.com")
+	got := publicbooking.ReconcilePublicCustomer(nil, nil)
 	if got.ReuseCustomerID != nil {
 		t.Fatalf("expected no reuse, got %v", *got.ReuseCustomerID)
 	}
 }
 
-func TestReconcilePublicCustomer_PhoneMatchOnly_ReusesAndUpdatesEmail(t *testing.T) {
+func TestReconcilePublicCustomer_PhoneMatchOnly_Reuses(t *testing.T) {
 	phoneID := "customer-1"
-	got := publicbooking.ReconcilePublicCustomer(&phoneID, nil, "+573001234567", "nuevo@example.com")
+	got := publicbooking.ReconcilePublicCustomer(&phoneID, nil)
 	if got.ReuseCustomerID == nil || *got.ReuseCustomerID != phoneID {
 		t.Fatalf("expected reuse of %q, got %v", phoneID, got.ReuseCustomerID)
 	}
-	if got.UpdateEmail == nil || *got.UpdateEmail != "nuevo@example.com" {
-		t.Fatalf("expected UpdateEmail to overwrite with new email, got %v", got.UpdateEmail)
-	}
-	if got.UpdatePhone != nil {
-		t.Fatalf("expected UpdatePhone nil, got %v", *got.UpdatePhone)
-	}
 }
 
-func TestReconcilePublicCustomer_EmailMatchOnly_ReusesAndUpdatesPhone(t *testing.T) {
+func TestReconcilePublicCustomer_EmailMatchOnly_Reuses(t *testing.T) {
 	emailID := "customer-2"
-	got := publicbooking.ReconcilePublicCustomer(nil, &emailID, "+573009999999", "ana@example.com")
+	got := publicbooking.ReconcilePublicCustomer(nil, &emailID)
 	if got.ReuseCustomerID == nil || *got.ReuseCustomerID != emailID {
 		t.Fatalf("expected reuse of %q, got %v", emailID, got.ReuseCustomerID)
-	}
-	if got.UpdatePhone == nil || *got.UpdatePhone != "+573009999999" {
-		t.Fatalf("expected UpdatePhone to overwrite with new phone, got %v", got.UpdatePhone)
 	}
 }
 
 func TestReconcilePublicCustomer_BothMatchSameRow_Reuses(t *testing.T) {
 	id := "customer-3"
-	got := publicbooking.ReconcilePublicCustomer(&id, &id, "+573001234567", "ana@example.com")
+	got := publicbooking.ReconcilePublicCustomer(&id, &id)
 	if got.ReuseCustomerID == nil || *got.ReuseCustomerID != id {
 		t.Fatalf("expected reuse of %q, got %v", id, got.ReuseCustomerID)
 	}
@@ -151,11 +142,8 @@ func TestReconcilePublicCustomer_BothMatchSameRow_Reuses(t *testing.T) {
 
 func TestReconcilePublicCustomer_ConflictBetweenDifferentRows_CreatesNewWithoutMerging(t *testing.T) {
 	phoneID, emailID := "customer-4", "customer-5"
-	got := publicbooking.ReconcilePublicCustomer(&phoneID, &emailID, "+573001234567", "ana@example.com")
+	got := publicbooking.ReconcilePublicCustomer(&phoneID, &emailID)
 	if got.ReuseCustomerID != nil {
 		t.Fatalf("expected no reuse on conflict, got %v", *got.ReuseCustomerID)
-	}
-	if got.UpdatePhone != nil || got.UpdateEmail != nil {
-		t.Fatalf("expected no update on conflict, got phone=%v email=%v", got.UpdatePhone, got.UpdateEmail)
 	}
 }

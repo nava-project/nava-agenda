@@ -486,7 +486,7 @@ func TestNexos_HTTP_PolicyViolationIs422WithAStableCode(t *testing.T) {
 }
 
 // Un cliente que ya existe se reutiliza por el dato que llega, sin duplicarlo, y nunca se
-// le borra el dato que no llegó (DEC-085).
+// le borra el dato que no llegó (DEC-205).
 func TestNexos_HTTP_ReconcilesExistingCustomerWithoutDuplicating(t *testing.T) {
 	router, db := nexosRouter(t)
 	phone := uniquePhone()

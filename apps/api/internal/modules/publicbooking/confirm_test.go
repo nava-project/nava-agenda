@@ -43,7 +43,6 @@ type capturedAppointmentCall struct {
 	homeAddress                                    *string
 	homeLatitude, homeLongitude                    *float64
 	customerExistingID                             *string
-	customerUpdatePhone, customerUpdateEmail       *string
 	customerFullName, customerPhone, customerEmail string
 	tokenPlain, tokenHash                          string
 	tokenIssuedAt, tokenExpiresAt                  time.Time
@@ -81,8 +80,6 @@ func (f *fakePublicAppointmentPort) CreatePublicAppointment(
 	customerNote *string,
 	homeAddress *string, homeLatitude, homeLongitude *float64,
 	customerExistingID *string,
-	customerUpdatePhone *string,
-	customerUpdateEmail *string,
 	customerFullName, customerPhone, customerEmail string,
 	tokenPlain, tokenHash string,
 	tokenIssuedAt, tokenExpiresAt time.Time,
@@ -98,9 +95,8 @@ func (f *fakePublicAppointmentPort) CreatePublicAppointment(
 			durationMinutes: durationMinutes, priceAmountCents: priceAmountCents, currency: currency,
 			customerNote: customerNote,
 			homeAddress:  homeAddress, homeLatitude: homeLatitude, homeLongitude: homeLongitude,
-			customerExistingID:  customerExistingID,
-			customerUpdatePhone: customerUpdatePhone, customerUpdateEmail: customerUpdateEmail,
-			customerFullName: customerFullName, customerPhone: customerPhone, customerEmail: customerEmail,
+			customerExistingID: customerExistingID,
+			customerFullName:   customerFullName, customerPhone: customerPhone, customerEmail: customerEmail,
 			tokenPlain: tokenPlain, tokenHash: tokenHash,
 			tokenIssuedAt: tokenIssuedAt, tokenExpiresAt: tokenExpiresAt,
 		}
@@ -203,6 +199,23 @@ func TestConfirmAppointment_ValidSlotAndIdentity_ProceedsAndSendsEmail(t *testin
 	}
 	if email.calls[0].accessLink == "" {
 		t.Fatal("expected a non-empty access link when webBaseURL is configured")
+	}
+}
+
+// La ficha no se modifica (DEC-205), pero la confirmación va al correo de esta reserva.
+func TestConfirmAppointment_ExistingCustomer_ConfirmationGoesToTheEmailOfThisBooking(t *testing.T) {
+	loc, _ := time.LoadLocation("America/Bogota")
+	now := time.Date(2026, time.September, 14, 8, 0, 0, 0, loc)
+	startsAt := time.Date(2026, time.September, 14, 9, 0, 0, 0, loc)
+
+	svc, _, customers, _, email := newConfirmationFixture(now)
+	id := "55555555-5555-5555-5555-555555555555"
+	customers.phoneMatchID = &id
+	if _, _, err := svc.ConfirmAppointment(context.Background(), validConfirmInput(startsAt), idempotency.Key("k-1"), idempotency.Fingerprint("f-1")); err != nil {
+		t.Fatalf("ConfirmAppointment: %v", err)
+	}
+	if len(email.calls) != 1 || email.calls[0].email != "carlos@example.com" {
+		t.Fatalf("la confirmación debe ir al correo de esta reserva: %+v", email.calls)
 	}
 }
 

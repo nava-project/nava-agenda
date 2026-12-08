@@ -1,6 +1,5 @@
 // Pruebas de la identidad que llega por Nava Nexos: al menos uno de teléfono o correo
-// (la reserva pública sigue exigiendo ambos) y la reconciliación de DEC-085 con un solo
-// dato, que nunca pisa el dato que no llegó. (En Nexos la ficha existente no se modifica: ver confirm.go.)
+// (la reserva pública sigue exigiendo ambos).
 package publicbooking_test
 
 import (
@@ -59,27 +58,5 @@ func TestNormalizeAndValidateCustomerIdentity_PublicStillRequiresBoth(t *testing
 		if _, err := publicbooking.NormalizeAndValidateCustomerIdentity(in); err == nil {
 			t.Errorf("%s: la reserva pública debe seguir exigiendo ambos datos", name)
 		}
-	}
-}
-
-func TestReconcilePublicCustomer_OneDatumOnlyNeverOverwritesTheOther(t *testing.T) {
-	id := "11111111-1111-1111-1111-111111111111"
-
-	byPhone := publicbooking.ReconcilePublicCustomer(&id, nil, "+573001234567", "")
-	if byPhone.ReuseCustomerID == nil || *byPhone.ReuseCustomerID != id || byPhone.UpdateEmail != nil || byPhone.UpdatePhone != nil {
-		t.Fatalf("coincidió por teléfono y no llegó correo: reutiliza sin tocar nada, llegó %+v", byPhone)
-	}
-	byEmail := publicbooking.ReconcilePublicCustomer(nil, &id, "", "ana@example.com")
-	if byEmail.ReuseCustomerID == nil || *byEmail.ReuseCustomerID != id || byEmail.UpdateEmail != nil || byEmail.UpdatePhone != nil {
-		t.Fatalf("coincidió por correo y no llegó teléfono: reutiliza sin tocar nada, llegó %+v", byEmail)
-	}
-	// Con ambos datos sigue completando el que faltaba, como siempre.
-	both := publicbooking.ReconcilePublicCustomer(&id, nil, "+573001234567", "ana@example.com")
-	if both.UpdateEmail == nil || *both.UpdateEmail != "ana@example.com" {
-		t.Fatalf("con los dos datos, completa el correo: %+v", both)
-	}
-	none := publicbooking.ReconcilePublicCustomer(nil, nil, "", "ana@example.com")
-	if none.ReuseCustomerID != nil {
-		t.Fatalf("sin coincidencias se crea un cliente nuevo: %+v", none)
 	}
 }

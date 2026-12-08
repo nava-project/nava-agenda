@@ -929,12 +929,11 @@ function chooseAlternative(startsAt: string) {
           </dl>
 
           <!-- DEC-122: si el negocio publica su agenda en Google Calendar, Google invita al
-             cliente al turno en el correo que dio. El aviso es condicional porque esta
-             pantalla no sabe si el negocio lo usa; nunca promete una invitación. -->
+             cliente al turno. El aviso es condicional porque esta pantalla no sabe si el
+             negocio lo usa, y no nombra un correo: la invitación va al que ya tenía la
+             ficha, que esta pantalla no conoce ni debe revelar (DEC-205). -->
           <p class="customer-details__invite-note">
-            Si el negocio usa Google Calendar, recibirás una invitación a este turno en
-            <strong>{{ email }}</strong
-            >.
+            Si el negocio usa Google Calendar, puede llegarte una invitación a este turno.
           </p>
         </div>
 
