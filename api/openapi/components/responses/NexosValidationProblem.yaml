@@ -2,7 +2,10 @@ description: >
   La solicitud está bien formada pero no se puede atender. `code` distingue la causa:
   `antelacion` (la hora no cumple la antelación mínima de reserva), `otro` (la hora cae
   más allá de la ventana de reserva) o `validation-error` (falta el contacto, un dato tiene
-  mal formato, o se pidió aviso por correo sin correo). Nexos decide qué decirle al cliente
+  mal formato, o se pidió aviso por correo sin correo). Con `homeService`:
+  `home-service-not-offered`, `address-token-invalid` (el token no es de este negocio o
+  de ese texto) y `address-token-expired` (venció: buscar otra vez; la franja elegida no
+  se pierde, se reintenta con el token nuevo y otra clave de idempotencia). Nexos decide qué decirle al cliente
   por `code`, no por el texto de `detail`.
 headers:
   X-Request-Id:

@@ -52,6 +52,15 @@
                 startsAt: "2026-12-09T15:00:00-05:00"
                 customer: { name: Cliente de ejemplo, phone: "+573001234567", phoneVerified: true }
                 notify: { email: false, whatsapp: false }
+            aDomicilio:
+              summary: "A domicilio, con la dirección ya confirmada por el cliente"
+              value:
+                serviceId: 0e0e0101-0000-4000-8000-000000000101
+                professionalId: 0e0e0011-0000-4000-8000-000000000011
+                startsAt: "2026-12-09T15:00:00-05:00"
+                customer: { name: Cliente de ejemplo, phone: "+573001234567", phoneVerified: true }
+                notify: { email: false, whatsapp: false }
+                homeService: { address: "Carrera 7 # 71-21, apto 301", addressToken: token-de-la-busqueda }
             correoYTelefono:
               summary: "Chat web: correo y teléfono, con aviso por correo"
               value:
@@ -75,3 +84,57 @@
         $ref: '../components/responses/NexosValidationProblem.yaml'
       "500":
         $ref: '../components/responses/InternalErrorProblem.yaml'
+/integrations/nexos/businesses/{slug}/home-address:
+  post:
+    tags: [Integrations]
+    summary: Buscar la dirección de un domicilio
+    description: >
+      Busca en Colombia la dirección que escribió el cliente, con sesgo hacia el local, y
+      devuelve lo encontrado y un `addressToken` para crear la cita (#915). No crea nada.
+      Misma firma que la creación; sin `Idempotency-Key`, en la cadena firmada ese tramo
+      va vacío. Cada negocio tiene un tope de 10 búsquedas por minuto y 200 al día, porque
+      cada una tiene costo. La dirección viaja solo en el cuerpo y no se registra.
+    operationId: findHomeAddressForNexos
+    security:
+      - NexosSignature: []
+    x-business-rules: [RN-DAT-02, RN-TEN-01]
+    x-decisions: [DEC-130, DEC-131, DEC-138]
+    parameters:
+      - name: slug
+        in: path
+        required: true
+        description: Identificador público del negocio (HU-090).
+        schema:
+          type: string
+          maxLength: 120
+        examples:
+          slug:
+            value: negocio-ejemplo
+      - $ref: '../components/parameters/NexosTimestamp.yaml'
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/NexosHomeAddressRequest.yaml'
+          examples:
+            direccion:
+              value:
+                address: "Carrera 7 # 71-21, Chapinero, Bogotá"
+    responses:
+      "200":
+        $ref: '../components/responses/NexosHomeAddressFound.yaml'
+      "400":
+        $ref: '../components/responses/InvalidRequestProblem.yaml'
+      "401":
+        $ref: '../components/responses/NexosSignatureProblem.yaml'
+      "404":
+        $ref: '../components/responses/NotFoundProblem.yaml'
+      "422":
+        $ref: '../components/responses/NexosHomeAddressRejected.yaml'
+      "429":
+        $ref: '../components/responses/NexosHomeAddressRateLimited.yaml'
+      "500":
+        $ref: '../components/responses/InternalErrorProblem.yaml'
+      "503":
+        $ref: '../components/responses/NexosHomeAddressUnavailable.yaml'

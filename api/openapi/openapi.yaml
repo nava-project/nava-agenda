@@ -9,7 +9,7 @@
 openapi: 3.1.2
 info:
   title: API de Nava Agenda
-  version: 5.7.0
+  version: 5.8.0
   description: >
     Contrato HTTP entre apps/web y apps/api. Tres audiencias comparten este
     documento: /api/v1/public (reserva sin sesión), /api/v1/customer
@@ -108,6 +108,8 @@ paths:
     $ref: './paths/integrations-odin.yaml#/~1integrations~1odin~1businesses~1{slug}~1customer-access~1challenge'
   /integrations/nexos/businesses/{slug}/appointments:
     $ref: './paths/integrations-nexos.yaml#/~1integrations~1nexos~1businesses~1{slug}~1appointments'
+  /integrations/nexos/businesses/{slug}/home-address:
+    $ref: './paths/integrations-nexos.yaml#/~1integrations~1nexos~1businesses~1{slug}~1home-address'
   /public/businesses/{slug}/professionals/{professionalId}/reviews:
     $ref: './paths/public-booking.yaml#/~1public~1businesses~1{slug}~1professionals~1{professionalId}~1reviews'
   /public/businesses/{slug}/reviews:

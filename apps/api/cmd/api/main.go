@@ -657,6 +657,12 @@ func buildRouter(db *database.DB, logger *slog.Logger, cfg config.Config) (*chi.
 	// no existe.
 	if cfg.NexosIntegrationEnabled() {
 		confirmationService.WithNexos(booking.NewNexosAppointmentAdapter(bookingRepo))
+		addressTokens, err := publicbooking.NewAddressTokens(hmacSecret, clock.System{})
+		if err != nil {
+			logger.Error("no se pudieron preparar los tokens de dirección", "error", err)
+			os.Exit(1)
+		}
+		confirmationService.WithAddressTokens(addressTokens)
 		nexosGate := nexosaccess.NewGate(publicBookingRepo, nexosaccesspostgres.NewLinkRepository(db))
 		nexosOnly := router.With(
 			nexosaccesshttpapi.RequireSignature(cfg.NexosServiceSecret, clock.System{}),
@@ -664,6 +670,10 @@ func buildRouter(db *database.DB, logger *slog.Logger, cfg config.Config) (*chi.
 		)
 		nexosOnly.Post("/api/v1/integrations/nexos/businesses/{slug}/appointments",
 			publicbookinghttpapi.NewCreateNexosAppointmentHandler(confirmationService, logger).ServeHTTP)
+		homeAddressService := publicbooking.NewHomeAddressService(publicBookingRepo, publicBookingRepo,
+			newHomeAddressFinder(geocoder), addressTokens, clock.System{})
+		nexosOnly.Post("/api/v1/integrations/nexos/businesses/{slug}/home-address",
+			publicbookinghttpapi.NewNexosHomeAddressHandler(homeAddressService, logger).ServeHTTP)
 	} else {
 		logger.Info("integración de Nexos desactivada: APP_NEXOS_SERVICE_SECRET no está definido")
 	}
@@ -1098,6 +1108,45 @@ func (g signupGeocoder) Geocode(ctx context.Context, address string) (signup.Poi
 	default:
 		return signup.Point{}, err
 	}
+}
+
+// placeFinder es lo que ofrecen los geocodificadores de shops para un domicilio.
+type placeFinder interface {
+	FindPlace(ctx context.Context, address string, near *shops.Coordinates) (shopsgoogle.Place, error)
+}
+
+// homeAddressFinder adapta ese buscador al puerto de publicbooking (#915).
+type homeAddressFinder struct{ inner placeFinder }
+
+// newHomeAddressFinder devuelve nil si no hay geocodificador: la búsqueda responde
+// que no está disponible.
+func newHomeAddressFinder(g shops.Geocoder) publicbooking.HomeAddressFinder {
+	finder, ok := g.(placeFinder)
+	if !ok {
+		return nil
+	}
+	return homeAddressFinder{inner: finder}
+}
+
+func (f homeAddressFinder) FindHomeAddress(ctx context.Context, address string, near *publicbooking.AddressPoint) (publicbooking.FoundAddress, error) {
+	var bias *shops.Coordinates
+	if near != nil {
+		bias = &shops.Coordinates{Latitude: near.Latitude, Longitude: near.Longitude}
+	}
+	place, err := f.inner.FindPlace(ctx, address, bias)
+	switch {
+	case errors.Is(err, shops.ErrAddressUnresolvable):
+		return publicbooking.FoundAddress{}, publicbooking.ErrHomeAddressNotFound
+	case errors.Is(err, shops.ErrGeocoderUnavailable):
+		return publicbooking.FoundAddress{}, publicbooking.ErrHomeAddressLookupUnavailable
+	case err != nil:
+		return publicbooking.FoundAddress{}, err
+	}
+	return publicbooking.FoundAddress{
+		Formatted: place.Formatted,
+		City:      place.City,
+		Point:     publicbooking.AddressPoint{Latitude: place.Point.Latitude, Longitude: place.Point.Longitude},
+	}, nil
 }
 
 // buildGeocoder elige el geocodificador de direcciones (DEC-130): el real de

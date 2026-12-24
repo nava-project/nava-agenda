@@ -62,6 +62,8 @@ type NexosRequest struct {
 	// (el remitente de WhatsApp). Solo entonces la cita se une a la ficha de ese
 	// teléfono (DEC-206). Sin teléfono es un 422.
 	PhoneVerified bool
+	// Home es nil para un turno en el local (#915).
+	Home *NexosHomeRequest
 }
 
 // errNexosVerifiedWithoutPhone es el 422 de declarar verificado un teléfono que no llegó.
@@ -168,12 +170,19 @@ type ConfirmationService struct {
 	clock            clock.Clock
 	webBaseURL       string
 	nexos            NexosAppointmentPort
+	addressTokens    *AddressTokens
 }
 
 // WithNexos habilita el canal de Nava Nexos con su puerto de persistencia. Sin él,
 // ConfirmAppointment rechaza una solicitud de Nexos (nunca cae a la reserva pública).
 func (s *ConfirmationService) WithNexos(port NexosAppointmentPort) *ConfirmationService {
 	s.nexos = port
+	return s
+}
+
+// WithAddressTokens permite abrir el addressToken de un domicilio de Nexos (#915).
+func (s *ConfirmationService) WithAddressTokens(tokens *AddressTokens) *ConfirmationService {
+	s.addressTokens = tokens
 	return s
 }
 
@@ -296,6 +305,23 @@ func (s *ConfirmationService) ConfirmAppointment(
 		}
 		home = &normalized
 	}
+	if in.Nexos != nil && in.Nexos.Home != nil {
+		var resolved HomeService
+		homeErr := errNexosHomeNotOffered()
+		if profile.OffersHomeService {
+			resolved, homeErr = s.resolveNexosHome(businessID, in.Nexos)
+		}
+		if homeErr != nil {
+			// Un reintento de una cita ya creada responde con ella aunque el token
+			// haya vencido o el negocio haya apagado el domicilio desde entonces.
+			replay, stored, replayErr := s.replay(ctx, in, businessID, key, fingerprint)
+			if replayErr == nil && replay.Outcome == idempotency.OutcomeReplay {
+				return ConfirmResult{Decision: replay, Response: stored}, nil, nil
+			}
+			return ConfirmResult{}, nil, homeErr
+		}
+		home = &resolved
+	}
 
 	starts, timezone, _, err := s.availability.computeAvailableStarts(ctx, businessID, in.ProfessionalID, durationMinutes)
 	if err != nil {
@@ -374,6 +400,7 @@ func (s *ConfirmationService) ConfirmAppointment(
 			identity.AttendeeName,
 			serviceName, durationMinutes, priceCents, currency,
 			customerNote,
+			homeAddressOf(home), homeLatitudeOf(home), homeLongitudeOf(home),
 			reconciliation.ReuseCustomerID,
 			identity.FullName, identity.Phone, identity.Email,
 			in.Nexos.PhoneVerified,

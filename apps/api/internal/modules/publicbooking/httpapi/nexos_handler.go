@@ -44,6 +44,20 @@ type NexosNotifyRequest struct {
 	WhatsApp bool `json:"whatsapp"`
 }
 
+// NexosSharedLocationRequest es la ubicación que el cliente compartió por WhatsApp.
+type NexosSharedLocationRequest struct {
+	Latitude  *float64 `json:"latitude"`
+	Longitude *float64 `json:"longitude"`
+}
+
+// NexosHomeServiceRequest es el domicilio de la cita (#915): la dirección que
+// escribió el cliente y la prueba del punto, `addressToken` o `sharedLocation`.
+type NexosHomeServiceRequest struct {
+	Address        string                      `json:"address"`
+	AddressToken   string                      `json:"addressToken"`
+	SharedLocation *NexosSharedLocationRequest `json:"sharedLocation"`
+}
+
 // CreateNexosAppointmentRequest es el cuerpo de POST
 // /integrations/nexos/businesses/{slug}/appointments.
 type CreateNexosAppointmentRequest struct {
@@ -52,6 +66,8 @@ type CreateNexosAppointmentRequest struct {
 	StartsAt       string               `json:"startsAt"`
 	Customer       NexosCustomerRequest `json:"customer"`
 	Notify         NexosNotifyRequest   `json:"notify"`
+	// HomeService ausente o null: el turno es en el local.
+	HomeService *NexosHomeServiceRequest `json:"homeService"`
 }
 
 // NexosNotifiedResponse es el desenlace de cada aviso.
@@ -135,6 +151,16 @@ func (h *CreateNexosAppointmentHandler) ServeHTTP(w http.ResponseWriter, r *http
 		},
 		Nexos: &publicbooking.NexosRequest{NotifyEmail: req.Notify.Email, PhoneVerified: req.Customer.PhoneVerified},
 	}
+	if home := req.HomeService; home != nil {
+		input.Nexos.Home = &publicbooking.NexosHomeRequest{Address: home.Address, Token: home.AddressToken}
+		if shared := home.SharedLocation; shared != nil {
+			if shared.Latitude == nil || shared.Longitude == nil {
+				fail(apperr.Validation("sharedLocation lleva latitude y longitude"))
+				return
+			}
+			input.Nexos.Home.Shared = &publicbooking.AddressPoint{Latitude: *shared.Latitude, Longitude: *shared.Longitude}
+		}
+	}
 	fingerprint := httpserver.IdempotencyFingerprint(r, body)
 
 	// Un reintento de Nexos (por timeout) puede llegar mientras la primera llamada con la
@@ -160,7 +186,10 @@ func (h *CreateNexosAppointmentHandler) ServeHTTP(w http.ResponseWriter, r *http
 	if err != nil {
 		var conflict *publicbooking.ScheduleConflictError
 		var window *publicbooking.BookingWindowError
+		var coded *publicbooking.CodedError
 		switch {
+		case errors.As(err, &coded):
+			writeCodedProblem(w, requestID, coded)
 		case errors.As(err, &conflict):
 			h.writeConflict(w, r, requestID, slug, req, conflict)
 		case errors.As(err, &window):

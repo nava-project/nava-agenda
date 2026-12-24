@@ -1,0 +1,44 @@
+# Domicilio de una cita de Nexos (#915). La cita nunca recibe coordenadas sueltas: el
+# punto viene de una búsqueda previa (`addressToken`) o de la ubicación que el cliente
+# compartió. La dirección y el token son datos personales (RN-DAT-02): no van en URL ni
+# en registros.
+type: object
+additionalProperties: false
+description: >
+  Lleva exactamente uno de `addressToken` (con `address`) o `sharedLocation` (`address`
+  opcional).
+properties:
+  address:
+    type: string
+    minLength: 1
+    maxLength: 200
+    description: >
+      Lo que escribió el cliente (con torre o apartamento); es lo que ve el negocio. Con
+      `addressToken` es obligatoria y debe ser el MISMO texto que se buscó (los espacios
+      repetidos no cuentan); si el cliente lo cambia, hay que buscar otra vez. Con
+      `sharedLocation` es opcional: sin ella se guarda «Ubicación compartida por
+      WhatsApp».
+    examples:
+      - Carrera 7 # 71-21, apto 301
+  addressToken:
+    type: string
+    description: >
+      El que devolvió `POST …/home-address` para este negocio. Vale 24 horas. Opaco: no
+      se interpreta ni se construye.
+  sharedLocation:
+    type: object
+    additionalProperties: false
+    required: [latitude, longitude]
+    description: >
+      Ubicación que el cliente compartió por WhatsApp. Solo se acepta con
+      `customer.phoneVerified: true` y dentro de Colombia. La llena el código de Nexos a
+      partir del mensaje; el modelo nunca la escribe.
+    properties:
+      latitude:
+        type: number
+        minimum: -4.3
+        maximum: 13.5
+      longitude:
+        type: number
+        minimum: -82
+        maximum: -66.8

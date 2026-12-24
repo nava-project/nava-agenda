@@ -5,6 +5,17 @@ Ver [`nava-docs/agenda/06-api/estandar-openapi.md`](https://github.com/nava-proj
 sección 18 para qué cuenta como cambio compatible o incompatible.
 
 
+## 5.8.0 · 2026-12-24
+
+### Agregado (compatible)
+
+- `POST /integrations/nexos/businesses/{slug}/home-address`: busca la dirección de un domicilio y devuelve un
+  `addressToken` (#915).
+- `homeService` opcional en `POST /integrations/nexos/businesses/{slug}/appointments`, con `addressToken` o
+  `sharedLocation`. Sin él, la solicitud y la respuesta no cambian.
+- Códigos `home-service-not-offered`, `address-not-found`, `address-lookup-unavailable`, `address-token-invalid` y
+  `address-token-expired`.
+
 ## 5.7.0 · 2026-12-07
 
 ### Agregado (compatible)
