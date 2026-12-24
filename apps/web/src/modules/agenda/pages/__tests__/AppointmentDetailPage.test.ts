@@ -205,6 +205,14 @@ function findButtonByText(wrapper: VueWrapper, text: string) {
 async function openRescheduleDialog(wrapper: VueWrapper) {
   await findButtonByText(wrapper, 'Reprogramar turno').trigger('click')
   await flushPromises()
+  // Con la máquina ocupada, la gracia del cargador retiene el esqueleto con un
+  // temporizador real y flushPromises no lo espera (#920).
+  await vi.waitFor(
+    () => {
+      if (wrapper.find('.manual-start__skeleton').exists()) throw new Error('horarios sin cargar')
+    },
+    { timeout: 3000 },
+  )
 }
 
 // --- Ayudantes para el diálogo de cancelación (HU-066) -------------------
