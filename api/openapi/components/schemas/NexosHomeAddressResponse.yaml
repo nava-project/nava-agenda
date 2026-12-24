@@ -1,0 +1,27 @@
+type: object
+additionalProperties: false
+required: [formattedAddress, city, addressToken, expiresAt, plateDiffers]
+description: >
+  Lo encontrado, para mostrárselo al cliente ANTES de su «sí». Puede quedar en otra
+  ciudad: se devuelve igual y decide el cliente. No lleva coordenadas.
+properties:
+  formattedAddress:
+    type: string
+    examples:
+      - Cra. 7 #71-21, Bogotá, Colombia
+  city:
+    type: string
+    examples:
+      - Bogotá
+  plateDiffers:
+    type: boolean
+    description: >
+      `true` si la placa encontrada (números de vía, cruce y casa, Sur o Bis, calle o
+      carrera) no es la que escribió el cliente. No es un rechazo: Nexos se lo dice al
+      cliente y le pide confirmar.
+  addressToken:
+    type: string
+    description: Para `homeService.addressToken` al crear la cita.
+  expiresAt:
+    type: string
+    format: date-time

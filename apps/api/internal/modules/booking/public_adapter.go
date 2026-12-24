@@ -185,6 +185,7 @@ func (a NexosAppointmentAdapter) CreateNexosAppointment(
 	priceAmountCents int64,
 	currency string,
 	customerNote *string,
+	homeAddress *string, homeLatitude, homeLongitude *float64,
 	customerExistingID *string,
 	customerFullName, customerPhone, customerEmail string,
 	phoneVerified bool,
@@ -197,7 +198,7 @@ func (a NexosAppointmentAdapter) CreateNexosAppointment(
 	input := newCreatePublicInput(
 		professionalID, serviceID, startsAt, endsAt, attendeeName, serviceName,
 		durationMinutes, priceAmountCents, currency, customerNote,
-		nil, nil, nil, businessName, timezone, tokenPlain,
+		homeAddress, homeLatitude, homeLongitude, businessName, timezone, tokenPlain,
 		customerExistingID,
 		customerFullName, customerPhone, customerEmail, tokenHash, tokenIssuedAt, tokenExpiresAt)
 	input.Nexos = &NexosCreation{ProfessionalName: professionalName}

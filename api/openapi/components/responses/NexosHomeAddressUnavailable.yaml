@@ -1,0 +1,19 @@
+description: >
+  No se pudo consultar el proveedor (sin clave, cuota o red). La ubicación compartida sigue funcionando.
+headers:
+  X-Request-Id:
+    $ref: '../headers/XRequestId.yaml'
+content:
+  application/problem+json:
+    schema:
+      $ref: '../schemas/Problem.yaml'
+    examples:
+      ejemplo:
+        value:
+          type: /api/v1/problems/service-unavailable
+          title: Servicio no disponible
+          status: 503
+          detail: no se pueden buscar direcciones en este momento
+          instance: 8f3ac2b1e4d5f6a7c8d9e0f1a2b3c4d5
+          code: address-lookup-unavailable
+          requestId: 8f3ac2b1e4d5f6a7c8d9e0f1a2b3c4d5

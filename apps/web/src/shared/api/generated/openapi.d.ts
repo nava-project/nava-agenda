@@ -405,6 +405,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/integrations/nexos/businesses/{slug}/home-address": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Buscar la dirección de un domicilio
+         * @description Busca en Colombia la dirección que escribió el cliente, con sesgo hacia el local, y devuelve lo encontrado y un `addressToken` para crear la cita (#915). No crea nada. Misma firma que la creación; sin `Idempotency-Key`, en la cadena firmada ese tramo va vacío. Cada negocio tiene un tope de 10 búsquedas por minuto y 200 al día, porque cada una tiene costo. La dirección viaja solo en el cuerpo y no se registra.
+         */
+        post: operations["findHomeAddressForNexos"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/public/businesses/{slug}/professionals/{professionalId}/reviews": {
         parameters: {
             query?: never;
@@ -3146,6 +3166,21 @@ export interface components {
              */
             expiresAt: string;
         };
+        /** @description Lleva exactamente uno de `addressToken` (con `address`) o `sharedLocation` (`address` opcional). */
+        NexosHomeService: {
+            /**
+             * @description Lo que escribió el cliente (con torre o apartamento); es lo que ve el negocio. Con `addressToken` es obligatoria y debe ser el MISMO texto que se buscó (los espacios repetidos no cuentan); si el cliente lo cambia, hay que buscar otra vez. Con `sharedLocation` es opcional: sin ella se guarda «Ubicación compartida por WhatsApp».
+             * @example Carrera 7
+             */
+            address?: string;
+            /** @description El que devolvió `POST …/home-address` para este negocio. Vale 24 horas. Opaco: no se interpreta ni se construye. */
+            addressToken?: string;
+            /** @description Ubicación que el cliente compartió por WhatsApp. Solo se acepta con `customer.phoneVerified: true` y dentro de Colombia. La llena el código de Nexos a partir del mensaje; el modelo nunca la escribe. */
+            sharedLocation?: {
+                latitude: number;
+                longitude: number;
+            };
+        };
         NexosCreateAppointmentRequest: {
             /**
              * Format: uuid
@@ -3178,6 +3213,8 @@ export interface components {
                  */
                 phoneVerified: boolean;
             };
+            /** @description Ausente o `null`: la cita es en el local, igual que siempre. Con valor, es a domicilio; solo si el negocio lo ofrece (`offersHomeService` del perfil público). */
+            homeService?: components["schemas"]["NexosHomeService"] | null;
             /** @description Canales de la CONFIRMACIÓN. `email: true` sin `customer.email` es un `422`. Los recordatorios, cambios y cancelaciones van al `customer.email` enviado aunque `email` sea `false` (DEC-206). `whatsapp` se acepta, pero hoy siempre responde `disabled` (Meta no ha aprobado la plantilla). */
             notify: {
                 email: boolean;
@@ -3220,6 +3257,26 @@ export interface components {
                 professionalId: string;
                 professionalName: string;
             }[];
+        };
+        NexosHomeAddressRequest: {
+            /**
+             * @description Dirección como la escribió el cliente; con barrio y ciudad se encuentra mejor.
+             * @example Carrera 7
+             */
+            address: string;
+        };
+        /** @description Lo encontrado, para mostrárselo al cliente ANTES de su «sí». Puede quedar en otra ciudad: se devuelve igual y decide el cliente. No lleva coordenadas. */
+        NexosHomeAddressResponse: {
+            /** @example Cra. 7 */
+            formattedAddress: string;
+            /** @example Bogotá */
+            city: string;
+            /** @description `true` si la placa encontrada (números de vía, cruce y casa, Sur o Bis, calle o carrera) no es la que escribió el cliente. No es un rechazo: Nexos se lo dice al cliente y le pide confirmar. */
+            plateDiffers: boolean;
+            /** @description Para `homeService.addressToken` al crear la cita. */
+            addressToken: string;
+            /** Format: date-time */
+            expiresAt: string;
         };
         /** @description Reseña no oculta de un profesional. Sin identificador del turno ni del cliente: la reseña es anónima para el visitante. */
         PublicReview: {
@@ -5542,8 +5599,55 @@ export interface components {
                 "application/problem+json": components["schemas"]["NexosScheduleConflictProblem"];
             };
         };
-        /** @description La solicitud está bien formada pero no se puede atender. `code` distingue la causa: `antelacion` (la hora no cumple la antelación mínima de reserva), `otro` (la hora cae más allá de la ventana de reserva) o `validation-error` (falta el contacto, un dato tiene mal formato, o se pidió aviso por correo sin correo). Nexos decide qué decirle al cliente por `code`, no por el texto de `detail`. */
+        /** @description La solicitud está bien formada pero no se puede atender. `code` distingue la causa: `antelacion` (la hora no cumple la antelación mínima de reserva), `otro` (la hora cae más allá de la ventana de reserva) o `validation-error` (falta el contacto, un dato tiene mal formato, o se pidió aviso por correo sin correo). Con `homeService`: `home-service-not-offered`, `address-token-invalid` (el token no es de este negocio o de ese texto) y `address-token-expired` (venció: buscar otra vez; la franja elegida no se pierde, se reintenta con el token nuevo y otra clave de idempotencia). Nexos decide qué decirle al cliente por `code`, no por el texto de `detail`. */
         NexosValidationProblem: {
+            headers: {
+                "X-Request-Id": components["headers"]["XRequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description Dirección encontrada. */
+        NexosHomeAddressFound: {
+            headers: {
+                "X-Request-Id": components["headers"]["XRequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["NexosHomeAddressResponse"];
+            };
+        };
+        /**
+         * @description `code` distingue la causa: `home-service-not-offered` (el negocio no atiende a domicilio), `address-incomplete` (falta parte de la placa), `address-not-found` (no hay un resultado único y preciso: pedir barrio y ciudad o la ubicación compartida) o `validation-error` (vacía o de más de 200 caracteres).
+         *     En `address-incomplete`, `missing` lista los números que el cliente no escribió (`street`, `cross`, `house`), para pedir justo eso; sin `missing`, lo escrito estaba completo y es lo encontrado lo que no llega a la casa: pedir barrio y ciudad o la ubicación compartida.
+         */
+        NexosHomeAddressRejected: {
+            headers: {
+                "X-Request-Id": components["headers"]["XRequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"] & {
+                    /** @description Solo en `address-incomplete`, cuando faltan números en lo escrito. */
+                    missing?: ("street" | "cross" | "house")[];
+                };
+            };
+        };
+        /** @description El negocio superó su tope de búsquedas (10 por minuto, 200 al día). */
+        NexosHomeAddressRateLimited: {
+            headers: {
+                "X-Request-Id": components["headers"]["XRequestId"];
+                "Retry-After": components["headers"]["RetryAfter"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description No se pudo consultar el proveedor (sin clave, cuota o red). La ubicación compartida sigue funcionando. */
+        NexosHomeAddressUnavailable: {
             headers: {
                 "X-Request-Id": components["headers"]["XRequestId"];
                 [name: string]: unknown;
@@ -7086,6 +7190,35 @@ export interface operations {
             409: components["responses"]["NexosScheduleConflictProblem"];
             422: components["responses"]["NexosValidationProblem"];
             500: components["responses"]["InternalErrorProblem"];
+        };
+    };
+    findHomeAddressForNexos: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Segundos desde 1970 (UTC) del momento en que Nexos firmó la llamada. Debe estar dentro de ±300 s del reloj de Agenda y forma parte de lo que cubre la firma. */
+                "X-Nexos-Timestamp": components["parameters"]["NexosTimestamp"];
+            };
+            path: {
+                /** @description Identificador público del negocio (HU-090). */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NexosHomeAddressRequest"];
+            };
+        };
+        responses: {
+            200: components["responses"]["NexosHomeAddressFound"];
+            400: components["responses"]["InvalidRequestProblem"];
+            401: components["responses"]["NexosSignatureProblem"];
+            404: components["responses"]["NotFoundProblem"];
+            422: components["responses"]["NexosHomeAddressRejected"];
+            429: components["responses"]["NexosHomeAddressRateLimited"];
+            500: components["responses"]["InternalErrorProblem"];
+            503: components["responses"]["NexosHomeAddressUnavailable"];
         };
     };
     listPublicProfessionalReviews: {

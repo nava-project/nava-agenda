@@ -268,6 +268,7 @@ type NexosAppointmentPort interface {
 		priceAmountCents int64,
 		currency string,
 		customerNote *string,
+		homeAddress *string, homeLatitude, homeLongitude *float64,
 		customerExistingID *string,
 		customerFullName, customerPhone, customerEmail string,
 		phoneVerified bool,

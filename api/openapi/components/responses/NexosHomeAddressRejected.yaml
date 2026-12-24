@@ -1,0 +1,46 @@
+description: >
+  `code` distingue la causa: `home-service-not-offered` (el negocio no atiende a
+  domicilio), `address-incomplete` (falta parte de la placa), `address-not-found` (no
+  hay un resultado único y preciso: pedir barrio y ciudad o la ubicación compartida) o
+  `validation-error` (vacía o de más de 200 caracteres).
+
+  En `address-incomplete`, `missing` lista los números que el cliente no escribió
+  (`street`, `cross`, `house`), para pedir justo eso; sin `missing`, lo escrito estaba
+  completo y es lo encontrado lo que no llega a la casa: pedir barrio y ciudad o la
+  ubicación compartida.
+headers:
+  X-Request-Id:
+    $ref: '../headers/XRequestId.yaml'
+content:
+  application/problem+json:
+    schema:
+      allOf:
+        - $ref: '../schemas/Problem.yaml'
+        - type: object
+          properties:
+            missing:
+              type: array
+              description: Solo en `address-incomplete`, cuando faltan números en lo escrito.
+              items:
+                type: string
+                enum: [street, cross, house]
+    examples:
+      sinNumeroDeCasa:
+        value:
+          type: /api/v1/problems/validation-error
+          title: Error de validación
+          status: 422
+          detail: "falta parte de la placa: pide el número de la vía, del cruce o de la casa"
+          instance: 8f3ac2b1e4d5f6a7c8d9e0f1a2b3c4d5
+          code: address-incomplete
+          requestId: 8f3ac2b1e4d5f6a7c8d9e0f1a2b3c4d5
+          missing: [house]
+      noEncontrada:
+        value:
+          type: /api/v1/problems/validation-error
+          title: Error de validación
+          status: 422
+          detail: no se encontró una única dirección precisa; pide barrio y ciudad
+          instance: 8f3ac2b1e4d5f6a7c8d9e0f1a2b3c4d5
+          code: address-not-found
+          requestId: 8f3ac2b1e4d5f6a7c8d9e0f1a2b3c4d5

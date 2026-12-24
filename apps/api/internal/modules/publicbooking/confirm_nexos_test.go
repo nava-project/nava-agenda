@@ -23,6 +23,9 @@ type fakeNexosPort struct {
 	created       int
 	existingID    *string
 	phoneVerified bool
+	homeAddress   *string
+	homeLatitude  *float64
+	homeLongitude *float64
 	replay        idempotency.Decision
 	replayStored  idempotency.StoredResponse
 	replayCalls   int
@@ -31,12 +34,14 @@ type fakeNexosPort struct {
 func (f *fakeNexosPort) CreateNexosAppointment(
 	_ context.Context,
 	_, _, _ string, _, _ string, _, _ time.Time, _ string, _ string, _ int, _ int64, _ string, _ *string,
+	homeAddress *string, homeLatitude, homeLongitude *float64,
 	existingID *string,
 	_, _, _ string, phoneVerified bool, _, _ string, _, _ time.Time, _ string,
 	_ idempotency.Key, _ idempotency.Fingerprint,
 ) (idempotency.Decision, idempotency.StoredResponse, error) {
 	f.created++
 	f.existingID, f.phoneVerified = existingID, phoneVerified
+	f.homeAddress, f.homeLatitude, f.homeLongitude = homeAddress, homeLatitude, homeLongitude
 	return f.decision, f.stored, f.err
 }
 

@@ -48,6 +48,13 @@ properties:
           verificar, la cita va a una ficha nueva solo con el nombre (DEC-206). En ambos
           casos el contacto enviado queda en la cita y sus avisos por correo van ahí.
           `true` sin `phone` es un `422`.
+  homeService:
+    oneOf:
+      - $ref: './NexosHomeService.yaml'
+      - type: "null"
+    description: >
+      Ausente o `null`: la cita es en el local, igual que siempre. Con valor, es a
+      domicilio; solo si el negocio lo ofrece (`offersHomeService` del perfil público).
   notify:
     type: object
     additionalProperties: false

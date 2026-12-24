@@ -1,0 +1,12 @@
+type: object
+additionalProperties: false
+required: [address]
+properties:
+  address:
+    type: string
+    minLength: 1
+    maxLength: 200
+    description: >
+      Dirección como la escribió el cliente; con barrio y ciudad se encuentra mejor.
+    examples:
+      - Carrera 7 # 71-21, Chapinero, Bogotá
