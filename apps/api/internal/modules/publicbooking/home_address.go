@@ -33,6 +33,7 @@ import (
 const (
 	CodeHomeServiceNotOffered    = "home-service-not-offered"
 	CodeAddressNotFound          = "address-not-found"
+	CodeAddressIncomplete        = "address-incomplete"
 	CodeAddressLookupUnavailable = "address-lookup-unavailable"
 	CodeAddressTokenInvalid      = "address-token-invalid"
 	CodeAddressTokenExpired      = "address-token-expired"
@@ -42,6 +43,8 @@ const (
 type CodedError struct {
 	Cause error
 	Code  string
+	// Missing son los números de la placa que el cliente no escribió.
+	Missing []string
 }
 
 func (e *CodedError) Error() string { return e.Cause.Error() }
@@ -53,6 +56,16 @@ func errNexosHomeNotOffered() error {
 
 func errAddressNotFound() error {
 	return &CodedError{Code: CodeAddressNotFound, Cause: apperr.Validation("no se encontró una única dirección precisa; pide barrio y ciudad")}
+}
+
+// errAddressIncomplete: sin missing, lo escrito está completo y es la dirección
+// encontrada la que no llega a la casa.
+func errAddressIncomplete(missing []string) error {
+	detail := "falta parte de la placa: pide el número de la vía, del cruce o de la casa"
+	if len(missing) == 0 {
+		detail = "no se encontró la casa exacta; pide barrio y ciudad o la ubicación compartida"
+	}
+	return &CodedError{Code: CodeAddressIncomplete, Cause: apperr.Validation(detail), Missing: missing}
 }
 
 func errAddressLookupUnavailable() error {
@@ -275,6 +288,10 @@ func (s *HomeAddressService) Lookup(ctx context.Context, slug, address string) (
 	if address == "" || utf8.RuneCountInString(address) > HomeServiceMaxAddressLength {
 		return HomeAddressLookup{}, apperr.Validation("la dirección debe tener entre 1 y 200 caracteres")
 	}
+	// Antes de buscar: una placa incompleta no gasta una consulta ni el tope.
+	if missing := missingPlateParts(address); len(missing) > 0 {
+		return HomeAddressLookup{}, errAddressIncomplete(missing)
+	}
 	if s.finder == nil {
 		return HomeAddressLookup{}, errAddressLookupUnavailable()
 	}
@@ -294,6 +311,10 @@ func (s *HomeAddressService) Lookup(ctx context.Context, slug, address string) (
 		return HomeAddressLookup{}, errAddressLookupUnavailable()
 	case err != nil:
 		return HomeAddressLookup{}, apperr.Internal(fmt.Errorf("publicbooking: buscar dirección: %w", err))
+	}
+
+	if len(missingPlateParts(place.Formatted)) > 0 {
+		return HomeAddressLookup{}, errAddressIncomplete(nil)
 	}
 
 	token, expiresAt, err := s.tokens.Seal(businessID, address, place.Point)

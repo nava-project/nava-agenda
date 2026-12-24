@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -167,9 +168,37 @@ func TestHomeAddressLookup_Rejections(t *testing.T) {
 	}
 }
 
-func TestHomeAddressLookup_IsRateLimitedPerBusiness(t *testing.T) {
+func TestHomeAddressLookup_RejectsAnIncompletePlate(t *testing.T) {
 	clk := &movingClock{now: time.Date(2026, 9, 14, 8, 0, 0, 0, time.UTC)}
 	finder := &fakeAddressFinder{}
+	svc, _ := newLookupFixture(t, clk, finder)
+	missingOf := func(err error) []string {
+		var coded *publicbooking.CodedError
+		if !errors.As(err, &coded) {
+			return nil
+		}
+		return coded.Missing
+	}
+
+	// Lo escrito no trae el número de la casa: ni se consulta al proveedor.
+	_, err := svc.Lookup(context.Background(), confirmSlug, "Carrera 7, Bogotá")
+	if codeOf(err) != publicbooking.CodeAddressIncomplete || !slices.Equal(missingOf(err), []string{"cross", "house"}) || finder.calls != 0 {
+		t.Fatalf("texto incompleto: %v %v (llamadas %d)", err, missingOf(err), finder.calls)
+	}
+
+	// Lo escrito está completo, pero lo encontrado no llega a la casa.
+	for _, found := range []string{"Cra. 7, Bogotá, Colombia", "Cl. 10 #5, Bogotá, Colombia", "Cl. 10 & Cra. 5, Bogotá, Colombia"} {
+		finder.found = publicbooking.FoundAddress{Formatted: found}
+		got, err := svc.Lookup(context.Background(), confirmSlug, testHomeAddress)
+		if codeOf(err) != publicbooking.CodeAddressIncomplete || missingOf(err) != nil || got.Token != "" {
+			t.Fatalf("%q: %v %+v", found, err, got)
+		}
+	}
+}
+
+func TestHomeAddressLookup_IsRateLimitedPerBusiness(t *testing.T) {
+	clk := &movingClock{now: time.Date(2026, 9, 14, 8, 0, 0, 0, time.UTC)}
+	finder := &fakeAddressFinder{found: publicbooking.FoundAddress{Formatted: "Cl. 10 #5-20, Bogotá"}}
 	svc, _ := newLookupFixture(t, clk, finder)
 	ctx := context.Background()
 

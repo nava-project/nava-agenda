@@ -3271,7 +3271,7 @@ export interface components {
             formattedAddress: string;
             /** @example Bogotá */
             city: string;
-            /** @description `true` si la placa encontrada (números de vía, cruce y casa, Sur o Bis, calle o carrera) no es la que escribió el cliente, o si el texto no traía números que comparar. No es un rechazo: Nexos se lo dice al cliente y le pide confirmar. */
+            /** @description `true` si la placa encontrada (números de vía, cruce y casa, Sur o Bis, calle o carrera) no es la que escribió el cliente. No es un rechazo: Nexos se lo dice al cliente y le pide confirmar. */
             plateDiffers: boolean;
             /** @description Para `homeService.addressToken` al crear la cita. */
             addressToken: string;
@@ -5619,14 +5619,20 @@ export interface components {
                 "application/json": components["schemas"]["NexosHomeAddressResponse"];
             };
         };
-        /** @description `code` distingue la causa: `home-service-not-offered` (el negocio no atiende a domicilio), `address-not-found` (no hay un resultado único y preciso: pedir barrio y ciudad o la ubicación compartida) o `validation-error` (vacía o de más de 200 caracteres). */
+        /**
+         * @description `code` distingue la causa: `home-service-not-offered` (el negocio no atiende a domicilio), `address-incomplete` (falta parte de la placa), `address-not-found` (no hay un resultado único y preciso: pedir barrio y ciudad o la ubicación compartida) o `validation-error` (vacía o de más de 200 caracteres).
+         *     En `address-incomplete`, `missing` lista los números que el cliente no escribió (`street`, `cross`, `house`), para pedir justo eso; sin `missing`, lo escrito estaba completo y es lo encontrado lo que no llega a la casa: pedir barrio y ciudad o la ubicación compartida.
+         */
         NexosHomeAddressRejected: {
             headers: {
                 "X-Request-Id": components["headers"]["XRequestId"];
                 [name: string]: unknown;
             };
             content: {
-                "application/problem+json": components["schemas"]["Problem"];
+                "application/problem+json": components["schemas"]["Problem"] & {
+                    /** @description Solo en `address-incomplete`, cuando faltan números en lo escrito. */
+                    missing?: ("street" | "cross" | "house")[];
+                };
             };
         };
         /** @description El negocio superó su tope de búsquedas (10 por minuto, 200 al día). */

@@ -91,5 +91,14 @@ func (h *NexosHomeAddressHandler) ServeHTTP(w http.ResponseWriter, r *http.Reque
 func writeCodedProblem(w http.ResponseWriter, requestID string, coded *publicbooking.CodedError) {
 	problem := httpserver.Translate(coded.Cause, requestID)
 	problem.Code = coded.Code
-	httpserver.WriteProblem(w, problem)
+	if len(coded.Missing) == 0 {
+		httpserver.WriteProblem(w, problem)
+		return
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(problem.Status)
+	_ = json.NewEncoder(w).Encode(struct {
+		httpserver.Problem
+		Missing []string `json:"missing"`
+	}{problem, coded.Missing})
 }

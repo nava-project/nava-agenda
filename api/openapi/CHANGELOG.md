@@ -13,7 +13,7 @@ sección 18 para qué cuenta como cambio compatible o incompatible.
   `addressToken` (#915).
 - `homeService` opcional en `POST /integrations/nexos/businesses/{slug}/appointments`, con `addressToken` o
   `sharedLocation`. Sin él, la solicitud y la respuesta no cambian.
-- Códigos `home-service-not-offered`, `address-not-found`, `address-lookup-unavailable`, `address-token-invalid` y
+- Códigos `home-service-not-offered`, `address-not-found`, `address-incomplete`, `address-lookup-unavailable`, `address-token-invalid` y
   `address-token-expired`.
 
 ## 5.7.0 · 2026-12-07
