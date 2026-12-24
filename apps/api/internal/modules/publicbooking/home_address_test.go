@@ -118,8 +118,12 @@ func TestHomeAddressLookup_ReturnsTheFoundPlaceAndATokenBiasedToTheShop(t *testi
 		t.Fatalf("Lookup: %v", err)
 	}
 	// Aunque quede en otra ciudad se devuelve con su ciudad: decide el cliente.
-	if got.City != "Medellín" || got.Token == "" || got.Formatted == "" {
+	if got.City != "Medellín" || got.Token == "" || got.Formatted == "" || got.PlateDiffers {
 		t.Fatalf("resultado: %+v", got)
+	}
+	finder.found.Formatted = "Cl. 10 #5-2, Medellín"
+	if other, err := svc.Lookup(context.Background(), confirmSlug, testHomeAddress); err != nil || !other.PlateDiffers || other.Token == "" {
+		t.Fatalf("placa distinta: se avisa, no se rechaza: %+v %v", other, err)
 	}
 	if finder.near == nil || finder.near.Latitude != 4.6 {
 		t.Fatalf("debe inclinar la búsqueda hacia el local: %+v", finder.near)

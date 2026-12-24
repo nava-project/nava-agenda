@@ -28,6 +28,7 @@ type NexosHomeAddressResponse struct {
 	City             string    `json:"city"`
 	AddressToken     string    `json:"addressToken"`
 	ExpiresAt        time.Time `json:"expiresAt"`
+	PlateDiffers     bool      `json:"plateDiffers"`
 }
 
 // NexosHomeAddressHandler busca una dirección a domicilio (#915). La firma y el
@@ -82,6 +83,7 @@ func (h *NexosHomeAddressHandler) ServeHTTP(w http.ResponseWriter, r *http.Reque
 		City:             found.City,
 		AddressToken:     found.Token,
 		ExpiresAt:        found.ExpiresAt,
+		PlateDiffers:     found.PlateDiffers,
 	})
 }
 

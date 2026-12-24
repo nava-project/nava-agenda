@@ -222,6 +222,8 @@ type HomeAddressLookup struct {
 	City      string
 	Token     string
 	ExpiresAt time.Time
+	// PlateDiffers avisa que la placa encontrada no es la que pidió el cliente.
+	PlateDiffers bool
 }
 
 // HomeAddressService busca direcciones a domicilio para un negocio.
@@ -298,7 +300,8 @@ func (s *HomeAddressService) Lookup(ctx context.Context, slug, address string) (
 	if err != nil {
 		return HomeAddressLookup{}, apperr.Internal(err)
 	}
-	return HomeAddressLookup{Formatted: place.Formatted, City: place.City, Token: token, ExpiresAt: expiresAt}, nil
+	return HomeAddressLookup{Formatted: place.Formatted, City: place.City, Token: token, ExpiresAt: expiresAt,
+		PlateDiffers: plateDiffers(address, place.Formatted)}, nil
 }
 
 // NexosHomeRequest es el domicilio de una cita de Nexos: la dirección que escribió

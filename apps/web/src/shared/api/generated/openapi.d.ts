@@ -3271,6 +3271,8 @@ export interface components {
             formattedAddress: string;
             /** @example Bogotá */
             city: string;
+            /** @description `true` si la placa encontrada (números de vía, cruce y casa, Sur o Bis, calle o carrera) no es la que escribió el cliente, o si el texto no traía números que comparar. No es un rechazo: Nexos se lo dice al cliente y le pide confirmar. */
+            plateDiffers: boolean;
             /** @description Para `homeService.addressToken` al crear la cita. */
             addressToken: string;
             /** Format: date-time */

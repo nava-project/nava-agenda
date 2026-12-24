@@ -59,11 +59,12 @@ func TestNexos_HTTP_HomeAddressLookupThenAppointment(t *testing.T) {
 		FormattedAddress string `json:"formattedAddress"`
 		City             string `json:"city"`
 		AddressToken     string `json:"addressToken"`
+		PlateDiffers     *bool  `json:"plateDiffers"`
 	}
 	if err := json.Unmarshal(found.Body.Bytes(), &lookup); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if lookup.City == "" || lookup.AddressToken == "" || bytes.Contains(found.Body.Bytes(), []byte("latitude")) {
+	if lookup.City == "" || lookup.AddressToken == "" || lookup.PlateDiffers == nil || *lookup.PlateDiffers || bytes.Contains(found.Body.Bytes(), []byte("latitude")) {
 		t.Fatalf("respuesta: %s", found.Body.String())
 	}
 
